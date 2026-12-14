@@ -1,0 +1,100 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --accent-primary: #22d3ee;
+  --accent-secondary: #a855f7;
+  --accent-glow: rgba(34, 211, 238, 0.35);
+}
+
+[data-accent='cyan'] {
+  --accent-primary: #22d3ee;
+  --accent-secondary: #3b82f6;
+  --accent-glow: rgba(34, 211, 238, 0.38);
+}
+
+[data-accent='violet'] {
+  --accent-primary: #a855f7;
+  --accent-secondary: #ec4899;
+  --accent-glow: rgba(168, 85, 247, 0.38);
+}
+
+[data-accent='emerald'] {
+  --accent-primary: #10b981;
+  --accent-secondary: #14b8a6;
+  --accent-glow: rgba(16, 185, 129, 0.38);
+}
+
+[data-accent='amber'] {
+  --accent-primary: #f59e0b;
+  --accent-secondary: #f97316;
+  --accent-glow: rgba(245, 158, 11, 0.38);
+}
+
+[data-accent='rose'] {
+  --accent-primary: #fb7185;
+  --accent-secondary: #e11d48;
+  --accent-glow: rgba(251, 113, 133, 0.38);
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  user-select: none;
+}
+
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Console-grade translucent glass panel */
+.glass-panel {
+  background: linear-gradient(145deg, rgba(16, 22, 38, 0.72), rgba(9, 12, 22, 0.84));
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.glass-pill {
+  background: rgba(18, 25, 44, 0.56);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.42);
+}
+
+/* Gamepad spatial focus ring */
+[data-nav-item]:focus-visible,
+[data-nav-focused='true'] {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-primary), 0 0 24px -4px var(--accent-glow);
+  border-color: var(--accent-primary) !important;
+}

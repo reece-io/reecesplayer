@@ -1,0 +1,53 @@
+{
+  "name": "reeces-player",
+  "version": "0.0.1",
+  "description": "4K Retro Gaming Launcher & Multimedia Hub for Windows 10/11",
+  "main": "dist-electron/main/main.js",
+  "author": "Reece",
+  "license": "MIT",
+  "scripts": {
+    "dev": "concurrently -k -n VITE,MAIN,ELECTRON \"vite\" \"tsc -p tsconfig.node.json -w\" \"wait-on tcp:5173 dist-electron/main/main.js && cross-env NODE_ENV=development electron .\"",
+    "build": "tsc --noEmit && tsc -p tsconfig.node.json && vite build",
+    "preview": "vite preview",
+    "electron:start": "npm run build && electron .",
+    "package": "npm run build && electron-builder --win"
+  },
+  "dependencies": {
+    "7zip-bin": "^5.2.0",
+    "framer-motion": "^11.15.0",
+    "hls.js": "^1.5.18",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "systeminformation": "^5.23.14"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3",
+    "electron": "^33.3.1",
+    "electron-builder": "^25.1.8",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2",
+    "wait-on": "^8.0.2"
+  },
+  "build": {
+    "appId": "com.reecesplayer.hub",
+    "productName": "Reece's Player",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    }
+  }
+}

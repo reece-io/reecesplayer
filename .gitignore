@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-electron/
+release/
+
+# Emulators, Runtimes & ROMs
+emulators/binaries/
+runtimes/
+roms/
+
+# Environment & local logs
+.env
+.env.local
+*.log
+npm-debug.log*
