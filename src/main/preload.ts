@@ -4,6 +4,7 @@ import {
   ConsolePlatform,
   ElectronAPI,
   EmulatorInstallProgress,
+  MediaRuntimeId,
   StreamBookmark,
   SystemTelemetry,
 } from '../shared/types';
@@ -14,11 +15,23 @@ const api: ElectronAPI = {
     maximizeToggle: () => ipcRenderer.invoke('window:maximizeToggle'),
     close: () => ipcRenderer.invoke('window:close'),
     isMaximized: () => ipcRenderer.invoke('window:isMaximized'),
+    isFullscreen: () => ipcRenderer.invoke('window:isFullscreen'),
     setFullscreen: (flag: boolean) => ipcRenderer.invoke('window:setFullscreen', flag),
+    toggleFullscreen: () => ipcRenderer.invoke('window:toggleFullscreen'),
     onMaximizedChange: (cb) => {
       const listener = (_e: Electron.IpcRendererEvent, val: boolean) => cb(val);
       ipcRenderer.on('window:maximized', listener);
       return () => ipcRenderer.removeListener('window:maximized', listener);
+    },
+    onFullscreenChange: (cb) => {
+      const listener = (_e: Electron.IpcRendererEvent, val: boolean) => cb(val);
+      ipcRenderer.on('window:fullscreen', listener);
+      return () => ipcRenderer.removeListener('window:fullscreen', listener);
+    },
+    onExitFullscreenShortcut: (cb) => {
+      const listener = () => cb();
+      ipcRenderer.on('window:exitFullscreenShortcut', listener);
+      return () => ipcRenderer.removeListener('window:exitFullscreenShortcut', listener);
     },
   },
   system: {
@@ -32,8 +45,12 @@ const api: ElectronAPI = {
   emulators: {
     getStatuses: () => ipcRenderer.invoke('emulators:getStatuses'),
     installOne: (platform: ConsolePlatform) => ipcRenderer.invoke('emulators:installOne', platform),
+    installMediaRuntime: (runtime: MediaRuntimeId) =>
+      ipcRenderer.invoke('emulators:installMediaRuntime', runtime),
     installAll: () => ipcRenderer.invoke('emulators:installAll'),
     installVcRedist: () => ipcRenderer.invoke('emulators:installVcRedist'),
+    syncControllerDb: (connectedIds?: string[]) =>
+      ipcRenderer.invoke('emulators:syncControllerDb', connectedIds),
     openRuntimesFolder: () => ipcRenderer.invoke('emulators:openRuntimesFolder'),
     onProgress: (cb) => {
       const listener = (_e: Electron.IpcRendererEvent, prog: EmulatorInstallProgress) => cb(prog);
@@ -44,7 +61,8 @@ const api: ElectronAPI = {
   library: {
     getSnapshot: () => ipcRenderer.invoke('library:getSnapshot'),
     scanRoms: (platform?: ConsolePlatform) => ipcRenderer.invoke('library:scanRoms', platform),
-    launchGame: (gameId: string) => ipcRenderer.invoke('library:launchGame', gameId),
+    launchGame: (gameId: string, connectedControllerIds?: string[]) =>
+      ipcRenderer.invoke('library:launchGame', gameId, connectedControllerIds),
     onGameExited: (cb) => {
       const listener = (
         _e: Electron.IpcRendererEvent,
@@ -56,12 +74,24 @@ const api: ElectronAPI = {
     pickFolder: (title?: string) => ipcRenderer.invoke('library:pickFolder', title),
     pickMediaFile: () => ipcRenderer.invoke('library:pickMediaFile'),
     pickSubtitleFile: () => ipcRenderer.invoke('library:pickSubtitleFile'),
+    pickWallpaperFile: () => ipcRenderer.invoke('library:pickWallpaperFile'),
     scanMedia: () => ipcRenderer.invoke('library:scanMedia'),
     updateMediaProgress: (mediaId: string, pos: number, dur: number) =>
       ipcRenderer.invoke('library:updateMediaProgress', mediaId, pos, dur),
     saveSettings: (partial: Partial<AppSettings>) => ipcRenderer.invoke('library:saveSettings', partial),
     saveBookmarks: (bookmarks: StreamBookmark[]) =>
       ipcRenderer.invoke('library:saveBookmarks', bookmarks),
+  },
+  mediaEngine: {
+    probe: (filePath: string) => ipcRenderer.invoke('mediaEngine:probe', filePath),
+    getStreamUrl: (filePath: string, audioStreamIndex: number, startSeconds?: number) =>
+      ipcRenderer.invoke('mediaEngine:getStreamUrl', filePath, audioStreamIndex, startSeconds),
+    extractSubtitleVtt: (filePath: string, subtitleStreamIndex: number) =>
+      ipcRenderer.invoke('mediaEngine:extractSubtitleVtt', filePath, subtitleStreamIndex),
+    getThumbnailAt: (filePath: string, seconds: number) =>
+      ipcRenderer.invoke('mediaEngine:getThumbnailAt', filePath, seconds),
+    launchMpvExternal: (filePath: string, startSeconds?: number) =>
+      ipcRenderer.invoke('mediaEngine:launchMpvExternal', filePath, startSeconds),
   },
   stream: {
     setAdBlockEnabled: (enabled: boolean) => ipcRenderer.invoke('stream:setAdBlockEnabled', enabled),

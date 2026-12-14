@@ -7,17 +7,25 @@ import {
   Cpu,
   HardDrive,
   MapPin,
+  Maximize2,
   Monitor,
   Moon,
   RefreshCw,
+  Search,
+  Sparkles,
   Sun,
 } from 'lucide-react';
-import { SystemTelemetry } from '@shared/types';
+import { NavTab, SystemTelemetry } from '@shared/types';
 import { WeatherData } from '../hooks/useWeather';
 
 interface TopStatusBarProps {
+  activeTab: NavTab;
   telemetry: SystemTelemetry;
   weather: WeatherData & { refresh: () => void };
+  classicUiMode: boolean;
+  onQuickSearch: () => void;
+  onToggleFullscreen: () => void;
+  onCycleTab: (delta: number) => void;
 }
 
 function WeatherIcon({ code, isDay }: { code: number; isDay: boolean }) {
@@ -34,7 +42,24 @@ function WeatherIcon({ code, isDay }: { code: number; isDay: boolean }) {
   return <Cloud className="h-4 w-4 text-slate-300" />;
 }
 
-export const TopStatusBar: React.FC<TopStatusBarProps> = ({ telemetry, weather }) => {
+const CONTEXT_HINTS: Record<NavTab, string> = {
+  home: 'Launch Apps & Streams',
+  vault: 'A Play Game · Y Filter',
+  media: 'Space Play · F11 Fullscreen',
+  stream: 'R3 Cursor · F11 Fullscreen',
+  setup: 'Install Runtimes & Pad DB',
+  settings: 'Customize UI & Paths',
+};
+
+export const TopStatusBar: React.FC<TopStatusBarProps> = ({
+  activeTab,
+  telemetry,
+  weather,
+  classicUiMode,
+  onQuickSearch,
+  onToggleFullscreen,
+  onCycleTab,
+}) => {
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -54,9 +79,9 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({ telemetry, weather }
   });
 
   return (
-    <div className="px-6 pt-4 pb-2 flex flex-wrap items-center justify-between gap-3 shrink-0 z-20">
+    <div className="px-6 pt-3.5 pb-2 flex flex-wrap items-center justify-between gap-3 shrink-0 z-20">
       {/* Live Clock & Date + Local Weather */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
         <div className="glass-pill rounded-2xl px-4 py-2 flex items-center gap-3">
           <div className="flex items-baseline gap-1">
             <span className="text-xl font-bold tracking-tight text-white font-mono">
@@ -96,51 +121,103 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({ telemetry, weather }
         </button>
       </div>
 
-      {/* Real-time System Telemetry */}
-      <div className="flex items-center gap-2.5">
-        <div className="glass-pill rounded-2xl px-3.5 py-2 flex items-center gap-2.5">
-          <Cpu className="h-4 w-4 text-cyan-400" />
-          <div className="flex flex-col">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400">CPU</span>
-              <span className="text-xs font-mono font-bold text-white">
-                {telemetry.cpuUsage.toFixed(0)}%
-              </span>
-            </div>
-            <div className="w-16 h-1 rounded-full bg-white/10 overflow-hidden mt-0.5">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-blue-500 transition-all duration-500"
-                style={{ width: `${Math.min(100, telemetry.cpuUsage)}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="glass-pill rounded-2xl px-3.5 py-2 flex items-center gap-2.5">
-          <HardDrive className="h-4 w-4 text-violet-400" />
-          <div className="flex flex-col">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] uppercase tracking-wider text-slate-400">RAM</span>
-              <span className="text-xs font-mono font-bold text-white">
-                {telemetry.ramUsedGB.toFixed(1)}/{telemetry.ramTotalGB.toFixed(0)}G
-              </span>
-            </div>
-            <div className="w-16 h-1 rounded-full bg-white/10 overflow-hidden mt-0.5">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-violet-400 to-fuchsia-500 transition-all duration-500"
-                style={{ width: `${Math.min(100, telemetry.ramPercent)}%` }}
-              />
+      {/* Right Zone: Recommended Navigation Action Prompts (v0.0.2) OR Classic Telemetry (v0.0.1) */}
+      {classicUiMode ? (
+        <div className="flex items-center gap-2.5">
+          <div className="glass-pill rounded-2xl px-3.5 py-2 flex items-center gap-2.5">
+            <Cpu className="h-4 w-4 text-cyan-400" />
+            <div className="flex flex-col">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] uppercase tracking-wider text-slate-400">CPU</span>
+                <span className="text-xs font-mono font-bold text-white">
+                  {telemetry.cpuUsage.toFixed(0)}%
+                </span>
+              </div>
+              <div className="w-16 h-1 rounded-full bg-white/10 overflow-hidden mt-0.5">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-blue-500 transition-all duration-500"
+                  style={{ width: `${Math.min(100, telemetry.cpuUsage)}%` }}
+                />
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="hidden xl:flex glass-pill rounded-2xl px-3.5 py-2 items-center gap-2 max-w-[240px]">
-          <Monitor className="h-4 w-4 text-emerald-400 shrink-0" />
-          <span className="text-xs text-slate-200 truncate" title={telemetry.gpuName}>
-            {telemetry.gpuName}
-          </span>
+          <div className="glass-pill rounded-2xl px-3.5 py-2 flex items-center gap-2.5">
+            <HardDrive className="h-4 w-4 text-violet-400" />
+            <div className="flex flex-col">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] uppercase tracking-wider text-slate-400">RAM</span>
+                <span className="text-xs font-mono font-bold text-white">
+                  {telemetry.ramUsedGB.toFixed(1)}/{telemetry.ramTotalGB.toFixed(0)}G
+                </span>
+              </div>
+              <div className="w-16 h-1 rounded-full bg-white/10 overflow-hidden mt-0.5">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-violet-400 to-fuchsia-500 transition-all duration-500"
+                  style={{ width: `${Math.min(100, telemetry.ramPercent)}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="hidden xl:flex glass-pill rounded-2xl px-3.5 py-2 items-center gap-2 max-w-[240px]">
+            <Monitor className="h-4 w-4 text-emerald-400 shrink-0" />
+            <span className="text-xs text-slate-200 truncate" title={telemetry.gpuName}>
+              {telemetry.gpuName}
+            </span>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onCycleTab(1)}
+            className="glass-pill rounded-full px-3 py-1.5 flex items-center gap-2 text-xs text-slate-200 hover:border-cyan-400/40 transition"
+            title="Switch tabs with LB / RB"
+          >
+            <span className="px-1.5 py-0.5 rounded-md bg-white/10 font-mono text-[10px] font-bold text-cyan-300">
+              LB / RB
+            </span>
+            <span>Switch Tabs</span>
+          </button>
+
+          <div className="hidden sm:flex glass-pill rounded-full px-3 py-1.5 items-center gap-2 text-xs text-slate-200">
+            <span className="h-4 w-4 rounded-full bg-emerald-400/20 border border-emerald-400/50 text-emerald-300 font-bold text-[10px] flex items-center justify-center">
+              A
+            </span>
+            <span>Select</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onQuickSearch}
+            className="glass-pill rounded-full px-3 py-1.5 flex items-center gap-2 text-xs text-slate-200 hover:border-amber-400/40 transition"
+          >
+            <span className="h-4 w-4 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-300 font-bold text-[10px] flex items-center justify-center">
+              Y
+            </span>
+            <Search className="h-3 w-3 text-slate-400" />
+            <span>Quick Search</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleFullscreen}
+            className="glass-pill rounded-full px-3 py-1.5 flex items-center gap-2 text-xs text-slate-200 hover:border-violet-400/40 transition"
+          >
+            <span className="px-1.5 py-0.5 rounded-md bg-white/10 font-mono text-[10px] font-bold text-violet-300">
+              Select / F11
+            </span>
+            <Maximize2 className="h-3 w-3 text-slate-400" />
+            <span>Fullscreen</span>
+          </button>
+
+          <div className="hidden xl:flex glass-pill rounded-full px-3 py-1.5 items-center gap-1.5 text-[11px] text-cyan-200/90 border-cyan-400/20">
+            <Sparkles className="h-3 w-3 text-cyan-300" />
+            <span>{CONTEXT_HINTS[activeTab]}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

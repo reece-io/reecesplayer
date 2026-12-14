@@ -4,10 +4,12 @@ import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import {
   AppSettings,
   ConsolePlatform,
+  ControllerDbStatus,
   EmulatorInfo,
   EmulatorInstallProgress,
   GameRom,
   MediaFile,
+  MediaRuntimeInfo,
   NavTab,
   StreamBookmark,
   VcRedistStatus,
@@ -15,22 +17,31 @@ import {
 import { TitleBar } from './components/TitleBar';
 import { TopStatusBar } from './components/TopStatusBar';
 import { SidebarDock } from './components/SidebarDock';
+import { DynamicBackground } from './components/DynamicBackground';
 import { VirtualCursorOverlay } from './components/VirtualCursorOverlay';
 import { HomePage } from './pages/HomePage';
 import { RetroVaultPage } from './pages/RetroVaultPage';
-import { CinemaPage } from './pages/CinemaPage';
+import { MediaPlayerPage } from './pages/MediaPlayerPage';
+import { StreamPortalPage } from './pages/StreamPortalPage';
 import { EngineSetupPage } from './pages/EngineSetupPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { useSystemStats } from './hooks/useSystemStats';
 import { useWeather } from './hooks/useWeather';
-import { useGamepadNavigation } from './hooks/useGamepadNavigation';
+import {
+  getConnectedControllerIds,
+  useGamepadNavigation,
+} from './hooks/useGamepadNavigation';
+import { uiAudio } from './utils/uiAudio';
 
-const TAB_ORDER: NavTab[] = ['home', 'vault', 'cinema', 'setup', 'settings'];
+const TAB_ORDER: NavTab[] = ['home', 'vault', 'media', 'stream', 'setup', 'settings'];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [appVersion, setAppVersion] = useState('0.0.1');
+  const [appVersion, setAppVersion] = useState('0.0.2');
   const [runtimesDir, setRuntimesDir] = useState('./runtimes/');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [streamLaunchUrl, setStreamLaunchUrl] = useState<string | null>(null);
+
   const [settings, setSettings] = useState<AppSettings>({
     romDirectories: { ps2: '', ps1: '', gamecube: '', atari: '' },
     mediaDirectories: [],
@@ -40,6 +51,18 @@ export default function App() {
     themeAccent: 'cyan',
     adBlockEnabled: true,
     fullscreenOnLaunch: true,
+    autoConfigureControllers: true,
+    preferExternalMpv: false,
+    backgroundPreset: 'ps-wave',
+    customWallpaperPath: null,
+    customWallpaperType: null,
+    backgroundBlur: 18,
+    backgroundGlow: 65,
+    animationIntensity: 'full',
+    uiSoundsEnabled: true,
+    ambientAudioEnabled: false,
+    audioVolume: 0.45,
+    classicUiMode: false,
     controllerMapping: {
       confirm: 'A / Cross',
       back: 'B / Circle',
@@ -55,7 +78,9 @@ export default function App() {
   const [activeMedia, setActiveMedia] = useState<MediaFile | null>(null);
   const [bookmarks, setBookmarks] = useState<StreamBookmark[]>([]);
   const [emulators, setEmulators] = useState<EmulatorInfo[]>([]);
+  const [mediaRuntimes, setMediaRuntimes] = useState<MediaRuntimeInfo[]>([]);
   const [vcRedist, setVcRedist] = useState<VcRedistStatus | null>(null);
+  const [controllerDb, setControllerDb] = useState<ControllerDbStatus | null>(null);
   const [installProgress, setInstallProgress] = useState<EmulatorInstallProgress | null>(null);
   const [scanningRoms, setScanningRoms] = useState(false);
   const [blockedAdsCount, setBlockedAdsCount] = useState(0);
@@ -89,7 +114,18 @@ export default function App() {
     if (!window.electronAPI) return;
     const res = await window.electronAPI.emulators.getStatuses();
     setEmulators(res.emulators);
+    setMediaRuntimes(res.mediaRuntimes);
     setVcRedist(res.vcRedist);
+    setControllerDb(res.controllerDb);
+  }, []);
+
+  const handleToggleFullscreen = useCallback(async (force?: boolean) => {
+    if (!window.electronAPI) return;
+    const next =
+      typeof force === 'boolean'
+        ? await window.electronAPI.window.setFullscreen(force)
+        : await window.electronAPI.window.toggleFullscreen();
+    setIsFullscreen(next);
   }, []);
 
   useEffect(() => {
@@ -100,6 +136,8 @@ export default function App() {
       .getPaths()
       .then((p) => setRuntimesDir(p.runtimesDir))
       .catch(() => undefined);
+
+    window.electronAPI.window.isFullscreen().then(setIsFullscreen).catch(() => undefined);
 
     window.electronAPI.library.getSnapshot().then((snap) => {
       setSettings(snap.settings);
@@ -115,7 +153,17 @@ export default function App() {
       setInstallProgress(prog);
     });
     const unsubBlocked = window.electronAPI.stream.onBlockedCount(setBlockedAdsCount);
+    const unsubFs = window.electronAPI.window.onFullscreenChange((fsState) => {
+      setIsFullscreen(fsState);
+      if (!fsState && document.fullscreenElement) {
+        document.exitFullscreen().catch(() => undefined);
+      }
+    });
+    const unsubExitFsShortcut = window.electronAPI.window.onExitFullscreenShortcut(() => {
+      setIsFullscreen(false);
+    });
     const unsubGameExit = window.electronAPI.library.onGameExited(() => {
+      uiAudio.setDucked(false);
       window.electronAPI.library.getSnapshot().then((snap) => setGames(snap.games));
       showToast('info', 'Welcome back! Emulator session closed.');
     });
@@ -123,9 +171,26 @@ export default function App() {
     return () => {
       unsubProgress();
       unsubBlocked();
+      unsubFs();
+      unsubExitFsShortcut();
       unsubGameExit();
     };
   }, [refreshEmulatorStatuses, showToast]);
+
+  // Keep UI Audio Synth Engine synced with settings
+  useEffect(() => {
+    uiAudio.configure({
+      uiSoundsEnabled: settings.uiSoundsEnabled,
+      ambientAudioEnabled: settings.ambientAudioEnabled,
+      audioVolume: settings.audioVolume,
+      classicUiMode: settings.classicUiMode,
+    });
+  }, [
+    settings.uiSoundsEnabled,
+    settings.ambientAudioEnabled,
+    settings.audioVolume,
+    settings.classicUiMode,
+  ]);
 
   const telemetry = useSystemStats();
   const weather = useWeather(
@@ -134,22 +199,35 @@ export default function App() {
     settings.weatherUnit
   );
 
-  const cycleTab = useCallback(
-    (delta: number) => {
-      setActiveTab((cur) => {
-        const idx = TAB_ORDER.indexOf(cur);
-        const nextIdx = (idx + delta + TAB_ORDER.length) % TAB_ORDER.length;
-        return TAB_ORDER[nextIdx];
-      });
-    },
-    []
-  );
+  const cycleTab = useCallback((delta: number) => {
+    setActiveTab((cur) => {
+      const idx = TAB_ORDER.indexOf(cur);
+      const nextIdx = (idx + delta + TAB_ORDER.length) % TAB_ORDER.length;
+      return TAB_ORDER[nextIdx];
+    });
+  }, []);
+
+  const handleQuickSearch = useCallback(() => {
+    setActiveTab('vault');
+    window.setTimeout(() => {
+      const input = document.querySelector<HTMLInputElement>('input[placeholder*="Filter"]');
+      input?.focus();
+    }, 150);
+  }, []);
 
   const gamepad = useGamepadNavigation({
     deadzone: settings.controllerMapping.deadzone,
     onPrevTab: () => cycleTab(-1),
     onNextTab: () => cycleTab(1),
-    onBack: () => setActiveTab('home'),
+    onBack: () => {
+      if (isFullscreen) {
+        handleToggleFullscreen(false);
+      } else {
+        setActiveTab('home');
+      }
+    },
+    onQuickAction: handleQuickSearch,
+    onToggleFullscreen: () => handleToggleFullscreen(),
     onVirtualClick: (x, y) => webviewActionsRef.current?.onVirtualClick(x, y),
     onVirtualScroll: (dy) => webviewActionsRef.current?.onVirtualScroll(dy),
     enableDiagnostics: activeTab === 'settings',
@@ -167,19 +245,29 @@ export default function App() {
   };
 
   const handleLaunchGame = async (game: GameRom) => {
-    const res = await window.electronAPI.library.launchGame(game.id);
+    uiAudio.setDucked(true);
+    const res = await window.electronAPI.library.launchGame(
+      game.id,
+      getConnectedControllerIds()
+    );
     if (res.success) {
       showToast('info', res.message);
       const snap = await window.electronAPI.library.getSnapshot();
       setGames(snap.games);
     } else {
+      uiAudio.setDucked(false);
       showToast('error', res.message);
     }
   };
 
   const handleOpenMedia = (item: MediaFile) => {
     setActiveMedia(item);
-    setActiveTab('cinema');
+    setActiveTab('media');
+  };
+
+  const handleOpenStreamUrl = (url: string) => {
+    setStreamLaunchUrl(url);
+    setActiveTab('stream');
   };
 
   const handleScanMedia = async () => {
@@ -211,46 +299,68 @@ export default function App() {
   };
 
   const missingEmulatorsCount = emulators.filter((e) => !e.installed).length;
+  const immersiveFullscreen = isFullscreen && (activeTab === 'media' || activeTab === 'stream');
 
   return (
     <div
       data-accent={settings.themeAccent}
-      className="h-screen w-screen flex flex-col overflow-hidden bg-[#060913]/85 text-slate-100 relative"
+      className="h-screen w-screen flex flex-col overflow-hidden text-slate-100 relative"
     >
-      {/* Ambient Neon Radial Glows */}
-      <div
-        className="pointer-events-none fixed -top-40 -left-32 h-[480px] w-[480px] rounded-full blur-[130px] opacity-25"
-        style={{ background: 'var(--accent-primary)' }}
-      />
-      <div
-        className="pointer-events-none fixed -bottom-48 -right-32 h-[520px] w-[520px] rounded-full blur-[140px] opacity-20"
-        style={{ background: 'var(--accent-secondary)' }}
-      />
-
-      <TitleBar
-        connectedGamepad={gamepad.connectedName}
-        virtualCursorEnabled={gamepad.virtualCursorEnabled}
-        onToggleVirtualCursor={() => gamepad.setVirtualCursorEnabled((v) => !v)}
-        appVersion={appVersion}
+      <DynamicBackground
+        preset={settings.backgroundPreset}
+        customWallpaperPath={settings.customWallpaperPath}
+        customWallpaperType={settings.customWallpaperType}
+        blur={settings.backgroundBlur}
+        glow={settings.backgroundGlow}
+        animationIntensity={settings.animationIntensity}
+        classicUiMode={settings.classicUiMode}
       />
 
-      <TopStatusBar telemetry={telemetry} weather={weather} />
+      {!immersiveFullscreen && (
+        <>
+          <TitleBar
+            connectedGamepad={gamepad.connectedName}
+            virtualCursorEnabled={gamepad.virtualCursorEnabled}
+            onToggleVirtualCursor={() => gamepad.setVirtualCursorEnabled((v) => !v)}
+            appVersion={appVersion}
+          />
 
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        <SidebarDock
-          activeTab={activeTab}
-          onSelectTab={setActiveTab}
-          missingEmulatorsCount={missingEmulatorsCount}
-        />
+          <TopStatusBar
+            activeTab={activeTab}
+            telemetry={telemetry}
+            weather={weather}
+            classicUiMode={settings.classicUiMode}
+            onQuickSearch={handleQuickSearch}
+            onToggleFullscreen={() => handleToggleFullscreen()}
+            onCycleTab={cycleTab}
+          />
+        </>
+      )}
 
-        <main className="flex-1 min-w-0 overflow-y-auto px-6 pt-3 pb-4 z-10">
+      <div className="flex flex-1 min-h-0 overflow-hidden z-10">
+        {!immersiveFullscreen && (
+          <SidebarDock
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            missingEmulatorsCount={missingEmulatorsCount}
+            classicUiMode={settings.classicUiMode}
+          />
+        )}
+
+        <main
+          className={
+            immersiveFullscreen
+              ? 'flex-1 w-screen h-screen overflow-hidden p-0 z-30'
+              : 'flex-1 min-w-0 overflow-y-auto px-6 pt-3 pb-4 z-10'
+          }
+        >
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0, y: 10 }}
+              initial={settings.classicUiMode ? false : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
+              exit={settings.classicUiMode ? undefined : { opacity: 0, y: -8 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
               className="h-full"
             >
               {activeTab === 'home' && (
@@ -258,9 +368,12 @@ export default function App() {
                   games={games}
                   media={media}
                   emulators={emulators}
+                  bookmarks={bookmarks}
                   telemetry={telemetry}
+                  classicUiMode={settings.classicUiMode}
                   onLaunchGame={handleLaunchGame}
                   onOpenMedia={handleOpenMedia}
+                  onOpenStreamUrl={handleOpenStreamUrl}
                   onNavigate={setActiveTab}
                 />
               )}
@@ -277,20 +390,32 @@ export default function App() {
                 />
               )}
 
-              {activeTab === 'cinema' && (
-                <CinemaPage
+              {activeTab === 'media' && (
+                <MediaPlayerPage
                   media={media}
                   activeMedia={activeMedia}
-                  bookmarks={bookmarks}
-                  adBlockEnabled={settings.adBlockEnabled}
-                  blockedAdsCount={blockedAdsCount}
-                  virtualCursorEnabled={gamepad.virtualCursorEnabled}
+                  isFullscreen={isFullscreen}
                   onSelectMedia={setActiveMedia}
                   onScanMedia={handleScanMedia}
                   onPickMediaFile={handlePickMediaFile}
+                  onToggleFullscreen={handleToggleFullscreen}
+                  onNavigate={setActiveTab}
+                  onPlayingStateChange={(playing) => uiAudio.setDucked(playing)}
+                />
+              )}
+
+              {activeTab === 'stream' && (
+                <StreamPortalPage
+                  bookmarks={bookmarks}
+                  initialUrl={streamLaunchUrl}
+                  adBlockEnabled={settings.adBlockEnabled}
+                  blockedAdsCount={blockedAdsCount}
+                  virtualCursorEnabled={gamepad.virtualCursorEnabled}
+                  isFullscreen={isFullscreen}
                   onSaveBookmarks={handleSaveBookmarks}
                   onToggleAdBlock={handleToggleAdBlock}
                   onToggleVirtualCursor={() => gamepad.setVirtualCursorEnabled((v) => !v)}
+                  onToggleFullscreen={handleToggleFullscreen}
                   registerWebviewActions={registerWebviewActions}
                 />
               )}
@@ -298,7 +423,9 @@ export default function App() {
               {activeTab === 'setup' && (
                 <EngineSetupPage
                   emulators={emulators}
+                  mediaRuntimes={mediaRuntimes}
                   vcRedist={vcRedist}
+                  controllerDb={controllerDb}
                   progress={installProgress}
                   runtimesDir={runtimesDir}
                   onRefreshStatuses={refreshEmulatorStatuses}
@@ -308,8 +435,10 @@ export default function App() {
               {activeTab === 'settings' && (
                 <SettingsPage
                   settings={settings}
+                  bookmarks={bookmarks}
                   gamepadState={gamepad.diagnostics}
                   onUpdateSettings={handleUpdateSettings}
+                  onSaveBookmarks={handleSaveBookmarks}
                 />
               )}
             </motion.div>
@@ -319,7 +448,7 @@ export default function App() {
 
       {/* Global Toast */}
       <AnimatePresence>
-        {toast && (
+        {toast && !immersiveFullscreen && (
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}

@@ -16,7 +16,13 @@ import { ConfigStore, getAppRootDir } from './configStore';
 import { SystemMonitor } from './systemMonitor';
 import { EmulatorManager } from './emulatorManager';
 import { LibraryManager } from './libraryManager';
-import { AppSettings, ConsolePlatform, StreamBookmark } from '../shared/types';
+import { MediaEngine } from './mediaEngine';
+import {
+  AppSettings,
+  ConsolePlatform,
+  MediaRuntimeId,
+  StreamBookmark,
+} from '../shared/types';
 
 // Enable hardware 4K video decoding & audioTracks API in Chromium
 app.commandLine.appendSwitch('enable-experimental-web-platform-features');
@@ -74,6 +80,7 @@ let blockedAdsCount = 0;
 const configStore = new ConfigStore();
 const systemMonitor = new SystemMonitor();
 const emulatorManager = new EmulatorManager();
+const mediaEngine = new MediaEngine(emulatorManager);
 const libraryManager = new LibraryManager(configStore, emulatorManager);
 
 function getMimeType(filePath: string): string {
@@ -85,6 +92,10 @@ function getMimeType(filePath: string): string {
     '.mkv': 'video/x-matroska',
     '.avi': 'video/x-msvideo',
     '.mov': 'video/quicktime',
+    '.wmv': 'video/x-ms-wmv',
+    '.flv': 'video/x-flv',
+    '.ts': 'video/mp2t',
+    '.m2ts': 'video/mp2t',
     '.m3u8': 'application/vnd.apple.mpegurl',
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
@@ -111,7 +122,6 @@ function registerLocalMediaProtocol(): void {
       const stat = fs.statSync(filePath);
       const mimeType = getMimeType(filePath);
 
-      // Images or small files can use net.fetch directly
       if (mimeType.startsWith('image/')) {
         return net.fetch(pathToFileURL(filePath).toString());
       }
@@ -204,7 +214,8 @@ function setupStreamPortalSession(): void {
 }
 
 function createMainWindow(): void {
-  const isWin11 = process.platform === 'win32' && parseInt(os.release().split('.')[2] || '0', 10) >= 22000;
+  const isWin11 =
+    process.platform === 'win32' && parseInt(os.release().split('.')[2] || '0', 10) >= 22000;
 
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -225,7 +236,6 @@ function createMainWindow(): void {
     },
   });
 
-  // Fallback material handling across Windows 10/11 builds
   if (process.platform === 'win32') {
     try {
       mainWindow.setBackgroundMaterial(isWin11 ? 'mica' : 'acrylic');
@@ -233,7 +243,7 @@ function createMainWindow(): void {
       try {
         mainWindow.setBackgroundMaterial('acrylic');
       } catch {
-        // CSS glassmorphism backdrop handles older builds cleanly
+        // CSS backdrop handles older builds
       }
     }
   }
@@ -243,6 +253,28 @@ function createMainWindow(): void {
   });
   mainWindow.on('unmaximize', () => {
     mainWindow?.webContents.send('window:maximized', false);
+  });
+
+  mainWindow.on('enter-full-screen', () => {
+    mainWindow?.webContents.send('window:fullscreen', true);
+  });
+  mainWindow.on('leave-full-screen', () => {
+    mainWindow?.webContents.send('window:fullscreen', false);
+  });
+
+  // Intercept F11 and Escape at window level so fullscreen never traps focus
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F11') {
+      event.preventDefault();
+      if (mainWindow) {
+        const next = !mainWindow.isFullScreen();
+        mainWindow.setFullScreen(next);
+      }
+    } else if (input.key === 'Escape' && mainWindow?.isFullScreen()) {
+      mainWindow.setFullScreen(false);
+      mainWindow.webContents.send('window:exitFullscreenShortcut');
+    }
   });
 
   mainWindow.once('ready-to-show', () => {
@@ -281,9 +313,20 @@ function registerIpcHandlers(): void {
     return mainWindow?.isMaximized() ?? false;
   });
 
+  ipcMain.handle('window:isFullscreen', () => {
+    return mainWindow?.isFullScreen() ?? false;
+  });
+
   ipcMain.handle('window:setFullscreen', (_event, flag: boolean) => {
     if (!mainWindow) return false;
     mainWindow.setFullScreen(flag);
+    return mainWindow.isFullScreen();
+  });
+
+  ipcMain.handle('window:toggleFullscreen', () => {
+    if (!mainWindow) return false;
+    const next = !mainWindow.isFullScreen();
+    mainWindow.setFullScreen(next);
     return mainWindow.isFullScreen();
   });
 
@@ -292,13 +335,19 @@ function registerIpcHandlers(): void {
     return systemMonitor.getTelemetry();
   });
 
-  // Emulator Manager
+  // Emulator & Runtime Manager
   ipcMain.handle('emulators:getStatuses', async () => {
     return emulatorManager.getAllStatuses();
   });
 
   ipcMain.handle('emulators:installOne', async (_event, platform: ConsolePlatform) => {
     return emulatorManager.installEmulator(platform, (progress) => {
+      mainWindow?.webContents.send('emulators:progress', progress);
+    });
+  });
+
+  ipcMain.handle('emulators:installMediaRuntime', async (_event, runtime: MediaRuntimeId) => {
+    return emulatorManager.installMediaRuntime(runtime, (progress) => {
       mainWindow?.webContents.send('emulators:progress', progress);
     });
   });
@@ -315,6 +364,12 @@ function registerIpcHandlers(): void {
     });
   });
 
+  ipcMain.handle('emulators:syncControllerDb', async (_event, connectedIds?: string[]) => {
+    return emulatorManager.syncControllerDatabase((progress) => {
+      mainWindow?.webContents.send('emulators:progress', progress);
+    }, connectedIds);
+  });
+
   ipcMain.handle('emulators:openRuntimesFolder', async () => {
     await shell.openPath(emulatorManager.getRuntimesDir());
   });
@@ -328,9 +383,12 @@ function registerIpcHandlers(): void {
     return libraryManager.scanRoms(platform);
   });
 
-  ipcMain.handle('library:launchGame', (_event, gameId: string) => {
-    return libraryManager.launchGame(gameId, mainWindow);
-  });
+  ipcMain.handle(
+    'library:launchGame',
+    (_event, gameId: string, connectedControllerIds?: string[]) => {
+      return libraryManager.launchGame(gameId, mainWindow, connectedControllerIds);
+    }
+  );
 
   ipcMain.handle('library:pickFolder', async (_event, title?: string) => {
     if (!mainWindow) return null;
@@ -344,12 +402,24 @@ function registerIpcHandlers(): void {
   ipcMain.handle('library:pickMediaFile', async () => {
     if (!mainWindow) return null;
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: 'Open 4K Video File',
+      title: 'Open Video File',
       properties: ['openFile'],
       filters: [
         {
-          name: 'Video Files',
-          extensions: ['mp4', 'mkv', 'webm', 'avi', 'mov', 'm4v', 'm3u8'],
+          name: 'All Video Files',
+          extensions: [
+            'mp4',
+            'mkv',
+            'avi',
+            'mov',
+            'wmv',
+            'flv',
+            'webm',
+            'ts',
+            'm2ts',
+            'm4v',
+            'm3u8',
+          ],
         },
         { name: 'All Files', extensions: ['*'] },
       ],
@@ -363,12 +433,31 @@ function registerIpcHandlers(): void {
     const res = await dialog.showOpenDialog(mainWindow, {
       title: 'Load Subtitle Track',
       properties: ['openFile'],
-      filters: [{ name: 'Subtitles', extensions: ['srt', 'vtt'] }],
+      filters: [{ name: 'Subtitles', extensions: ['srt', 'vtt', 'ass'] }],
     });
     if (res.canceled || !res.filePaths[0]) return null;
     const filePath = res.filePaths[0];
     const content = fs.readFileSync(filePath, 'utf-8');
     return { fileName: path.basename(filePath), content };
+  });
+
+  ipcMain.handle('library:pickWallpaperFile', async () => {
+    if (!mainWindow) return null;
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose Custom Background Image or Video',
+      properties: ['openFile'],
+      filters: [
+        {
+          name: 'Images & Videos',
+          extensions: ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'webm', 'mov'],
+        },
+      ],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    const filePath = res.filePaths[0];
+    const ext = path.extname(filePath).toLowerCase();
+    const isVideo = ['.mp4', '.webm', '.mov'].includes(ext);
+    return { path: filePath, type: isVideo ? ('video' as const) : ('image' as const) };
   });
 
   ipcMain.handle('library:scanMedia', () => {
@@ -391,6 +480,36 @@ function registerIpcHandlers(): void {
   ipcMain.handle('library:saveBookmarks', (_event, bookmarks: StreamBookmark[]) => {
     return configStore.setBookmarks(bookmarks);
   });
+
+  // Universal Media Engine (FFmpeg + FFprobe + mpv)
+  ipcMain.handle('mediaEngine:probe', async (_event, filePath: string) => {
+    return mediaEngine.probe(filePath);
+  });
+
+  ipcMain.handle(
+    'mediaEngine:getStreamUrl',
+    async (_event, filePath: string, audioStreamIndex: number, startSeconds?: number) => {
+      return mediaEngine.getStreamUrl(filePath, audioStreamIndex, startSeconds);
+    }
+  );
+
+  ipcMain.handle(
+    'mediaEngine:extractSubtitleVtt',
+    async (_event, filePath: string, subtitleStreamIndex: number) => {
+      return mediaEngine.extractSubtitleVtt(filePath, subtitleStreamIndex);
+    }
+  );
+
+  ipcMain.handle('mediaEngine:getThumbnailAt', async (_event, filePath: string, seconds: number) => {
+    return mediaEngine.getThumbnailAt(filePath, seconds);
+  });
+
+  ipcMain.handle(
+    'mediaEngine:launchMpvExternal',
+    (_event, filePath: string, startSeconds?: number) => {
+      return mediaEngine.launchMpvExternal(filePath, startSeconds);
+    }
+  );
 
   // Stream Portal AdBlock
   ipcMain.handle('stream:setAdBlockEnabled', (_event, enabled: boolean) => {
@@ -425,6 +544,30 @@ app.on('web-contents-created', (_event, contents) => {
       }
       return { action: 'deny' };
     });
+
+    // Ensure F11 / Esc inside <webview> cleanly controls Electron window fullscreen
+    contents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown') return;
+      if (input.key === 'F11') {
+        event.preventDefault();
+        if (mainWindow) {
+          mainWindow.setFullScreen(!mainWindow.isFullScreen());
+        }
+      } else if (input.key === 'Escape' && mainWindow?.isFullScreen()) {
+        mainWindow.setFullScreen(false);
+        mainWindow.webContents.send('window:exitFullscreenShortcut');
+      }
+    });
+
+    // Sync HTML5 video fullscreen requests inside <webview> with Electron window fullscreen
+    contents.on('enter-html-full-screen', () => {
+      mainWindow?.setFullScreen(true);
+    });
+    contents.on('leave-html-full-screen', () => {
+      if (mainWindow?.isFullScreen()) {
+        mainWindow.setFullScreen(false);
+      }
+    });
   }
 });
 
@@ -447,6 +590,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => {
+  mediaEngine.shutdown();
   if (telemetryTimer) {
     clearInterval(telemetryTimer);
     telemetryTimer = null;

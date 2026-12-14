@@ -6,10 +6,11 @@ dist/
 dist-electron/
 release/
 
-# Emulators, Runtimes & ROMs
+# Emulators, Runtimes, BIOS & ROMs
 emulators/binaries/
 runtimes/
 roms/
+bios/
 
 # Environment & local logs
 .env

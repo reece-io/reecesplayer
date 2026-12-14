@@ -19,7 +19,19 @@ const PLATFORM_EXTENSIONS: Record<ConsolePlatform, Set<string>> = {
   atari: new Set(['.a26', '.a52', '.a78', '.bin', '.rom', '.zip']),
 };
 
-const MEDIA_EXTENSIONS = new Set(['.mkv', '.mp4', '.webm', '.avi', '.mov', '.m4v', '.m3u8']);
+const MEDIA_EXTENSIONS = new Set([
+  '.mkv',
+  '.mp4',
+  '.webm',
+  '.avi',
+  '.mov',
+  '.wmv',
+  '.flv',
+  '.ts',
+  '.m2ts',
+  '.m4v',
+  '.m3u8',
+]);
 const COVER_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp'];
 
 function hashId(input: string): string {
@@ -235,7 +247,11 @@ export class LibraryManager {
     return record;
   }
 
-  launchGame(gameId: string, mainWindow: BrowserWindow | null): GameLaunchResult {
+  launchGame(
+    gameId: string,
+    mainWindow: BrowserWindow | null,
+    connectedControllerIds?: string[]
+  ): GameLaunchResult {
     const game = this.configStore.getGames().find((g) => g.id === gameId);
     if (!game) {
       return { success: false, message: 'Game entry not found in library.' };
@@ -245,6 +261,14 @@ export class LibraryManager {
     }
 
     const settings = this.configStore.getSettings();
+    if (settings.autoConfigureControllers) {
+      try {
+        this.emulatorManager.configureEmulatorControllers(game.platform, connectedControllerIds);
+      } catch (err) {
+        console.warn('Controller auto-config warning:', err);
+      }
+    }
+
     const cmd = this.emulatorManager.getLaunchCommand(
       game.platform,
       game.filePath,

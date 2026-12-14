@@ -4,7 +4,9 @@ import {
   AlertCircle,
   CheckCircle2,
   Download,
+  Film,
   FolderOpen,
+  Gamepad2,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -13,14 +15,20 @@ import {
 } from 'lucide-react';
 import {
   ConsolePlatform,
+  ControllerDbStatus,
   EmulatorInfo,
   EmulatorInstallProgress,
+  MediaRuntimeId,
+  MediaRuntimeInfo,
   VcRedistStatus,
 } from '@shared/types';
+import { getConnectedControllerIds } from '../hooks/useGamepadNavigation';
 
 interface EngineSetupPageProps {
   emulators: EmulatorInfo[];
+  mediaRuntimes: MediaRuntimeInfo[];
   vcRedist: VcRedistStatus | null;
+  controllerDb: ControllerDbStatus | null;
   progress: EmulatorInstallProgress | null;
   runtimesDir: string;
   onRefreshStatuses: () => Promise<void>;
@@ -28,7 +36,9 @@ interface EngineSetupPageProps {
 
 export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
   emulators,
+  mediaRuntimes,
   vcRedist,
+  controllerDb,
   progress,
   runtimesDir,
   onRefreshStatuses,
@@ -44,10 +54,31 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
     setStatusMessage(null);
     try {
       const res = await window.electronAPI.emulators.installOne(platform);
-      setStatusMessage({
-        type: res.success ? 'success' : 'error',
-        text: res.message,
-      });
+      setStatusMessage({ type: res.success ? 'success' : 'error', text: res.message });
+      await onRefreshStatuses();
+    } finally {
+      setBusyTarget(null);
+    }
+  };
+
+  const handleInstallMediaRuntime = async (id: MediaRuntimeId) => {
+    setBusyTarget(id);
+    setStatusMessage(null);
+    try {
+      const res = await window.electronAPI.emulators.installMediaRuntime(id);
+      setStatusMessage({ type: res.success ? 'success' : 'error', text: res.message });
+      await onRefreshStatuses();
+    } finally {
+      setBusyTarget(null);
+    }
+  };
+
+  const handleSyncControllerDb = async () => {
+    setBusyTarget('controllerdb');
+    setStatusMessage(null);
+    try {
+      const res = await window.electronAPI.emulators.syncControllerDb(getConnectedControllerIds());
+      setStatusMessage({ type: res.success ? 'success' : 'error', text: res.message });
       await onRefreshStatuses();
     } finally {
       setBusyTarget(null);
@@ -59,10 +90,7 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
     setStatusMessage(null);
     try {
       const res = await window.electronAPI.emulators.installAll();
-      setStatusMessage({
-        type: res.success ? 'success' : 'error',
-        text: res.message,
-      });
+      setStatusMessage({ type: res.success ? 'success' : 'error', text: res.message });
       await onRefreshStatuses();
     } finally {
       setBusyTarget(null);
@@ -74,10 +102,7 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
     setStatusMessage(null);
     try {
       const res = await window.electronAPI.emulators.installVcRedist();
-      setStatusMessage({
-        type: res.success ? 'success' : 'error',
-        text: res.message,
-      });
+      setStatusMessage({ type: res.success ? 'success' : 'error', text: res.message });
       await onRefreshStatuses();
     } finally {
       setBusyTarget(null);
@@ -86,18 +111,19 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
 
   return (
     <div className="space-y-5 pb-8">
-      {/* Wizard Header */}
+      {/* Header */}
       <div className="glass-panel rounded-3xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-300 mb-1">
             <Wrench className="h-3.5 w-3.5" />
-            <span>Automated Portable Runtime Manager</span>
+            <span>Automated Portable Runtime &amp; Media Manager</span>
           </div>
           <h1 className="text-2xl font-extrabold text-white">
             Engine Setup &amp; Dependencies
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Downloads, extracts, and configures portable open-source emulators into{' '}
+            Downloads, extracts, and configures portable emulators, FFmpeg/mpv media engines, and
+            SDL controller databases in{' '}
             <code className="font-mono text-slate-300">{runtimesDir || './runtimes/'}</code>
           </p>
         </div>
@@ -145,37 +171,33 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
       </div>
 
       {/* Active Progress Bar */}
-      {(busyTarget !== null || (progress && progress.stage !== 'complete' && progress.stage !== 'error')) &&
-        progress && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="glass-panel rounded-2xl p-4 border border-cyan-400/35 space-y-2.5"
-          >
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2 font-semibold text-cyan-200">
-                <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
-                <span>{progress.message}</span>
-              </div>
-              <div className="font-mono text-slate-300">
-                {progress.downloadedMB !== undefined
-                  ? `${progress.downloadedMB} MB${
-                      progress.totalMB ? ` / ${progress.totalMB} MB` : ''
-                    } · `
-                  : ''}
-                {progress.percent}%
-              </div>
+      {busyTarget !== null && progress && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-panel rounded-2xl p-4 border border-cyan-400/35 space-y-2.5"
+        >
+          <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center gap-2 font-semibold text-cyan-200">
+              <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+              <span>{progress.message}</span>
             </div>
-            <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-500 transition-all duration-300"
-                style={{ width: `${Math.max(4, progress.percent)}%` }}
-              />
+            <div className="font-mono text-slate-300">
+              {progress.downloadedMB !== undefined
+                ? `${progress.downloadedMB} MB${progress.totalMB ? ` / ${progress.totalMB} MB` : ''} · `
+                : ''}
+              {progress.percent}%
             </div>
-          </motion.div>
-        )}
+          </div>
+          <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-500 transition-all duration-300"
+              style={{ width: `${Math.max(4, progress.percent)}%` }}
+            />
+          </div>
+        </motion.div>
+      )}
 
-      {/* Status Toast Banner */}
       {statusMessage && (
         <div
           className={`rounded-2xl px-4 py-3 border text-xs flex items-center gap-2.5 ${
@@ -193,139 +215,246 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
         </div>
       )}
 
-      {/* Windows System Runtime Check: Visual C++ Redistributable */}
-      <div className="glass-panel rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3.5">
-          <div
-            className={`h-11 w-11 rounded-2xl flex items-center justify-center shrink-0 border ${
-              vcRedist?.installed
-                ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
-                : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
-            }`}
-          >
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-white">
-                Microsoft Visual C++ 2015–2022 Redistributable (x64)
-              </h2>
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                  vcRedist?.installed
-                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
-                    : 'bg-amber-500/20 border-amber-400/40 text-amber-300'
-                }`}
-              >
-                {vcRedist?.installed ? vcRedist.version || 'INSTALLED' : 'REQUIRED'}
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              {vcRedist?.details || 'Checking Windows runtime libraries...'}
-            </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          data-nav-item
-          disabled={busyTarget !== null}
-          onClick={handleInstallVcRedist}
-          className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-semibold text-white flex items-center gap-2 shrink-0 transition disabled:opacity-50"
-        >
-          {busyTarget === 'vcredist' ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <Download className="h-3.5 w-3.5" />
-          )}
-          <span>{vcRedist?.installed ? 'Repair VC++ x64' : 'Install VC++ x64'}</span>
-        </button>
-      </div>
-
-      {/* Emulator Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {emulators.map((emu) => {
-          const isThisBusy = busyTarget === emu.id || busyTarget === 'all';
-          return (
+      {/* System Dependencies: VC++ x64 & SDL Controller DB */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="glass-panel rounded-2xl p-5 flex items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
             <div
-              key={emu.id}
-              className="glass-panel rounded-3xl p-5 flex flex-col justify-between gap-4 border border-white/10"
+              className={`h-11 w-11 rounded-2xl flex items-center justify-center shrink-0 border ${
+                vcRedist?.installed
+                  ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                  : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
+              }`}
             >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">
-                      {emu.name}
-                    </div>
-                    <h3 className="text-lg font-bold text-white">{emu.emulatorName}</h3>
-                  </div>
-
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1.5 ${
-                      emu.installed
-                        ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
-                        : 'bg-slate-800/80 border-white/10 text-slate-400'
-                    }`}
-                  >
-                    {emu.installed ? (
-                      <>
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>Installed</span>
-                      </>
-                    ) : (
-                      <span>Not Installed</span>
-                    )}
-                  </span>
-                </div>
-
-                <p className="text-xs text-slate-300/90 leading-relaxed">{emu.description}</p>
-
-                <div className="rounded-xl bg-black/30 border border-white/5 p-3 space-y-1 text-[11px] font-mono">
-                  <div className="flex justify-between gap-2">
-                    <span className="text-slate-500">Version:</span>
-                    <span className="text-slate-200">{emu.version || '—'}</span>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <span className="text-slate-500">Source:</span>
-                    <span className="text-cyan-300/90">{emu.sourceRepo}</span>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <span className="text-slate-500">Formats:</span>
-                    <span className="text-slate-300 truncate">
-                      {emu.supportedExtensions.join(' ')}
-                    </span>
-                  </div>
-                  {emu.executablePath && (
-                    <div className="pt-1 border-t border-white/5 text-slate-400 truncate" title={emu.executablePath}>
-                      EXE: {emu.executablePath}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  data-nav-item
-                  disabled={busyTarget !== null}
-                  onClick={() => handleInstallOne(emu.id)}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition disabled:opacity-50 ${
-                    emu.installed
-                      ? 'bg-white/10 hover:bg-white/15 text-white border border-white/10'
-                      : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950'
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm font-bold text-white">Visual C++ 2015–2022 (x64)</h2>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                    vcRedist?.installed
+                      ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                      : 'bg-amber-500/20 border-amber-400/40 text-amber-300'
                   }`}
                 >
-                  {isThisBusy ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Download className="h-3.5 w-3.5" />
-                  )}
-                  <span>{emu.installed ? 'Update / Reinstall' : 'Download & Install'}</span>
-                </button>
+                  {vcRedist?.installed ? vcRedist.version || 'INSTALLED' : 'REQUIRED'}
+                </span>
               </div>
+              <p className="text-xs text-slate-400 mt-1">
+                {vcRedist?.details || 'Checking Windows runtime libraries...'}
+              </p>
             </div>
-          );
-        })}
+          </div>
+          <button
+            type="button"
+            data-nav-item
+            disabled={busyTarget !== null}
+            onClick={handleInstallVcRedist}
+            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-semibold text-white shrink-0"
+          >
+            {vcRedist?.installed ? 'Repair' : 'Install'}
+          </button>
+        </div>
+
+        <div className="glass-panel rounded-2xl p-5 flex items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div
+              className={`h-11 w-11 rounded-2xl flex items-center justify-center shrink-0 border ${
+                controllerDb?.installed
+                  ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                  : 'bg-cyan-500/15 border-cyan-400/30 text-cyan-300'
+              }`}
+            >
+              <Gamepad2 className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm font-bold text-white">SDL GameControllerDB</h2>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-white/5 border-white/15 text-cyan-300">
+                  {controllerDb?.installed
+                    ? `${controllerDb.mappingCount} Mappings`
+                    : 'Not Synced'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-1">
+                Auto-binds Xbox &amp; third-party controllers inside PCSX2, DuckStation &amp; Dolphin.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            data-nav-item
+            disabled={busyTarget !== null}
+            onClick={handleSyncControllerDb}
+            className="px-3.5 py-2 rounded-xl bg-cyan-400 text-slate-950 text-xs font-bold shrink-0 hover:brightness-110"
+          >
+            Sync &amp; Patch
+          </button>
+        </div>
+      </div>
+
+      {/* Universal 4K Media Runtimes (FFmpeg + mpv) */}
+      <div className="space-y-3">
+        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+          <Film className="h-4 w-4 text-violet-400" />
+          <span>Universal Media Engines</span>
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {mediaRuntimes.map((rt) => {
+            const isBusy = busyTarget === rt.id || busyTarget === 'all';
+            return (
+              <div
+                key={rt.id}
+                className="glass-panel rounded-3xl p-5 flex flex-col justify-between gap-4 border border-white/10"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-mono uppercase text-violet-300">
+                        {rt.sourceRepo}
+                      </div>
+                      <h3 className="text-base font-bold text-white">{rt.name}</h3>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                        rt.installed
+                          ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                          : 'bg-slate-800/80 border-white/10 text-slate-400'
+                      }`}
+                    >
+                      {rt.installed ? rt.version || 'Installed' : 'Not Installed'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300/90 leading-relaxed">{rt.description}</p>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    data-nav-item
+                    disabled={busyTarget !== null}
+                    onClick={() => handleInstallMediaRuntime(rt.id)}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition disabled:opacity-50 ${
+                      rt.installed
+                        ? 'bg-white/10 hover:bg-white/15 text-white border border-white/10'
+                        : 'bg-violet-400 hover:bg-violet-300 text-slate-950'
+                    }`}
+                  >
+                    {isBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    <span>{rt.installed ? 'Update Runtime' : 'Download & Install'}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Retro Emulator Cards */}
+      <div className="space-y-3">
+        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+          <Gamepad2 className="h-4 w-4 text-cyan-400" />
+          <span>Retro Console Emulators</span>
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {emulators.map((emu) => {
+            const isThisBusy = busyTarget === emu.id || busyTarget === 'all';
+            return (
+              <div
+                key={emu.id}
+                className="glass-panel rounded-3xl p-5 flex flex-col justify-between gap-4 border border-white/10"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">
+                        {emu.name}
+                      </div>
+                      <h3 className="text-lg font-bold text-white">{emu.emulatorName}</h3>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1">
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1.5 ${
+                          emu.installed
+                            ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                            : 'bg-slate-800/80 border-white/10 text-slate-400'
+                        }`}
+                      >
+                        {emu.installed ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Installed</span>
+                          </>
+                        ) : (
+                          <span>Not Installed</span>
+                        )}
+                      </span>
+                      {emu.installed && emu.controllerConfigured && (
+                        <span className="text-[10px] font-mono text-cyan-300">
+                          Pad Auto-Configured
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-300/90 leading-relaxed">{emu.description}</p>
+
+                  <div className="rounded-xl bg-black/30 border border-white/5 p-3 space-y-1 text-[11px] font-mono">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Version:</span>
+                      <span className="text-slate-200">{emu.version || '—'}</span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Source:</span>
+                      <span className="text-cyan-300/90">{emu.sourceRepo}</span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-500">Formats:</span>
+                      <span className="text-slate-300 truncate">
+                        {emu.supportedExtensions.join(' ')}
+                      </span>
+                    </div>
+                    {emu.executablePath && (
+                      <div
+                        className="pt-1 border-t border-white/5 text-slate-400 truncate"
+                        title={emu.executablePath}
+                      >
+                        EXE: {emu.executablePath}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    data-nav-item
+                    disabled={busyTarget !== null}
+                    onClick={() => handleInstallOne(emu.id)}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition disabled:opacity-50 ${
+                      emu.installed
+                        ? 'bg-white/10 hover:bg-white/15 text-white border border-white/10'
+                        : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950'
+                    }`}
+                  >
+                    {isThisBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    <span>{emu.installed ? 'Update / Reinstall' : 'Download & Install'}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

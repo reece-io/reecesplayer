@@ -1,8 +1,20 @@
-export type NavTab = 'home' | 'vault' | 'cinema' | 'setup' | 'settings';
+export type NavTab = 'home' | 'vault' | 'media' | 'stream' | 'setup' | 'settings';
 
 export type ConsolePlatform = 'ps2' | 'ps1' | 'gamecube' | 'atari';
 
+export type MediaRuntimeId = 'ffmpeg' | 'mpv';
+
+export type InstallTarget = ConsolePlatform | MediaRuntimeId | 'vcredist' | 'controllerdb' | 'all';
+
 export type ThemeAccent = 'cyan' | 'violet' | 'emerald' | 'amber' | 'rose';
+
+export type BackgroundPreset =
+  | 'ps-wave'
+  | 'midnight-aurora'
+  | 'obsidian-grid'
+  | 'emerald-nebula'
+  | 'minimal-dark'
+  | 'custom';
 
 export interface SystemTelemetry {
   cpuUsage: number;
@@ -29,6 +41,18 @@ export interface EmulatorInfo {
   installDir: string;
   sourceRepo: string;
   lastChecked: string | null;
+  controllerConfigured?: boolean;
+}
+
+export interface MediaRuntimeInfo {
+  id: MediaRuntimeId;
+  name: string;
+  description: string;
+  installed: boolean;
+  version: string | null;
+  executablePath: string | null;
+  installDir: string;
+  sourceRepo: string;
 }
 
 export interface VcRedistStatus {
@@ -38,8 +62,15 @@ export interface VcRedistStatus {
   downloadUrl: string;
 }
 
+export interface ControllerDbStatus {
+  installed: boolean;
+  mappingCount: number;
+  path: string;
+  lastUpdated: string | null;
+}
+
 export interface EmulatorInstallProgress {
-  target: ConsolePlatform | 'vcredist' | 'all';
+  target: InstallTarget;
   stage: 'checking' | 'downloading' | 'extracting' | 'configuring' | 'complete' | 'error';
   percent: number;
   message: string;
@@ -73,12 +104,45 @@ export interface MediaFile {
   durationSeconds: number;
 }
 
+export interface MediaAudioTrack {
+  index: number;
+  streamIndex: number;
+  codec: string;
+  language: string;
+  title: string;
+  channels: number;
+}
+
+export interface MediaSubtitleTrack {
+  index: number;
+  streamIndex: number;
+  codec: string;
+  language: string;
+  title: string;
+}
+
+export interface MediaProbeInfo {
+  filePath: string;
+  durationSeconds: number;
+  width: number;
+  height: number;
+  videoCodec: string;
+  needsTranscode: boolean;
+  hasFfmpeg: boolean;
+  hasMpv: boolean;
+  streamServerPort: number | null;
+  audioTracks: MediaAudioTrack[];
+  subtitleTracks: MediaSubtitleTrack[];
+}
+
 export interface StreamBookmark {
   id: string;
   name: string;
   url: string;
   category: 'Movies & TV' | 'Live Sports' | 'Streams' | 'Custom';
   accentColor: string;
+  iconKey?: 'netflix' | 'youtube' | 'prime' | 'disney' | 'twitch' | 'pluto' | 'tubi' | 'plex' | 'custom';
+  showOnHome?: boolean;
 }
 
 export interface ControllerMapping {
@@ -100,6 +164,18 @@ export interface AppSettings {
   themeAccent: ThemeAccent;
   adBlockEnabled: boolean;
   fullscreenOnLaunch: boolean;
+  autoConfigureControllers: boolean;
+  preferExternalMpv: boolean;
+  backgroundPreset: BackgroundPreset;
+  customWallpaperPath: string | null;
+  customWallpaperType: 'image' | 'video' | null;
+  backgroundBlur: number;
+  backgroundGlow: number;
+  animationIntensity: 'full' | 'reduced';
+  uiSoundsEnabled: boolean;
+  ambientAudioEnabled: boolean;
+  audioVolume: number;
+  classicUiMode: boolean;
   controllerMapping: ControllerMapping;
 }
 
@@ -122,33 +198,56 @@ export interface ElectronAPI {
     maximizeToggle: () => Promise<boolean>;
     close: () => Promise<void>;
     isMaximized: () => Promise<boolean>;
+    isFullscreen: () => Promise<boolean>;
     setFullscreen: (flag: boolean) => Promise<boolean>;
+    toggleFullscreen: () => Promise<boolean>;
     onMaximizedChange: (cb: (isMaximized: boolean) => void) => () => void;
+    onFullscreenChange: (cb: (isFullscreen: boolean) => void) => () => void;
+    onExitFullscreenShortcut: (cb: () => void) => () => void;
   };
   system: {
     getTelemetry: () => Promise<SystemTelemetry>;
     subscribeTelemetry: (cb: (data: SystemTelemetry) => void) => () => void;
   };
   emulators: {
-    getStatuses: () => Promise<{ emulators: EmulatorInfo[]; vcRedist: VcRedistStatus }>;
+    getStatuses: () => Promise<{
+      emulators: EmulatorInfo[];
+      mediaRuntimes: MediaRuntimeInfo[];
+      vcRedist: VcRedistStatus;
+      controllerDb: ControllerDbStatus;
+    }>;
     installOne: (platform: ConsolePlatform) => Promise<{ success: boolean; message: string }>;
+    installMediaRuntime: (runtime: MediaRuntimeId) => Promise<{ success: boolean; message: string }>;
     installAll: () => Promise<{ success: boolean; message: string }>;
     installVcRedist: () => Promise<{ success: boolean; message: string }>;
+    syncControllerDb: (connectedIds?: string[]) => Promise<{ success: boolean; message: string }>;
     openRuntimesFolder: () => Promise<void>;
     onProgress: (cb: (progress: EmulatorInstallProgress) => void) => () => void;
   };
   library: {
     getSnapshot: () => Promise<AppDataSnapshot>;
     scanRoms: (platform?: ConsolePlatform) => Promise<GameRom[]>;
-    launchGame: (gameId: string) => Promise<GameLaunchResult>;
+    launchGame: (gameId: string, connectedControllerIds?: string[]) => Promise<GameLaunchResult>;
     onGameExited: (cb: (info: { gameId: string; code: number | null }) => void) => () => void;
     pickFolder: (title?: string) => Promise<string | null>;
     pickMediaFile: () => Promise<MediaFile | null>;
     pickSubtitleFile: () => Promise<{ fileName: string; content: string } | null>;
+    pickWallpaperFile: () => Promise<{ path: string; type: 'image' | 'video' } | null>;
     scanMedia: () => Promise<MediaFile[]>;
     updateMediaProgress: (mediaId: string, positionSeconds: number, durationSeconds: number) => Promise<void>;
     saveSettings: (partial: Partial<AppSettings>) => Promise<AppSettings>;
     saveBookmarks: (bookmarks: StreamBookmark[]) => Promise<StreamBookmark[]>;
+  };
+  mediaEngine: {
+    probe: (filePath: string) => Promise<MediaProbeInfo>;
+    getStreamUrl: (
+      filePath: string,
+      audioStreamIndex: number,
+      startSeconds?: number
+    ) => Promise<string>;
+    extractSubtitleVtt: (filePath: string, subtitleStreamIndex: number) => Promise<string | null>;
+    getThumbnailAt: (filePath: string, seconds: number) => Promise<string | null>;
+    launchMpvExternal: (filePath: string, startSeconds?: number) => Promise<{ success: boolean; message: string }>;
   };
   stream: {
     setAdBlockEnabled: (enabled: boolean) => Promise<boolean>;

@@ -19,11 +19,40 @@ export function getAppRootDir(): string {
 
 const DEFAULT_BOOKMARKS: StreamBookmark[] = [
   {
+    id: 'netflix',
+    name: 'Netflix',
+    url: 'https://www.netflix.com',
+    category: 'Movies & TV',
+    accentColor: '#e50914',
+    iconKey: 'netflix',
+    showOnHome: true,
+  },
+  {
     id: 'yt',
     name: 'YouTube',
     url: 'https://www.youtube.com/tv',
     category: 'Streams',
     accentColor: '#ef4444',
+    iconKey: 'youtube',
+    showOnHome: true,
+  },
+  {
+    id: 'prime',
+    name: 'Prime Video',
+    url: 'https://www.amazon.com/gp/video/storefront',
+    category: 'Movies & TV',
+    accentColor: '#00a8e1',
+    iconKey: 'prime',
+    showOnHome: true,
+  },
+  {
+    id: 'disney',
+    name: 'Disney+',
+    url: 'https://www.disneyplus.com',
+    category: 'Movies & TV',
+    accentColor: '#113ccf',
+    iconKey: 'disney',
+    showOnHome: true,
   },
   {
     id: 'twitch',
@@ -31,6 +60,8 @@ const DEFAULT_BOOKMARKS: StreamBookmark[] = [
     url: 'https://www.twitch.tv',
     category: 'Streams',
     accentColor: '#a855f7',
+    iconKey: 'twitch',
+    showOnHome: true,
   },
   {
     id: 'pluto',
@@ -38,6 +69,8 @@ const DEFAULT_BOOKMARKS: StreamBookmark[] = [
     url: 'https://pluto.tv',
     category: 'Live Sports',
     accentColor: '#f59e0b',
+    iconKey: 'pluto',
+    showOnHome: false,
   },
   {
     id: 'tubi',
@@ -45,6 +78,8 @@ const DEFAULT_BOOKMARKS: StreamBookmark[] = [
     url: 'https://tubitv.com',
     category: 'Movies & TV',
     accentColor: '#f97316',
+    iconKey: 'tubi',
+    showOnHome: false,
   },
   {
     id: 'plex',
@@ -52,13 +87,8 @@ const DEFAULT_BOOKMARKS: StreamBookmark[] = [
     url: 'https://watch.plex.tv',
     category: 'Movies & TV',
     accentColor: '#eab308',
-  },
-  {
-    id: 'redbull',
-    name: 'Red Bull TV',
-    url: 'https://www.redbull.com/int-en/discover',
-    category: 'Live Sports',
-    accentColor: '#06b6d4',
+    iconKey: 'plex',
+    showOnHome: false,
   },
 ];
 
@@ -79,6 +109,18 @@ export function createDefaultSettings(): AppSettings {
     themeAccent: 'cyan',
     adBlockEnabled: true,
     fullscreenOnLaunch: true,
+    autoConfigureControllers: true,
+    preferExternalMpv: false,
+    backgroundPreset: 'ps-wave',
+    customWallpaperPath: null,
+    customWallpaperType: null,
+    backgroundBlur: 18,
+    backgroundGlow: 65,
+    animationIntensity: 'full',
+    uiSoundsEnabled: true,
+    ambientAudioEnabled: false,
+    audioVolume: 0.45,
+    classicUiMode: false,
     controllerMapping: {
       confirm: 'A / Cross',
       back: 'B / Circle',
@@ -100,6 +142,24 @@ export class ConfigStore {
     fs.mkdirSync(userData, { recursive: true });
     this.filePath = path.join(userData, 'reeces-player-data.json');
     this.data = this.load();
+  }
+
+  private mergeBookmarks(existing: StreamBookmark[]): StreamBookmark[] {
+    const byId = new Map(existing.map((b) => [b.id, b]));
+    const merged: StreamBookmark[] = [];
+    for (const def of DEFAULT_BOOKMARKS) {
+      const prev = byId.get(def.id);
+      if (prev) {
+        merged.push({ ...def, ...prev });
+        byId.delete(def.id);
+      } else {
+        merged.push(def);
+      }
+    }
+    for (const custom of byId.values()) {
+      merged.push({ showOnHome: true, iconKey: 'custom', ...custom });
+    }
+    return merged;
   }
 
   private load(): AppDataSnapshot {
@@ -132,7 +192,7 @@ export class ConfigStore {
           media: Array.isArray(parsed.media) ? parsed.media : [],
           bookmarks:
             Array.isArray(parsed.bookmarks) && parsed.bookmarks.length > 0
-              ? parsed.bookmarks
+              ? this.mergeBookmarks(parsed.bookmarks)
               : DEFAULT_BOOKMARKS,
         };
       }
