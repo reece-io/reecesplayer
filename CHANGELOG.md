@@ -4,6 +4,35 @@ All notable changes to **Reece's Player** are documented in this file.
 
 ---
 
+## [0.0.6] — 2026-12-15
+
+### Pass 1 — Animated Splash, Monochrome Xbox Glyphs, Persistent Top Nav & Xbox Guide Menu
+- Added `SplashScreen.tsx`: custom vector Reece's Player emblem with animated spring assembly, luminous light sweep, kinetic staggered wordmark reveal, ambient bloom dissolve (~2.2s), instant skip via gamepad/keyboard/click, and `400ms` fade under `reduceMotion` (toggleable in Settings).
+- Added `XboxButtonGlyph.tsx` & `XboxGlyphCombo`: pure white (`#FFFFFF` / `#F8FAFC`) sculpted monochrome Xbox button glyphs (`A`, `B`, `X`, `Y`, `LB`, `RB`, `LT`, `RT`, `MENU`, `VIEW`, `GUIDE`, `L3`, `R3`, `DPAD`) with subtle dark shadow depth—replacing all plain-text `[A]`/`[B]`/`[START]` brackets globally across the entire app.
+- Made `ConsoleTopBar.tsx` persistent across all 5 top-level pages (`Home`, `Retro Vault`, `4K Media`, `Stream Portal`, `Settings`) with clear active-tab highlighting, removed `Setup` from the top bar, and made `LB`/`RB` bumper indicators strictly non-interactive visual helpers (`pointer-events-none`, `aria-hidden="true"`, excluded from `data-nav-item`).
+- Redesigned `ConsoleActionBar.tsx` for spacious 10-foot legibility using monochrome `XboxButtonGlyph` prompts grouped into context actions and global shortcuts.
+- Added global `XboxGuideOverlay.tsx` bound to the **Xbox Guide button** (Gamepad button 16), keyboard `Home` / `Shift+Tab`, and a top-bar Guide trigger, providing focus-trapped quick app switching, live ambient synth/Foley controls, Virtual Cursor/Fullscreen toggles, hardware tier readout, and window/exit actions.
+
+### Pass 2 — Animated Full-App Home Hub, Retro Vault Setup Guidance & PS5 Generative Ambient Synth
+- Overhauled `HomePage.tsx`, `HeroStage.tsx`, and `ContentRail.tsx` into a rich, full-app animated console hub featuring a reactive spotlight Hero Stage and 5 dense, purposeful rails (**Quick Apps & Hubs**, **Continue Playing & Watching** with smart empty-state quick actions, **Retro Consoles & Games**, **4K Cinema & Local Media**, and **Connected Streaming Portals**) with GPU-composited staggered entrances and focus-reactive transitions.
+- Added a prominent internal **Engine & BIOS Setup** button with missing-setup status badge inside `RetroVaultPage.tsx`, plus high-contrast 10-foot **Unconfigured Console Callout Panels** whenever a filtered console station is missing its emulator binary, PS1/PS2 BIOS, or Original Xbox system files—with one-click targeting into `EngineSetupPage.tsx`.
+- Replaced the static background drone in `uiAudio.ts` with a multi-voice **PS5-style generative Web Audio ambient synthesizer** (warm detuned low-pass pad chords, sub-bass foundation, soft crystalline overtones, LFO filter sweep, subtle stereo space, and per-screen harmonic mood shifts).
+- Added automatic multi-reason **PS5-style playback ducking** (`uiAudio.setDuckReason`) that smoothly fades the ambient synth to 0% whenever 4K local video playback, Dedicated Web Media, Stream Portal, or a retro emulator is active, and smoothly fades it back in upon return.
+
+### Pass 3 — Sectioned Settings, Deep Customization, 8 Background Engines & Dynamic Hardware Auto-Optimization
+- Rebuilt `SettingsPage.tsx` into a console-native **7-section category hub** (**Appearance & Customization**, **Hardware & Performance**, **Audio & Ambient Synth**, **Controller & Virtual Cursor**, **Media, ROMs & BIOS**, **Connected Streaming Sites**, and **System & About**) with animated transitions and clean `B` navigation back to the category list or Home.
+- Added live-applied, persisted customization options across `index.css`, `App.tsx`, and `configStore.ts`: **6 Accent Palettes** (`Console Ice`, `PlayStation Cobalt`, `Xbox Emerald`, `Crimson Cinema`, `Amber Gold`, `Violet Pulse`), **Focus Glow Intensity**, **Tile Corner Style**, **Glass Surface Opacity/Blur**, **UI Scale / TV Distance**, **Animation Intensity**, **Weather Widget toggle**, **12h / 24h Clock format**, **Startup Splash toggle**, and one-click **Reset Appearance to Defaults**.
+- Expanded `DynamicBackground.tsx` to **8 GPU-scaled background engines** with live preview cards: **Silk Ribbons**, **Deep Space Starfield**, **Retro Synthwave Grid**, **Aurora Borealis**, **Floating Bokeh**, **Geometric Mesh / Constellations**, **Obsidian Minimal**, and **Custom Wallpaper**—all scaling automatically with the hardware tier and freezing cleanly under `reduceMotion`.
+- Replaced hardcoded hardware assumptions with **Dynamic Hardware Auto-Optimization** (`systemMonitor.ts`, `configStore.ts`, `emulatorManager.ts`, `mediaEngine.ts`): scores real CPU cores/clock, GPU vendor/VRAM, and system RAM (`auto` mode by default, with manual override support) and displays a **Detected System Hardware Card**, **Auto-Selected Optimizations**, and a **Plain-English Expected Performance Report** in **Settings → Hardware & Performance**.
+
+### Pass 4 — Dedicated Web Media, Packaging Hygiene & End-User Documentation
+- Added a persisted `mediaWebSite` setting (`enabled`, `title`, `url`, `preferTvUserAgent`) and a console-native **Local 4K Library / Web Media** mode switcher inside `MediaPlayerPage.tsx`: renders full-bleed `<webview partition="persist:streamportal">` with **zero browser chrome**, Smart TV UA support, Fullscreen HUD, Virtual Cursor support, automatic PS5 synth ducking, a 10-foot empty state jumping directly to **Settings → Media, ROMs & BIOS**, and a live configuration card in Settings.
+- Relocated USB installer template sources from root `external-drive/` into `scripts/installer-template/` and removed the confusing root `external-drive/` directory.
+- Hardened `scripts/package-drive.ps1` to automatically purge old/stale `*Setup*.exe` and `.blockmap` files in `release/` and cleanly rebuild `release/external-drive/installer/` so only the single latest Setup `.exe` remains.
+- Added an explicit **Release & Version-Bumping Checklist** in `AGENTS.md`, aligned all code/script/doc version strings to `v0.0.6`, and rewrote `README.md` as a polished, plain-English showcase for everyday end users.
+
+---
+
 ## [0.0.5] — 2026-12-15
 
 ### Standalone Console App-Launch Experience & 10-Foot UI Scale

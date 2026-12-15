@@ -17,6 +17,7 @@ import {
 import { NavTab, StreamBookmark } from '@shared/types';
 import { uiAudio } from '../utils/uiAudio';
 import { AnimatedHeading } from '../components/AnimatedHeading';
+import { XboxButtonGlyph } from '../components/XboxButtonGlyph';
 
 const SMART_TV_USER_AGENT =
   'Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 TV Safari/537.36';
@@ -766,9 +767,10 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                     uiAudio.playBack();
                     setMoreOpen(false);
                   }}
-                  className="console-btn px-5 py-2.5 rounded-xl bg-[#F4F7FB] hover:bg-white text-slate-950 text-sm font-extrabold"
+                  className="console-btn px-5 py-2.5 rounded-xl bg-[#F4F7FB] hover:bg-white text-slate-950 text-sm font-extrabold inline-flex items-center gap-2"
                 >
-                  Close (B)
+                  <XboxButtonGlyph button="B" size="xs" />
+                  <span>Close</span>
                 </button>
               </div>
             </motion.div>

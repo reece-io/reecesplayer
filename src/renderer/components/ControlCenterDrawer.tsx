@@ -24,8 +24,9 @@ import {
   NavTab,
   SystemTelemetry,
 } from '@shared/types';
-import { HARDWARE_PROFILES } from '@shared/defaults';
+import { HARDWARE_PROFILES, resolveEffectiveHardwareTier } from '@shared/defaults';
 import { uiAudio } from '../utils/uiAudio';
+import { XboxButtonGlyph, XboxGlyphCombo } from './XboxButtonGlyph';
 
 interface ControlCenterDrawerProps {
   open: boolean;
@@ -55,7 +56,13 @@ const TAB_LABELS: Record<NavTab, string> = {
   settings: 'System Settings',
 };
 
-const PROFILE_CYCLE: HardwareProfileId[] = ['low-spec', 'balanced-1030', 'high-end'];
+const PROFILE_CYCLE: HardwareProfileId[] = [
+  'auto',
+  'low-spec',
+  'balanced-1030',
+  'mid-range',
+  'high-end',
+];
 
 export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
   open,
@@ -75,8 +82,11 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
   onToggleFullscreen,
   onToggleVirtualCursor,
 }) => {
-  const activeProfile =
-    HARDWARE_PROFILES[settings.hardwareProfile] ?? HARDWARE_PROFILES['balanced-1030'];
+  const effectiveTier = resolveEffectiveHardwareTier(
+    settings.hardwareProfile,
+    telemetry.hardwareReport?.recommendedTier
+  );
+  const activeProfile = HARDWARE_PROFILES[effectiveTier] ?? HARDWARE_PROFILES['balanced-1030'];
 
   const handleClose = () => {
     uiAudio.playBack();
@@ -268,7 +278,9 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
                     <Cpu className="h-4 w-4 text-slate-200 shrink-0" />
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-[#F4F7FB] truncate">
-                        {activeProfile.label}
+                        {settings.hardwareProfile === 'auto'
+                          ? `Auto (${activeProfile.shortLabel})`
+                          : activeProfile.label}
                       </div>
                       <div className="text-[10px] font-mono text-slate-400 truncate">
                         {activeProfile.targetHardware} · xemu {activeProfile.xemuSurfaceScale}x
@@ -295,7 +307,9 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
                 >
                   <Play className="h-4 w-4 fill-current" />
                   <span>Resume</span>
-                  <span className="ml-auto text-[11px] font-mono opacity-75">START / B</span>
+                  <span className="ml-auto inline-flex items-center">
+                    <XboxGlyphCombo buttons={['MENU', 'B']} size="xs" separator="/" />
+                  </span>
                 </button>
 
                 {activeTab !== 'home' && (
@@ -311,7 +325,9 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
                   >
                     <Home className="h-4 w-4 text-slate-200" />
                     <span>Exit App to Home</span>
-                    <span className="ml-auto text-[11px] font-mono text-slate-400">HOME</span>
+                    <span className="ml-auto inline-flex items-center">
+                      <XboxButtonGlyph button="B" size="xs" />
+                    </span>
                   </button>
                 )}
 
@@ -390,9 +406,20 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
               </div>
             </div>
 
-            <p className="text-[11px] text-slate-400 text-center pt-2 border-t border-white/[0.08]">
-              D-Pad move · ←/→ adjust volume · A select · B or Start close
-            </p>
+            <div className="pt-2.5 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+              <span className="inline-flex items-center gap-1.5">
+                <XboxButtonGlyph button="DPAD" size="xs" />
+                <span>Move / Adjust</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <XboxButtonGlyph button="A" size="xs" />
+                <span>Select</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <XboxGlyphCombo buttons={['B', 'MENU']} size="xs" separator="/" />
+                <span>Close</span>
+              </span>
+            </div>
           </motion.aside>
         </motion.div>
       )}

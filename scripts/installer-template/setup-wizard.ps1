@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Guided external-drive installer & setup wizard for Reece's Player (v0.0.5).
+  Guided external-drive installer & setup wizard for Reece's Player (v0.0.6).
 
 .DESCRIPTION
   Runs from any drive letter or folder using $PSScriptRoot. Launches the packaged
@@ -13,7 +13,7 @@
 .PARAMETER InstallDir
   Target installation directory (default: %LOCALAPPDATA%\Programs\Reece's Player).
 .PARAMETER HardwareProfile
-  Initial hardware profile: low-spec, balanced-1030, or high-end.
+  Initial hardware profile: auto, low-spec, balanced-1030, or high-end.
 .PARAMETER ApplyUiPreset
   Also apply the chosen hardware profile's recommended UI blur & animation intensity.
 .PARAMETER SkipRuntimes
@@ -35,8 +35,8 @@
 param(
   [switch]$Silent,
   [string]$InstallDir = (Join-Path $env:LOCALAPPDATA "Programs\Reece's Player"),
-  [ValidateSet('low-spec', 'balanced-1030', 'high-end')]
-  [string]$HardwareProfile = 'balanced-1030',
+  [ValidateSet('auto', 'low-spec', 'balanced-1030', 'high-end')]
+  [string]$HardwareProfile = 'auto',
   [switch]$ApplyUiPreset,
   [switch]$SkipRuntimes,
   [switch]$SkipBios,
@@ -56,18 +56,23 @@ $PayloadDir = Join-Path $DriveRoot 'payload'
 $UserDataDir = Join-Path $env:APPDATA "Reece's Player"
 
 $ProfileMeta = @{
+  'auto' = @{
+    Label = 'Auto-Optimize — Recommended (detects CPU, GPU, VRAM & RAM on first launch)'
+    Blur = 14
+    AnimationIntensity = 'full'
+  }
   'low-spec' = @{
     Label = 'Low-Spec / iGPU (4-8 GB RAM, 1x Xbox scale, reduced motion)'
     Blur = 8
     AnimationIntensity = 'reduced'
   }
   'balanced-1030' = @{
-    Label = 'Balanced Living-Room — Recommended (R5 1600 + GT 1030 2GB, 1x Xbox scale, CRF 20)'
+    Label = 'Balanced Living-Room (2-4 GB VRAM dGPU, 1x Xbox scale, CRF 20)'
     Blur = 14
     AnimationIntensity = 'full'
   }
   'high-end' = @{
-    Label = 'High-End 4K (Modern dGPU 6GB+ VRAM, 2x Xbox scale, CRF 18)'
+    Label = 'High-End 4K (Modern dGPU 6 GB+ VRAM, 2x Xbox scale, CRF 18)'
     Blur = 18
     AnimationIntensity = 'full'
   }
@@ -249,7 +254,7 @@ function Seed-AppConfig {
     xbox = (Join-Path $romsRoot 'xbox')
   }
 
-  if ($ApplyUiSettings -and $ProfileMeta.ContainsKey($SelectedProfile)) {
+  if ($ApplyUiSettings -and $SelectedProfile -ne 'auto' -and $ProfileMeta.ContainsKey($SelectedProfile)) {
     $settings['backgroundBlur'] = $ProfileMeta[$SelectedProfile].Blur
     $settings['animationIntensity'] = $ProfileMeta[$SelectedProfile].AnimationIntensity
   }
@@ -381,7 +386,7 @@ if ($Silent) {
     LaunchAfterInstall = (-not $NoLaunch)
   }
 
-  Write-Host "Reece's Player External Drive Setup (Silent Mode)" -ForegroundColor Cyan
+  Write-Host "Reece's Player v0.0.6 External Drive Setup (Silent Mode)" -ForegroundColor Cyan
   Write-Host "Source Drive: $DriveRoot"
   Invoke-Installation -Options $cliOptions -ReportProgress {
     param($pct, $msg)
@@ -409,8 +414,8 @@ $accentCyan = [System.Drawing.Color]::FromArgb(34, 211, 238)
 $accentDark = [System.Drawing.Color]::FromArgb(8, 15, 28)
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "Reece's Player — External Drive Setup Wizard"
-$form.Size = New-Object System.Drawing.Size(660, 680)
+$form.Text = "Reece's Player v0.0.6 — External Drive Setup Wizard"
+$form.Size = New-Object System.Drawing.Size(660, 710)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'
 $form.MaximizeBox = $false
@@ -474,13 +479,21 @@ $hwGroup.Text = '2. Initial Hardware & Performance Profile'
 $hwGroup.ForeColor = $accentCyan
 $hwGroup.BackColor = $panelDark
 $hwGroup.Location = New-Object System.Drawing.Point(20, 172)
-$hwGroup.Size = New-Object System.Drawing.Size(605, 134)
+$hwGroup.Size = New-Object System.Drawing.Size(605, 160)
 $form.Controls.Add($hwGroup)
+
+$rbAuto = New-Object System.Windows.Forms.RadioButton
+$rbAuto.Text = $ProfileMeta['auto'].Label
+$rbAuto.ForeColor = $textMain
+$rbAuto.Location = New-Object System.Drawing.Point(14, 24)
+$rbAuto.Size = New-Object System.Drawing.Size(575, 22)
+$rbAuto.Checked = ($HardwareProfile -eq 'auto')
+$hwGroup.Controls.Add($rbAuto)
 
 $rbBalanced = New-Object System.Windows.Forms.RadioButton
 $rbBalanced.Text = $ProfileMeta['balanced-1030'].Label
 $rbBalanced.ForeColor = $textMain
-$rbBalanced.Location = New-Object System.Drawing.Point(14, 24)
+$rbBalanced.Location = New-Object System.Drawing.Point(14, 50)
 $rbBalanced.Size = New-Object System.Drawing.Size(575, 22)
 $rbBalanced.Checked = ($HardwareProfile -eq 'balanced-1030')
 $hwGroup.Controls.Add($rbBalanced)
@@ -488,7 +501,7 @@ $hwGroup.Controls.Add($rbBalanced)
 $rbLow = New-Object System.Windows.Forms.RadioButton
 $rbLow.Text = $ProfileMeta['low-spec'].Label
 $rbLow.ForeColor = $textMain
-$rbLow.Location = New-Object System.Drawing.Point(14, 50)
+$rbLow.Location = New-Object System.Drawing.Point(14, 76)
 $rbLow.Size = New-Object System.Drawing.Size(575, 22)
 $rbLow.Checked = ($HardwareProfile -eq 'low-spec')
 $hwGroup.Controls.Add($rbLow)
@@ -496,15 +509,15 @@ $hwGroup.Controls.Add($rbLow)
 $rbHigh = New-Object System.Windows.Forms.RadioButton
 $rbHigh.Text = $ProfileMeta['high-end'].Label
 $rbHigh.ForeColor = $textMain
-$rbHigh.Location = New-Object System.Drawing.Point(14, 76)
+$rbHigh.Location = New-Object System.Drawing.Point(14, 102)
 $rbHigh.Size = New-Object System.Drawing.Size(575, 22)
 $rbHigh.Checked = ($HardwareProfile -eq 'high-end')
 $hwGroup.Controls.Add($rbHigh)
 
 $chkUiPreset = New-Object System.Windows.Forms.CheckBox
-$chkUiPreset.Text = 'Also apply recommended UI blur & animation intensity for this profile'
+$chkUiPreset.Text = 'Apply recommended UI blur & animation intensity for manual profile overrides'
 $chkUiPreset.ForeColor = $textMuted
-$chkUiPreset.Location = New-Object System.Drawing.Point(14, 104)
+$chkUiPreset.Location = New-Object System.Drawing.Point(14, 130)
 $chkUiPreset.Size = New-Object System.Drawing.Size(575, 22)
 $chkUiPreset.Checked = $true
 $hwGroup.Controls.Add($chkUiPreset)
@@ -514,7 +527,7 @@ $payGroup = New-Object System.Windows.Forms.GroupBox
 $payGroup.Text = '3. Pre-Staged Drive Payloads (Optional)'
 $payGroup.ForeColor = $accentCyan
 $payGroup.BackColor = $panelDark
-$payGroup.Location = New-Object System.Drawing.Point(20, 316)
+$payGroup.Location = New-Object System.Drawing.Point(20, 342)
 $payGroup.Size = New-Object System.Drawing.Size(605, 110)
 $form.Controls.Add($payGroup)
 
@@ -565,7 +578,7 @@ $optGroup = New-Object System.Windows.Forms.GroupBox
 $optGroup.Text = '4. Shortcuts & Launch Options'
 $optGroup.ForeColor = $accentCyan
 $optGroup.BackColor = $panelDark
-$optGroup.Location = New-Object System.Drawing.Point(20, 436)
+$optGroup.Location = New-Object System.Drawing.Point(20, 462)
 $optGroup.Size = New-Object System.Drawing.Size(605, 86)
 $form.Controls.Add($optGroup)
 
@@ -609,12 +622,12 @@ $statusLbl.Text = if ($installerPath) {
   "Installer missing in '$InstallerDir'. Run 'npm.cmd run package:drive' first."
 }
 $statusLbl.ForeColor = if ($installerPath) { $textMuted } else { [System.Drawing.Color]::FromArgb(251, 191, 36) }
-$statusLbl.Location = New-Object System.Drawing.Point(20, 534)
+$statusLbl.Location = New-Object System.Drawing.Point(20, 560)
 $statusLbl.Size = New-Object System.Drawing.Size(605, 22)
 $form.Controls.Add($statusLbl)
 
 $progressBar = New-Object System.Windows.Forms.ProgressBar
-$progressBar.Location = New-Object System.Drawing.Point(20, 560)
+$progressBar.Location = New-Object System.Drawing.Point(20, 586)
 $progressBar.Size = New-Object System.Drawing.Size(605, 18)
 $progressBar.Minimum = 0
 $progressBar.Maximum = 100
@@ -623,7 +636,7 @@ $form.Controls.Add($progressBar)
 $installBtn = New-Object System.Windows.Forms.Button
 $installBtn.Text = "Install Reece's Player"
 $installBtn.Font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold)
-$installBtn.Location = New-Object System.Drawing.Point(360, 592)
+$installBtn.Location = New-Object System.Drawing.Point(360, 618)
 $installBtn.Size = New-Object System.Drawing.Size(175, 36)
 $installBtn.BackColor = $accentCyan
 $installBtn.ForeColor = $accentDark
@@ -633,7 +646,7 @@ $form.Controls.Add($installBtn)
 
 $closeBtn = New-Object System.Windows.Forms.Button
 $closeBtn.Text = 'Close'
-$closeBtn.Location = New-Object System.Drawing.Point(545, 592)
+$closeBtn.Location = New-Object System.Drawing.Point(545, 618)
 $closeBtn.Size = New-Object System.Drawing.Size(80, 36)
 $closeBtn.BackColor = $panelDark
 $closeBtn.ForeColor = $textMain
@@ -646,7 +659,9 @@ $installBtn.Add_Click({
   $browseBtn.Enabled = $false
   $closeBtn.Enabled = $false
 
-  $selectedProfile = if ($rbLow.Checked) {
+  $selectedProfile = if ($rbAuto.Checked) {
+    'auto'
+  } elseif ($rbLow.Checked) {
     'low-spec'
   } elseif ($rbHigh.Checked) {
     'high-end'

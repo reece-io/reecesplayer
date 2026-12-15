@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import { uiAudio } from '../utils/uiAudio';
 import { AnimatedHeading } from './AnimatedHeading';
@@ -18,6 +19,8 @@ export interface RailTileItem {
   progressPercent?: number;
   footerRight?: string;
   isGameCover?: boolean;
+  statusLabel?: string;
+  statusTone?: 'ready' | 'setup' | 'neutral';
 }
 
 interface ContentRailProps {
@@ -30,6 +33,7 @@ interface ContentRailProps {
   onAction?: () => void;
   items: RailTileItem[];
   activeId?: string | null;
+  staggerIndex?: number;
   reduceMotion?: boolean;
   onFocusItem?: (item: RailTileItem) => void;
   onSelectItem: (item: RailTileItem) => void;
@@ -41,6 +45,8 @@ const ASPECT_CLASSES: Record<RailAspect, { width: string; ratio: string }> = {
   '1:1': { width: 'w-36 lg:w-44', ratio: 'aspect-square' },
 };
 
+const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
+
 export const ContentRail: React.FC<ContentRailProps> = ({
   id,
   title,
@@ -51,17 +57,25 @@ export const ContentRail: React.FC<ContentRailProps> = ({
   onAction,
   items,
   activeId,
+  staggerIndex = 0,
   reduceMotion = false,
   onFocusItem,
   onSelectItem,
 }) => {
   if (items.length === 0) return null;
   const dims = ASPECT_CLASSES[aspect];
+  const hasActiveItem = Boolean(activeId && items.some((i) => i.id === activeId));
 
-  return (
-    <section aria-labelledby={`rail-${id}`} className="space-y-3">
+  const sectionContent = (
+    <>
       <div className="flex items-end justify-between gap-4">
-        <div className="flex items-baseline gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <span
+            aria-hidden="true"
+            className={`h-2 w-2 rounded-full shrink-0 transition-opacity duration-150 ${
+              hasActiveItem ? 'bg-[#F8FAFC] opacity-100' : 'bg-white/25 opacity-60'
+            }`}
+          />
           <AnimatedHeading
             as="h2"
             size="section"
@@ -141,16 +155,20 @@ export const ContentRail: React.FC<ContentRailProps> = ({
                   }`}
                 />
               ) : (
-                <div className="absolute inset-0 bg-gradient-to-br from-[#161c2c]/86 via-[#0d111b]/88 to-[#07090e]/94">
+                <div className="absolute inset-0 bg-gradient-to-br from-[#161d2f]/88 via-[#0d121e]/90 to-[#06080e]/95">
                   <div
-                    className="absolute -right-8 -top-8 h-28 w-28 rounded-full blur-2xl opacity-24 pointer-events-none"
+                    className="absolute -right-8 -top-8 h-32 w-32 rounded-full blur-2xl opacity-26 pointer-events-none"
                     style={{ backgroundColor: item.accentColor || 'var(--accent-primary)' }}
+                  />
+                  <div
+                    className="absolute -left-10 -bottom-10 h-24 w-24 rounded-full blur-2xl opacity-12 pointer-events-none"
+                    style={{ backgroundColor: item.accentColor || '#f8fafc' }}
                   />
                 </div>
               )}
 
               {/* Subtle Top Specular Hairline */}
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent z-10" />
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/32 to-transparent z-10" />
 
               {/* High-Contrast Legibility Scrim */}
               <div
@@ -168,7 +186,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
                 <div className="relative z-10 h-full w-full p-3.5 lg:p-4 flex flex-col justify-between">
                   <div className="flex items-start justify-between gap-2">
                     {item.badge ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#06080e]/74 backdrop-blur-md border border-white/18 text-[10px] lg:text-[11px] font-bold uppercase tracking-[0.12em] text-[#F4F7FB]">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#06080e]/74 backdrop-blur-md border border-white/18 text-[10px] lg:text-[11px] font-bold uppercase tracking-[0.12em] text-[#F8FAFC]">
                         <span
                           className="h-1.5 w-1.5 rounded-full shrink-0"
                           style={{ backgroundColor: item.accentColor || 'var(--accent-primary)' }}
@@ -188,7 +206,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
                     }`}
                   >
                     <div
-                      className="text-base lg:text-lg font-extrabold tracking-tight text-[#F4F7FB] leading-snug line-clamp-2 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
+                      className="text-base lg:text-lg font-extrabold tracking-tight text-[#F8FAFC] leading-snug line-clamp-2 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
                       title={item.title}
                     >
                       {item.title}
@@ -196,19 +214,44 @@ export const ContentRail: React.FC<ContentRailProps> = ({
                   </div>
                 </div>
               ) : (
-                /* App / Media Tile: Glyph + Clean 10-Foot Title + Single Meta Line */
+                /* Rich App / Station / Media Tile: Glyph + Optional Status Pill + Clean 10-Foot Title + Single Meta Line */
                 <div className="relative z-10 h-full w-full p-4 flex flex-col justify-between">
-                  {item.glyph ? (
-                    <div className="h-11 w-11 rounded-xl bg-white/[0.09] border border-white/[0.14] flex items-center justify-center">
-                      {item.glyph}
-                    </div>
-                  ) : (
-                    <span />
-                  )}
+                  <div className="flex items-start justify-between gap-2">
+                    {item.glyph ? (
+                      <div className="h-11 w-11 rounded-xl bg-white/[0.09] border border-white/[0.15] flex items-center justify-center shrink-0">
+                        {item.glyph}
+                      </div>
+                    ) : (
+                      <span />
+                    )}
+
+                    {item.statusLabel && (
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 ${
+                          item.statusTone === 'ready'
+                            ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                            : item.statusTone === 'setup'
+                            ? 'bg-amber-500/18 border-amber-400/40 text-amber-200'
+                            : 'bg-white/[0.08] border-white/16 text-slate-200'
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            item.statusTone === 'ready'
+                              ? 'bg-emerald-400'
+                              : item.statusTone === 'setup'
+                              ? 'bg-amber-400'
+                              : 'bg-slate-300'
+                          }`}
+                        />
+                        <span>{item.statusLabel}</span>
+                      </span>
+                    )}
+                  </div>
 
                   <div className="min-w-0">
                     <div
-                      className="text-base lg:text-lg font-bold text-[#F4F7FB] truncate leading-snug"
+                      className="text-base lg:text-lg font-extrabold tracking-tight text-[#F8FAFC] truncate leading-snug"
                       title={item.title}
                     >
                       {item.title}
@@ -240,7 +283,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
               {typeof item.progressPercent === 'number' && item.progressPercent > 0 && (
                 <div className="absolute inset-x-0 bottom-0 h-1.5 bg-white/15 z-20">
                   <div
-                    className="h-full bg-[#F4F7FB]"
+                    className="h-full bg-[#F8FAFC]"
                     style={{ width: `${Math.min(100, Math.max(4, item.progressPercent))}%` }}
                   />
                 </div>
@@ -249,6 +292,30 @@ export const ContentRail: React.FC<ContentRailProps> = ({
           );
         })}
       </div>
-    </section>
+    </>
+  );
+
+  if (reduceMotion) {
+    return (
+      <section aria-labelledby={`rail-${id}`} className="space-y-2.5">
+        {sectionContent}
+      </section>
+    );
+  }
+
+  return (
+    <motion.section
+      aria-labelledby={`rail-${id}`}
+      initial={{ opacity: 0, transform: 'translate3d(0, 12px, 0) scale(0.992)' }}
+      animate={{ opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }}
+      transition={{
+        duration: 0.22,
+        delay: Math.min(0.24, staggerIndex * 0.045),
+        ease: EASE_OUT,
+      }}
+      className="space-y-2.5"
+    >
+      {sectionContent}
+    </motion.section>
   );
 };

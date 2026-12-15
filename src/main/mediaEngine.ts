@@ -11,7 +11,7 @@ import {
 } from '../shared/types';
 import { EmulatorManager } from './emulatorManager';
 import { ConfigStore } from './configStore';
-import { DEFAULT_HARDWARE_PROFILE, HARDWARE_PROFILES } from '../shared/defaults';
+import { DEFAULT_HARDWARE_TIER, HARDWARE_PROFILES } from '../shared/defaults';
 import { resolveAuthorizedMediaPath } from './pathSecurity';
 
 const execFileAsync = promisify(execFile);
@@ -61,9 +61,8 @@ export class MediaEngine {
   }
 
   private getActiveHardwareProfile(): HardwareProfilePreset {
-    const profileId =
-      this.configStore?.getSettings().hardwareProfile ?? DEFAULT_HARDWARE_PROFILE;
-    return HARDWARE_PROFILES[profileId] ?? HARDWARE_PROFILES[DEFAULT_HARDWARE_PROFILE];
+    const tierId = this.configStore?.getEffectiveHardwareTier() ?? DEFAULT_HARDWARE_TIER;
+    return HARDWARE_PROFILES[tierId] ?? HARDWARE_PROFILES[DEFAULT_HARDWARE_TIER];
   }
 
   /**

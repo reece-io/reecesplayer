@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   Download,
   Film,
@@ -24,6 +25,7 @@ import {
 } from '@shared/types';
 import { XboxIcon } from '../components/XboxIcon';
 import { AnimatedHeading } from '../components/AnimatedHeading';
+import { XboxButtonGlyph } from '../components/XboxButtonGlyph';
 import { XboxSystemFilesCard } from '../components/XboxSystemFilesCard';
 import { ControllerProfileSyncButton } from '../components/ControllerProfileSyncButton';
 
@@ -36,6 +38,9 @@ interface EngineSetupPageProps {
   runtimesDir: string;
   xboxStatus: XboxSystemStatus | null;
   reduceMotion?: boolean;
+  focusPlatform?: ConsolePlatform | null;
+  onConsumeFocusPlatform?: () => void;
+  onBackToVault?: () => void;
   onRefreshStatuses: () => Promise<void>;
 }
 
@@ -48,10 +53,27 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
   runtimesDir,
   xboxStatus,
   reduceMotion = false,
+  focusPlatform,
+  onConsumeFocusPlatform,
+  onBackToVault,
   onRefreshStatuses,
 }) => {
   const [busyTarget, setBusyTarget] = useState<string | null>(null);
-  const [engineFilter, setEngineFilter] = useState<'all' | ConsolePlatform>('all');
+  const [engineFilter, setEngineFilter] = useState<'all' | ConsolePlatform>(focusPlatform ?? 'all');
+  const emulatorsSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!focusPlatform) return;
+    setEngineFilter(focusPlatform);
+    const timer = window.setTimeout(() => {
+      emulatorsSectionRef.current?.scrollIntoView({
+        behavior: reduceMotion ? 'auto' : 'smooth',
+        block: 'start',
+      });
+      onConsumeFocusPlatform?.();
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [focusPlatform, onConsumeFocusPlatform, reduceMotion]);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -130,6 +152,19 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
         />
 
         <div className="flex flex-wrap items-center gap-3">
+          {onBackToVault && (
+            <button
+              type="button"
+              data-nav-item
+              onClick={onBackToVault}
+              className="console-btn glass-pill px-4 py-2.5 rounded-2xl text-sm font-bold text-[#F8FAFC] hover:border-white/30 flex items-center gap-2"
+            >
+              <ArrowLeft className="h-4 w-4 text-slate-200" />
+              <span>Retro Vault</span>
+              <XboxButtonGlyph button="B" size="xs" />
+            </button>
+          )}
+
           <button
             type="button"
             data-nav-item
@@ -354,7 +389,7 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
       </div>
 
       {/* Retro Emulator Cards */}
-      <div className="space-y-3">
+      <div ref={emulatorsSectionRef} className="space-y-3 scroll-mt-6">
         <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
           <Gamepad2 className="h-4 w-4 text-slate-300" />
           <span>Retro Console Emulators</span>

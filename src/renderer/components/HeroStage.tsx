@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Play } from 'lucide-react';
 import { uiAudio } from '../utils/uiAudio';
 import { AnimatedHeading } from './AnimatedHeading';
+import { XboxButtonGlyph } from './XboxButtonGlyph';
 
 export type HeroTone = 'cyan' | 'violet' | 'emerald' | 'amber' | 'rose';
 
@@ -38,21 +39,38 @@ export const HeroStage: React.FC<HeroStageProps> = ({ item, reduceMotion = false
           src={item.artworkUrl}
           alt=""
           aria-hidden="true"
-          className="w-full h-full object-cover object-center opacity-34 scale-105 blur-[14px] saturate-110"
+          className="w-full h-full object-cover object-center opacity-36 scale-105 blur-[14px] saturate-115"
         />
       ) : null}
-      <div
-        className="absolute -right-24 -top-24 h-80 w-80 rounded-full blur-[96px] opacity-24"
+      {/* Ambient spotlight bloom with gentle GPU drift */}
+      <motion.div
+        animate={
+          reduceMotion
+            ? undefined
+            : {
+                transform: [
+                  'translate3d(0px, 0px, 0) scale(1)',
+                  'translate3d(-18px, 12px, 0) scale(1.06)',
+                  'translate3d(0px, 0px, 0) scale(1)',
+                ],
+              }
+        }
+        transition={reduceMotion ? undefined : { duration: 14, repeat: Infinity, ease: 'easeInOut' }}
+        className="absolute -right-24 -top-24 h-96 w-96 rounded-full blur-[104px] opacity-28"
         style={{ background: accentDot }}
       />
-      {/* Cinema gradient scrims keep 10-foot typography crisp while letting ambient light through */}
-      <div className="absolute inset-0 bg-gradient-to-r from-[#06080d]/94 via-[#06080d]/70 to-[#06080d]/22" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#06080d]/88 via-transparent to-[#06080d]/24" />
+      <div
+        className="absolute left-1/3 -bottom-32 h-72 w-72 rounded-full blur-[110px] opacity-14"
+        style={{ background: accentDot }}
+      />
+      {/* Cinema gradient scrims keep 10-foot typography ultra-crisp while letting ambient light breathe */}
+      <div className="absolute inset-0 bg-gradient-to-r from-[#06080d]/95 via-[#06080d]/72 to-[#06080d]/22" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#06080d]/90 via-transparent to-[#06080d]/24" />
     </div>
   );
 
   return (
-    <section className="relative rounded-[28px] overflow-hidden border border-white/[0.12] bg-[#090c14]/48 backdrop-blur-[var(--glass-blur)] shadow-[0_24px_56px_-22px_rgba(0,0,0,0.82),inset_0_1px_0_rgba(255,255,255,0.16)] min-h-[296px] lg:min-h-[336px] flex items-end">
+    <section className="relative rounded-[28px] overflow-hidden border border-white/[0.12] bg-[#090c14]/50 backdrop-blur-[var(--glass-blur)] shadow-[0_24px_56px_-22px_rgba(0,0,0,0.84),inset_0_1px_0_rgba(255,255,255,0.18)] min-h-[296px] lg:min-h-[336px] flex items-end">
       {/* Damped Crossfading Ambient Backdrop */}
       {reduceMotion ? (
         <div key={item.id} className="absolute inset-0">
@@ -62,10 +80,10 @@ export const HeroStage: React.FC<HeroStageProps> = ({ item, reduceMotion = false
         <AnimatePresence mode="wait">
           <motion.div
             key={item.id}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
+            initial={{ opacity: 0, transform: 'scale(1.015)' }}
+            animate={{ opacity: 1, transform: 'scale(1)' }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+            transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
             className="absolute inset-0"
           >
             {backdropLayer}
@@ -84,7 +102,7 @@ export const HeroStage: React.FC<HeroStageProps> = ({ item, reduceMotion = false
             title={item.title}
             eyebrow={
               <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs lg:text-sm">
-                <span className="inline-flex items-center gap-2 font-bold uppercase tracking-[0.15em] text-[#F4F7FB]">
+                <span className="inline-flex items-center gap-2 font-bold uppercase tracking-[0.15em] text-[#F8FAFC]">
                   <span
                     className="h-2.5 w-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: accentDot }}
@@ -110,9 +128,10 @@ export const HeroStage: React.FC<HeroStageProps> = ({ item, reduceMotion = false
                 uiAudio.playConfirm();
                 item.onPrimaryAction();
               }}
-              className="console-btn px-7 py-3 rounded-2xl bg-[#F4F7FB] hover:bg-white text-slate-950 font-extrabold text-base lg:text-lg flex items-center gap-2.5"
+              className="console-btn px-7 py-3 rounded-2xl bg-[#F8FAFC] hover:bg-white text-slate-950 font-extrabold text-base lg:text-lg flex items-center gap-3"
             >
-              <Play className="h-5 w-5 fill-current" />
+              <XboxButtonGlyph button="A" size="sm" />
+              <Play className="h-4.5 w-4.5 fill-current" />
               <span>{item.primaryLabel}</span>
             </button>
 
@@ -124,7 +143,7 @@ export const HeroStage: React.FC<HeroStageProps> = ({ item, reduceMotion = false
                   uiAudio.playTabSwitch();
                   item.onSecondaryAction?.();
                 }}
-                className="console-btn glass-pill px-6 py-3 rounded-2xl text-base lg:text-lg font-bold text-[#F4F7FB] hover:bg-white/[0.12] flex items-center gap-2.5"
+                className="console-btn glass-pill px-6 py-3 rounded-2xl text-base lg:text-lg font-bold text-[#F8FAFC] hover:bg-white/[0.12] flex items-center gap-2.5"
               >
                 <span>{item.secondaryLabel}</span>
                 <ArrowRight className="h-5 w-5 text-slate-300" />
@@ -135,7 +154,13 @@ export const HeroStage: React.FC<HeroStageProps> = ({ item, reduceMotion = false
 
         {/* Clean Framed Cover Art Preview on Wide Living-Room Screens */}
         {item.artworkUrl && (
-          <div className="hidden lg:block shrink-0">
+          <motion.div
+            key={`art-${item.id}`}
+            initial={reduceMotion ? false : { opacity: 0, transform: 'scale(0.96) translate3d(8px, 0, 0)' }}
+            animate={{ opacity: 1, transform: 'scale(1) translate3d(0, 0, 0)' }}
+            transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
+            className="hidden lg:block shrink-0"
+          >
             <div
               className={`rounded-2xl overflow-hidden border border-white/[0.2] shadow-[0_22px_48px_-12px_rgba(0,0,0,0.9)] bg-[#07090e]/60 ${
                 item.artworkAspect === 'wide'
@@ -151,7 +176,7 @@ export const HeroStage: React.FC<HeroStageProps> = ({ item, reduceMotion = false
                 className="w-full h-full object-cover"
               />
             </div>
-          </div>
+          </motion.div>
         )}
       </div>
     </section>

@@ -8,38 +8,64 @@ import {
   ExternalLink,
   Film,
   FolderOpen,
+  Globe,
   Maximize2,
   Minimize2,
+  MousePointerClick,
   Pause,
   Play,
   Ratio,
   RefreshCw,
   RotateCcw,
   RotateCw,
+  Settings,
   Trash2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { MediaFile, MediaProbeInfo, NavTab } from '@shared/types';
+import { MediaFile, MediaProbeInfo, MediaWebSiteSettings, NavTab } from '@shared/types';
 import { convertSubtitleToVttUrl } from '../utils/srtToVtt';
 import { uiAudio } from '../utils/uiAudio';
 import { AnimatedHeading } from '../components/AnimatedHeading';
+import { XboxButtonGlyph } from '../components/XboxButtonGlyph';
+import type { WebviewElement } from './StreamPortalPage';
+
+const SMART_TV_USER_AGENT =
+  'Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 TV Safari/537.36';
+const DESKTOP_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+
+function normalizeMediaWebUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
 
 type AspectMode = 'contain' | 'cover' | '16/9' | '21/9' | '4/3';
+type MediaViewMode = 'local' | 'web';
 
 interface MediaPlayerPageProps {
   media: MediaFile[];
   activeMedia: MediaFile | null;
+  mediaWebSite: MediaWebSiteSettings;
   isFullscreen: boolean;
   preferExternalMpv: boolean;
+  virtualCursorEnabled: boolean;
   reduceMotion?: boolean;
   onSelectMedia: (item: MediaFile | null) => void;
   onScanMedia: () => Promise<void>;
   onPickMediaFile: () => Promise<void>;
   onClearMedia: () => Promise<void>;
   onToggleFullscreen: (force?: boolean) => Promise<void>;
+  onToggleVirtualCursor: () => void;
+  onOpenMediaSettings: () => void;
   onNavigate: (tab: NavTab) => void;
   onPlayingStateChange: (playing: boolean) => void;
+  onWebMediaActiveChange?: (active: boolean) => void;
+  registerWebviewActions?: (actions: {
+    onVirtualClick: (x: number, y: number) => void;
+    onVirtualScroll: (deltaY: number) => void;
+  } | null) => void;
   onShowToast?: (type: 'info' | 'error', message: string) => void;
 }
 
@@ -55,26 +81,39 @@ function formatTime(sec: number): string {
 export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
   media,
   activeMedia,
+  mediaWebSite,
   isFullscreen,
   preferExternalMpv,
+  virtualCursorEnabled,
   reduceMotion = false,
   onSelectMedia,
   onScanMedia,
   onPickMediaFile,
   onClearMedia,
   onToggleFullscreen,
+  onToggleVirtualCursor,
+  onOpenMediaSettings,
   onNavigate,
   onPlayingStateChange,
+  onWebMediaActiveChange,
+  registerWebviewActions,
   onShowToast,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const webviewRef = useRef<WebviewElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const hudTimeoutRef = useRef<number | null>(null);
+  const webFsHudTimerRef = useRef<number | null>(null);
   const thumbTimerRef = useRef<number | null>(null);
   const subtitleUrlRef = useRef<string | null>(null);
   const playbackRateRef = useRef<number>(1);
   const volumeRef = useRef<number>(0.9);
   const mutedRef = useRef<boolean>(false);
+
+  const [viewMode, setViewMode] = useState<MediaViewMode>('local');
+  const [webFsHudVisible, setWebFsHudVisible] = useState(true);
+  const normalizedWebUrl = normalizeMediaWebUrl(mediaWebSite.url || '');
+  const webSiteLabel = mediaWebSite.title?.trim() || 'Web Media';
 
   const [probe, setProbe] = useState<MediaProbeInfo | null>(null);
   const [selectedAudioStream, setSelectedAudioStream] = useState<number>(0);
@@ -188,8 +227,69 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
   }, []);
 
   useEffect(() => {
-    onPlayingStateChange(isPlaying);
-  }, [isPlaying, onPlayingStateChange]);
+    if (mediaWebSite.enabled === false && viewMode === 'web') {
+      setViewMode('local');
+    }
+  }, [mediaWebSite.enabled, viewMode]);
+
+  // Notify shell when Dedicated Web Media is active (ducks PS5 ambient synth cleanly)
+  useEffect(() => {
+    const active = viewMode === 'web' && Boolean(normalizedWebUrl);
+    onWebMediaActiveChange?.(active);
+    if (viewMode === 'web' && videoRef.current && !videoRef.current.paused) {
+      videoRef.current.pause();
+    }
+    return () => {
+      onWebMediaActiveChange?.(false);
+    };
+  }, [normalizedWebUrl, onWebMediaActiveChange, viewMode]);
+
+  // Register virtual cursor actions for Dedicated Web Media <webview>
+  useEffect(() => {
+    if (!registerWebviewActions || viewMode !== 'web' || !normalizedWebUrl) return;
+    registerWebviewActions({
+      onVirtualClick: (x, y) => {
+        const wv = webviewRef.current;
+        if (!wv) return;
+        const rect = wv.getBoundingClientRect();
+        const relX = Math.round(x - rect.left);
+        const relY = Math.round(y - rect.top);
+        if (relX < 0 || relY < 0 || relX > rect.width || relY > rect.height) return;
+        wv.sendInputEvent({ type: 'mouseDown', x: relX, y: relY, button: 'left', clickCount: 1 });
+        wv.sendInputEvent({ type: 'mouseUp', x: relX, y: relY, button: 'left', clickCount: 1 });
+      },
+      onVirtualScroll: (deltaY) => {
+        const wv = webviewRef.current;
+        if (!wv) return;
+        wv.executeJavaScript(`window.scrollBy({ top: ${deltaY}, behavior: 'smooth' })`).catch(
+          () => undefined
+        );
+      },
+    });
+    return () => registerWebviewActions(null);
+  }, [normalizedWebUrl, registerWebviewActions, viewMode]);
+
+  const pingWebFsHud = useCallback(() => {
+    setWebFsHudVisible(true);
+    if (webFsHudTimerRef.current) window.clearTimeout(webFsHudTimerRef.current);
+    webFsHudTimerRef.current = window.setTimeout(() => {
+      setWebFsHudVisible(false);
+    }, 2800);
+  }, []);
+
+  useEffect(() => {
+    if (isFullscreen && viewMode === 'web') pingWebFsHud();
+    return () => {
+      if (webFsHudTimerRef.current) window.clearTimeout(webFsHudTimerRef.current);
+    };
+  }, [isFullscreen, pingWebFsHud, viewMode]);
+
+  useEffect(() => {
+    onPlayingStateChange(isPlaying || launchedExternally);
+    return () => {
+      onPlayingStateChange(false);
+    };
+  }, [isPlaying, launchedExternally, onPlayingStateChange]);
 
   const loadVideoSource = useCallback(
     async (item: MediaFile, audioStreamIdx: number, startAtSec: number, probed: MediaProbeInfo) => {
@@ -530,87 +630,266 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
       : undefined;
 
   return (
-    <div className={`flex flex-col gap-4 ${isFullscreen ? 'h-screen w-screen bg-black' : 'h-full pb-6'}`}>
+    <div
+      onMouseMove={isFullscreen && viewMode === 'web' ? pingWebFsHud : undefined}
+      className={`flex flex-col gap-4 ${isFullscreen ? 'h-screen w-screen bg-black' : 'h-full pb-6'}`}
+    >
       {/* Top Toolbar (Hidden in Fullscreen) */}
       {!isFullscreen && (
         <div className="glass-panel rounded-[26px] px-6 py-4 flex flex-wrap items-center justify-between gap-4 shrink-0">
-          <AnimatedHeading
-            as="h1"
-            size="app"
-            title="4K Media Player"
-            icon={<Film className="h-7 w-7 text-slate-200" />}
-            reduceMotion={reduceMotion}
-            subtitle={`Universal 4K Local Engine · MKV, MP4, AVI, MOV, WMV, FLV, WebM, TS${
-              probe && activeMedia
-                ? ` · ${probe.videoCodec.toUpperCase()} ${probe.width}x${probe.height}`
-                : ''
-            }`}
-          />
+          <div className="flex flex-wrap items-center gap-4 min-w-0">
+            <AnimatedHeading
+              as="h1"
+              size="app"
+              title={viewMode === 'web' ? webSiteLabel : '4K Media Player'}
+              icon={
+                viewMode === 'web' ? (
+                  <Globe className="h-7 w-7 text-slate-200" />
+                ) : (
+                  <Film className="h-7 w-7 text-slate-200" />
+                )
+              }
+              reduceMotion={reduceMotion}
+              subtitle={
+                viewMode === 'web'
+                  ? 'Dedicated Built-in Web Media App · Borderless & Ad-Shield Protected'
+                  : `Universal 4K Local Engine · MKV, MP4, AVI, MOV, WMV, FLV, WebM, TS${
+                      probe && activeMedia
+                        ? ` · ${probe.videoCodec.toUpperCase()} ${probe.width}x${probe.height}`
+                        : ''
+                    }`
+              }
+            />
 
-          <div className="flex flex-wrap items-center gap-3">
-            {activeMedia && probe?.hasMpv && (
+            {/* Console-Native Mode Switcher: Local 4K Library vs Dedicated Web Media */}
+            {mediaWebSite.enabled !== false && (
+              <div className="glass-pill rounded-2xl p-1 flex items-center gap-1 border border-white/14 shrink-0">
+                <button
+                  type="button"
+                  data-nav-item
+                  onClick={() => {
+                    uiAudio.playNavHorizontal();
+                    setViewMode('local');
+                  }}
+                  className={`console-btn px-4 py-2 rounded-xl text-xs lg:text-sm font-extrabold flex items-center gap-2 ${
+                    viewMode === 'local'
+                      ? 'bg-[#F8FAFC] text-slate-950'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Film className="h-4 w-4" />
+                  <span>Local 4K Library</span>
+                </button>
+                <button
+                  type="button"
+                  data-nav-item
+                  onClick={() => {
+                    uiAudio.playNavHorizontal();
+                    setViewMode('web');
+                  }}
+                  className={`console-btn px-4 py-2 rounded-xl text-xs lg:text-sm font-extrabold flex items-center gap-2 ${
+                    viewMode === 'web'
+                      ? 'bg-[#F8FAFC] text-slate-950'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  <Globe className="h-4 w-4" />
+                  <span>{webSiteLabel}</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {viewMode === 'local' ? (
+            <div className="flex flex-wrap items-center gap-3">
+              {activeMedia && probe?.hasMpv && (
+                <button
+                  type="button"
+                  data-nav-item
+                  onClick={() => {
+                    uiAudio.playConfirm();
+                    void window.electronAPI.mediaEngine.launchMpvExternal(
+                      activeMedia.filePath,
+                      effectiveTime
+                    );
+                  }}
+                  className="console-btn glass-pill px-5 py-2.5 rounded-2xl text-sm lg:text-base font-bold text-slate-100 flex items-center gap-2 hover:border-white/25"
+                >
+                  <ExternalLink className="h-4 w-4 text-slate-300" />
+                  <span>Native mpv HDR</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 data-nav-item
                 onClick={() => {
                   uiAudio.playConfirm();
-                  void window.electronAPI.mediaEngine.launchMpvExternal(
-                    activeMedia.filePath,
-                    effectiveTime
-                  );
+                  onPickMediaFile();
                 }}
-                className="console-btn glass-pill px-5 py-2.5 rounded-2xl text-sm lg:text-base font-bold text-slate-100 flex items-center gap-2 hover:border-white/25"
+                className="console-btn px-6 py-2.5 rounded-2xl bg-[#F4F7FB] hover:bg-white text-slate-950 text-sm lg:text-base font-extrabold flex items-center gap-2"
               >
-                <ExternalLink className="h-4 w-4 text-slate-300" />
-                <span>Native mpv HDR</span>
+                <FolderOpen className="h-4.5 w-4.5" />
+                <span>Open Video</span>
               </button>
-            )}
 
-            <button
-              type="button"
-              data-nav-item
-              onClick={() => {
-                uiAudio.playConfirm();
-                onPickMediaFile();
-              }}
-              className="console-btn px-6 py-2.5 rounded-2xl bg-[#F4F7FB] hover:bg-white text-slate-950 text-sm lg:text-base font-extrabold flex items-center gap-2"
-            >
-              <FolderOpen className="h-4.5 w-4.5" />
-              <span>Open Video</span>
-            </button>
+              <button
+                type="button"
+                data-nav-item
+                onClick={() => {
+                  uiAudio.playConfirm();
+                  void onScanMedia();
+                }}
+                className="console-btn glass-pill px-5 py-2.5 rounded-2xl hover:border-white/25 text-sm lg:text-base font-bold text-[#F4F7FB] flex items-center gap-2"
+              >
+                <RefreshCw className="h-4 w-4 text-slate-300" />
+                <span>Scan Library</span>
+              </button>
 
-            <button
-              type="button"
-              data-nav-item
-              onClick={() => {
-                uiAudio.playConfirm();
-                void onScanMedia();
-              }}
-              className="console-btn glass-pill px-5 py-2.5 rounded-2xl hover:border-white/25 text-sm lg:text-base font-bold text-[#F4F7FB] flex items-center gap-2"
-            >
-              <RefreshCw className="h-4 w-4 text-slate-300" />
-              <span>Scan Library</span>
-            </button>
+              <button
+                type="button"
+                data-nav-item
+                disabled={media.length === 0 && !activeMedia}
+                onClick={() => {
+                  uiAudio.playBack();
+                  void handleCleanQueue();
+                }}
+                title="Stop playback and remove all loaded videos from the media queue"
+                className="console-btn glass-pill px-5 py-2.5 rounded-2xl hover:border-rose-400/40 text-sm lg:text-base font-bold text-slate-200 hover:text-rose-200 flex items-center gap-2 disabled:opacity-40"
+              >
+                <Trash2 className="h-4 w-4 text-slate-300" />
+                <span>Clean</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                data-nav-item
+                onClick={() => {
+                  uiAudio.playNavHorizontal();
+                  onToggleVirtualCursor();
+                }}
+                className={`console-btn px-4 py-2.5 rounded-2xl text-xs lg:text-sm font-bold border flex items-center gap-2 ${
+                  virtualCursorEnabled
+                    ? 'bg-[#F8FAFC] border-white text-slate-950'
+                    : 'glass-pill text-slate-200 hover:border-white/25'
+                }`}
+              >
+                <MousePointerClick className="h-4 w-4" />
+                <span>Virtual Cursor</span>
+              </button>
 
-            <button
-              type="button"
-              data-nav-item
-              disabled={media.length === 0 && !activeMedia}
-              onClick={() => {
-                uiAudio.playBack();
-                void handleCleanQueue();
-              }}
-              title="Stop playback and remove all loaded videos from the media queue"
-              className="console-btn glass-pill px-5 py-2.5 rounded-2xl hover:border-rose-400/40 text-sm lg:text-base font-bold text-slate-200 hover:text-rose-200 flex items-center gap-2 disabled:opacity-40"
-            >
-              <Trash2 className="h-4 w-4 text-slate-300" />
-              <span>Clean</span>
-            </button>
-          </div>
+              {normalizedWebUrl && (
+                <button
+                  type="button"
+                  data-nav-item
+                  onClick={() => {
+                    uiAudio.playTabSwitch();
+                    void onToggleFullscreen(true);
+                  }}
+                  className="console-btn px-5 py-2.5 rounded-2xl bg-[#F8FAFC] hover:bg-white text-slate-950 text-xs lg:text-sm font-extrabold flex items-center gap-2"
+                >
+                  <Maximize2 className="h-4 w-4" />
+                  <span>Fullscreen</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
-      {/* External mpv Notice / Fallback Feedback */}
+      {/* Dedicated Browser-Free Web Media Section */}
+      {viewMode === 'web' ? (
+        normalizedWebUrl ? (
+          <div
+            className={
+              isFullscreen
+                ? 'relative w-full h-full bg-black'
+                : 'glass-panel rounded-[26px] overflow-hidden flex-1 min-h-[460px] border border-white/12 bg-black relative'
+            }
+          >
+            {isFullscreen && (
+              <div
+                onMouseEnter={() => setWebFsHudVisible(true)}
+                className={`fixed top-3 right-4 z-50 transition-opacity duration-300 ${
+                  webFsHudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                }`}
+              >
+                <div className="glass-panel rounded-full px-3.5 py-2 flex items-center gap-2 border border-white/20 shadow-2xl">
+                  <button
+                    type="button"
+                    data-nav-item
+                    onClick={onToggleVirtualCursor}
+                    className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
+                      virtualCursorEnabled
+                        ? 'bg-[#F8FAFC] text-slate-950'
+                        : 'bg-white/10 text-slate-200'
+                    }`}
+                  >
+                    <MousePointerClick className="h-3.5 w-3.5" />
+                    <span>Cursor</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-nav-item
+                    onClick={() => void onToggleFullscreen(false)}
+                    className="px-3.5 py-1.5 rounded-full bg-rose-500/85 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Minimize2 className="h-3.5 w-3.5" />
+                    <span>Exit Fullscreen</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <webview
+              key={`${normalizedWebUrl}:${mediaWebSite.preferTvUserAgent ? 'tv' : 'desktop'}`}
+              ref={(el) => {
+                webviewRef.current = el as WebviewElement | null;
+              }}
+              src={normalizedWebUrl}
+              useragent={
+                mediaWebSite.preferTvUserAgent ? SMART_TV_USER_AGENT : DESKTOP_USER_AGENT
+              }
+              partition="persist:streamportal"
+              allowpopups={true}
+              className="w-full h-full"
+            />
+          </div>
+        ) : (
+          <div className="glass-panel rounded-[28px] p-10 lg:p-14 flex-1 flex flex-col items-center justify-center text-center gap-5">
+            <div className="h-16 w-16 rounded-2xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-slate-200">
+              <Globe className="h-8 w-8" />
+            </div>
+            <div className="space-y-2 max-w-xl">
+              <h2 className="text-2xl lg:text-3xl font-extrabold tracking-tight text-[#F8FAFC]">
+                Set Up Your Dedicated Web Media Site
+              </h2>
+              <p className="text-sm lg:text-base text-slate-300 leading-relaxed">
+                Point this section to any self-hosted or online media website (like Jellyfin, Plex
+                Web, Emby, or your favorite cinema portal). It launches full-bleed with zero
+                browser chrome, Ad Shield enabled, and automatic ambient synth ducking.
+              </p>
+            </div>
+            <button
+              type="button"
+              data-nav-item
+              onClick={() => {
+                uiAudio.playConfirm();
+                onOpenMediaSettings();
+              }}
+              className="console-btn px-7 py-3 rounded-2xl bg-[#F8FAFC] hover:bg-white text-slate-950 text-base font-extrabold flex items-center gap-3"
+            >
+              <XboxButtonGlyph button="A" size="sm" />
+              <Settings className="h-4.5 w-4.5" />
+              <span>Configure in Settings</span>
+            </button>
+          </div>
+        )
+      ) : (
+        <>
+          {/* External mpv Notice / Fallback Feedback */}
       {!isFullscreen && mpvNotice && (
         <div
           className={`rounded-2xl px-4 py-3 border flex flex-wrap items-center justify-between gap-3 text-xs shrink-0 ${
@@ -742,6 +1021,10 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                     showHudTemporarily();
                   }}
                   onPause={() => {
+                    setIsPlaying(false);
+                    setHudVisible(true);
+                  }}
+                  onEnded={() => {
                     setIsPlaying(false);
                     setHudVisible(true);
                   }}
@@ -1076,6 +1359,8 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 };

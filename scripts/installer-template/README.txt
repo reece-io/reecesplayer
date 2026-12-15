@@ -1,5 +1,5 @@
 ============================================================
-  REECE'S PLAYER (v0.0.5) — EXTERNAL DRIVE INSTALLER BUNDLE
+  REECE'S PLAYER (v0.0.6) — EXTERNAL DRIVE INSTALLER BUNDLE
 ============================================================
 
 HOW TO INSTALL ON ANY WINDOWS 10 / 11 PC
@@ -17,9 +17,11 @@ HOW TO INSTALL ON ANY WINDOWS 10 / 11 PC
    - Choose the target install directory
      (default: %LOCALAPPDATA%\Programs\Reece's Player).
    - Pick your Hardware Profile:
-       * Balanced Living-Room (default for R5 1600 + GT 1030 2GB)
+       * Auto-Optimize (Recommended — detects CPU, GPU, VRAM
+         & RAM automatically on launch)
+       * Balanced Living-Room (mid/entry dGPU 2-4 GB VRAM)
        * Low-Spec / iGPU
-       * High-End 4K
+       * High-End 4K (modern dGPU 6 GB+ VRAM)
    - Choose which pre-staged payload folders to copy
      (portable runtimes, BIOS files, ROMs).
    - Click "Install Reece's Player".
@@ -33,8 +35,9 @@ OPTIONAL PAYLOAD FOLDERS ON THIS DRIVE
                       atari\, xbox\)
 
 If a payload folder is empty, you can download emulators and
-FFmpeg/mpv later inside the app under "Engine Setup".
+FFmpeg/mpv later inside the app under Retro Vault ->
+"Engine & BIOS Setup".
 
 UNATTENDED / SILENT CLI INSTALL (OPTIONAL)
 ------------------------------------------------------------
-  Setup-Reeces-Player.bat -Silent -HardwareProfile balanced-1030
+  Setup-Reeces-Player.bat -Silent -HardwareProfile auto

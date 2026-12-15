@@ -13,19 +13,39 @@
   --console-focus-ring: #f8fafc;
   --console-focus-halo: rgba(248, 250, 252, 0.2);
   --console-focus-glow: rgba(248, 250, 252, 0.26);
+  --console-focus-blur: 28px;
   --glass-blur: 14px;
   --glass-pill-blur: 10px;
+  --glass-bg-top: rgba(17, 22, 34, 0.56);
+  --glass-bg-bottom: rgba(9, 12, 19, 0.68);
+  --glass-pill-top: rgba(22, 27, 40, 0.52);
+  --glass-pill-bottom: rgba(12, 15, 24, 0.6);
+  --radius-panel: 24px;
+  --radius-tile: 16px;
   --rail-focus-scale: 1.04;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
   --accent-primary: #38bdf8;
-  --accent-secondary: #6366f1;
+  --accent-secondary: #e2e8f0;
   --accent-glow: rgba(56, 189, 248, 0.26);
 }
 
-/* Hardware-profile-aware backdrop blur for R5 1600 + GT 1030 (2 GB VRAM) and beyond */
+/* UI Scale / TV Distance */
+html[data-ui-scale='compact'] {
+  font-size: 14.5px;
+}
+
+html[data-ui-scale='tv-10ft'] {
+  font-size: 16px;
+}
+
+html[data-ui-scale='tv-xl'] {
+  font-size: 18px;
+}
+
+/* Hardware-tier-aware backdrop blur */
 [data-hw-profile='low-spec'] {
   --glass-blur: 6px;
   --glass-pill-blur: 4px;
@@ -36,9 +56,75 @@
   --glass-pill-blur: 10px;
 }
 
+[data-hw-profile='mid-range'] {
+  --glass-blur: 18px;
+  --glass-pill-blur: 12px;
+}
+
 [data-hw-profile='high-end'] {
   --glass-blur: 22px;
   --glass-pill-blur: 16px;
+}
+
+/* Glass Surface Opacity & Blur Overrides */
+[data-glass-style='minimal'] {
+  --glass-blur: 4px;
+  --glass-pill-blur: 3px;
+  --glass-bg-top: rgba(12, 15, 24, 0.78);
+  --glass-bg-bottom: rgba(8, 10, 16, 0.86);
+  --glass-pill-top: rgba(18, 22, 34, 0.74);
+  --glass-pill-bottom: rgba(11, 14, 22, 0.82);
+}
+
+[data-glass-style='smoked'] {
+  --glass-bg-top: rgba(17, 22, 34, 0.56);
+  --glass-bg-bottom: rgba(9, 12, 19, 0.68);
+  --glass-pill-top: rgba(22, 27, 40, 0.52);
+  --glass-pill-bottom: rgba(12, 15, 24, 0.6);
+}
+
+[data-glass-style='deep-frost'] {
+  --glass-blur: 26px;
+  --glass-pill-blur: 18px;
+  --glass-bg-top: rgba(26, 33, 50, 0.44);
+  --glass-bg-bottom: rgba(12, 16, 26, 0.56);
+  --glass-pill-top: rgba(30, 38, 56, 0.42);
+  --glass-pill-bottom: rgba(16, 21, 34, 0.52);
+}
+
+/* Tile Corner Styles */
+[data-tile-corners='sharp'] {
+  --radius-panel: 10px;
+  --radius-tile: 8px;
+}
+
+[data-tile-corners='rounded'] {
+  --radius-panel: 24px;
+  --radius-tile: 16px;
+}
+
+[data-tile-corners='pill-soft'] {
+  --radius-panel: 32px;
+  --radius-tile: 24px;
+}
+
+/* Focus Glow Intensity */
+[data-focus-glow='subtle'] {
+  --console-focus-halo: rgba(248, 250, 252, 0.12);
+  --console-focus-glow: rgba(248, 250, 252, 0.12);
+  --console-focus-blur: 14px;
+}
+
+[data-focus-glow='balanced'] {
+  --console-focus-halo: rgba(248, 250, 252, 0.22);
+  --console-focus-glow: rgba(248, 250, 252, 0.28);
+  --console-focus-blur: 28px;
+}
+
+[data-focus-glow='vivid'] {
+  --console-focus-halo: rgba(248, 250, 252, 0.34);
+  --console-focus-glow: var(--accent-glow);
+  --console-focus-blur: 42px;
 }
 
 [data-reduce-motion='true'] {
@@ -51,35 +137,41 @@
   --rail-focus-scale: 1;
 }
 
-/* Restrained accent tints (used subtly for active indicators & ambient lighting) */
-[data-accent='cyan'] {
+/* 6 Console Accent Theme Palettes */
+[data-accent='console-ice'] {
   --accent-primary: #38bdf8;
-  --accent-secondary: #3b82f6;
-  --accent-glow: rgba(56, 189, 248, 0.26);
+  --accent-secondary: #e2e8f0;
+  --accent-glow: rgba(56, 189, 248, 0.36);
 }
 
-[data-accent='violet'] {
-  --accent-primary: #a78bfa;
+[data-accent='ps-cobalt'] {
+  --accent-primary: #3b82f6;
   --accent-secondary: #6366f1;
-  --accent-glow: rgba(167, 139, 250, 0.26);
+  --accent-glow: rgba(59, 130, 246, 0.42);
 }
 
-[data-accent='emerald'] {
-  --accent-primary: #34d399;
-  --accent-secondary: #14b8a6;
-  --accent-glow: rgba(52, 211, 153, 0.24);
+[data-accent='xbox-emerald'] {
+  --accent-primary: #22c55e;
+  --accent-secondary: #10b981;
+  --accent-glow: rgba(34, 197, 94, 0.4);
 }
 
-[data-accent='amber'] {
-  --accent-primary: #fbbf24;
-  --accent-secondary: #f59e0b;
-  --accent-glow: rgba(251, 191, 36, 0.24);
-}
-
-[data-accent='rose'] {
-  --accent-primary: #fb7185;
+[data-accent='crimson-cinema'] {
+  --accent-primary: #f43f5e;
   --accent-secondary: #e11d48;
-  --accent-glow: rgba(251, 113, 133, 0.24);
+  --accent-glow: rgba(244, 63, 94, 0.4);
+}
+
+[data-accent='amber-gold'] {
+  --accent-primary: #f59e0b;
+  --accent-secondary: #fbbf24;
+  --accent-glow: rgba(245, 158, 11, 0.38);
+}
+
+[data-accent='violet-pulse'] {
+  --accent-primary: #a855f7;
+  --accent-secondary: #6366f1;
+  --accent-glow: rgba(168, 85, 247, 0.42);
 }
 
 html,
@@ -103,7 +195,6 @@ body,
   -webkit-app-region: no-drag;
 }
 
-/* Transparent root shell so DynamicBackground breathes cleanly behind smoked glass */
 .console-canvas {
   background-color: transparent;
 }
@@ -128,19 +219,20 @@ body,
   }
 }
 
-/* Balanced translucent smoked-glass surfaces with 1px specular top edge */
+/* Balanced translucent smoked-glass surfaces driven by live customization tokens */
 .glass-panel {
-  background: linear-gradient(165deg, rgba(17, 22, 34, 0.56), rgba(9, 12, 19, 0.68));
+  background: linear-gradient(165deg, var(--glass-bg-top), var(--glass-bg-bottom));
   backdrop-filter: blur(var(--glass-blur)) saturate(135%);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
   border: 1px solid var(--console-border);
+  border-radius: var(--radius-panel);
   box-shadow:
     0 18px 40px -16px rgba(0, 0, 0, 0.72),
     inset 0 1px 0 var(--console-specular);
 }
 
 .glass-pill {
-  background: linear-gradient(180deg, rgba(22, 27, 40, 0.52), rgba(12, 15, 24, 0.6));
+  background: linear-gradient(180deg, var(--glass-pill-top), var(--glass-pill-bottom));
   backdrop-filter: blur(var(--glass-pill-blur)) saturate(125%);
   -webkit-backdrop-filter: blur(var(--glass-pill-blur)) saturate(125%);
   border: 1px solid var(--console-border);
@@ -157,7 +249,6 @@ body,
   display: none;
 }
 
-/* Subtle vertical scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -176,10 +267,7 @@ body,
   background: rgba(148, 163, 184, 0.4);
 }
 
-/*
- * Single, authoritative 10-foot focus treatment across ALL interactive controls.
- * Layered modern console shading: crisp off-white specular rim + luminous outer halo + elevation shadow.
- */
+/* Single, authoritative 10-foot focus treatment across ALL interactive controls */
 [data-nav-item] {
   outline: none;
   transition:
@@ -198,13 +286,12 @@ body,
     inset 0 1px 0 rgba(255, 255, 255, 0.44),
     0 0 0 2px var(--console-focus-ring),
     0 0 0 6px var(--console-focus-halo),
-    0 0 28px -2px var(--console-focus-glow),
+    0 0 var(--console-focus-blur) -2px var(--console-focus-glow),
     0 18px 36px -10px rgba(0, 0, 0, 0.86) !important;
   position: relative;
   z-index: 20;
 }
 
-/* Crisp 10-foot console button target sizing & tactile press/lift feedback */
 .console-btn {
   min-height: 44px;
 }
@@ -218,8 +305,8 @@ body,
   transform: scale(0.98);
 }
 
-/* Subtle damped Z-axis lift for spatial rail tiles and covers */
 .console-tile {
+  border-radius: var(--radius-tile);
   transition:
     transform 165ms var(--ease-out),
     border-color 150ms ease,
@@ -245,6 +332,13 @@ body,
   will-change: auto;
 }
 
+[data-instant-motion='true'] *,
+[data-instant-motion='true'] *::before,
+[data-instant-motion='true'] *::after {
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
+}
+
 [data-reduce-motion='true'] .console-btn:focus-visible,
 [data-reduce-motion='true'] .console-btn[data-nav-focused='true'],
 [data-reduce-motion='true'] .console-btn:active,
@@ -253,7 +347,7 @@ body,
   transform: none;
 }
 
-/* GPU-composited PS5-style living-room light ribbon keyframes (transform-only) */
+/* GPU-composited Background Engine Keyframes */
 @keyframes ps5-ribbon-a {
   0% {
     transform: translate3d(-6%, -3%, 0) rotate(-11deg) scale(1);
@@ -290,6 +384,39 @@ body,
   }
 }
 
+@keyframes synthwave-drift {
+  0% {
+    transform: rotateX(70deg) translate3d(0, 0px, 0);
+  }
+  100% {
+    transform: rotateX(70deg) translate3d(0, 56px, 0);
+  }
+}
+
+@keyframes aurora-sway-a {
+  0% {
+    transform: translate3d(-4%, 0, 0) skewX(-10deg) scaleY(1);
+  }
+  50% {
+    transform: translate3d(6%, 3%, 0) skewX(8deg) scaleY(1.08);
+  }
+  100% {
+    transform: translate3d(-4%, 0, 0) skewX(-10deg) scaleY(1);
+  }
+}
+
+@keyframes aurora-sway-b {
+  0% {
+    transform: translate3d(5%, 2%, 0) skewX(12deg) scaleY(1.06);
+  }
+  50% {
+    transform: translate3d(-5%, -2%, 0) skewX(-6deg) scaleY(0.96);
+  }
+  100% {
+    transform: translate3d(5%, 2%, 0) skewX(12deg) scaleY(1.06);
+  }
+}
+
 .ps5-ribbon-motion-a {
   animation: ps5-ribbon-a 28s ease-in-out infinite;
   will-change: transform;
@@ -305,9 +432,47 @@ body,
   will-change: transform;
 }
 
+.synthwave-grid-plane,
+.synthwave-grid-plane-static {
+  position: absolute;
+  left: -30%;
+  right: -30%;
+  top: -120px;
+  bottom: -120px;
+  transform-origin: center top;
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.24) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(168, 85, 247, 0.28) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.42) 65%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.42) 65%, transparent 100%);
+}
+
+.synthwave-grid-plane {
+  animation: synthwave-drift 2.8s linear infinite;
+  will-change: transform;
+}
+
+.synthwave-grid-plane-static {
+  transform: rotateX(70deg);
+}
+
+.aurora-curtain-a {
+  animation: aurora-sway-a 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.aurora-curtain-b {
+  animation: aurora-sway-b 28s ease-in-out infinite;
+  will-change: transform;
+}
+
 [data-reduce-motion='true'] .ps5-ribbon-motion-a,
 [data-reduce-motion='true'] .ps5-ribbon-motion-b,
-[data-reduce-motion='true'] .ps5-ribbon-motion-c {
+[data-reduce-motion='true'] .ps5-ribbon-motion-c,
+[data-reduce-motion='true'] .synthwave-grid-plane,
+[data-reduce-motion='true'] .aurora-curtain-a,
+[data-reduce-motion='true'] .aurora-curtain-b {
   animation: none !important;
   will-change: auto;
 }

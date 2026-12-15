@@ -121,7 +121,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         </button>
       </div>
 
-      {/* Right Zone: Recommended Navigation Action Prompts (v0.0.3) OR Classic Telemetry */}
+      {/* Right Zone: Recommended Navigation Action Prompts OR Classic Telemetry */}
       {classicUiMode ? (
         <div className="flex items-center gap-2.5">
           <div className="glass-pill rounded-2xl px-3.5 py-2 flex items-center gap-2.5">

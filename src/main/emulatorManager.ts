@@ -19,7 +19,7 @@ import {
   XboxSystemStatus,
 } from '../shared/types';
 import { ConfigStore, getBiosRootDir, getRuntimesDir } from './configStore';
-import { DEFAULT_HARDWARE_PROFILE, HARDWARE_PROFILES } from '../shared/defaults';
+import { DEFAULT_HARDWARE_TIER, HARDWARE_PROFILES } from '../shared/defaults';
 
 const execFileAsync = promisify(execFile);
 
@@ -549,8 +549,8 @@ export class EmulatorManager {
     // xemu's port1 value must be an SDL GUID. When the browser only gives us a
     // device name, leave port1 out and let xemu auto-bind the first controller.
     const sdlGuid = deriveSdlGuid(connectedIds);
-    const profileId = this.configStore?.getSettings().hardwareProfile ?? DEFAULT_HARDWARE_PROFILE;
-    const profile = HARDWARE_PROFILES[profileId] ?? HARDWARE_PROFILES[DEFAULT_HARDWARE_PROFILE];
+    const tierId = this.configStore?.getEffectiveHardwareTier() ?? DEFAULT_HARDWARE_TIER;
+    const profile = HARDWARE_PROFILES[tierId] ?? HARDWARE_PROFILES[DEFAULT_HARDWARE_TIER];
 
     const lines = [
       '# Managed by Reece\'s Player. Edits are safe: the file is rewritten on launch.',
@@ -821,7 +821,7 @@ export class EmulatorManager {
         url,
         {
           headers: {
-            'User-Agent': 'ReecesPlayer-Hub/0.0.5',
+            'User-Agent': 'ReecesPlayer-Hub/0.0.6',
             Accept: 'application/vnd.github+json, text/html, */*',
           },
         },
@@ -864,7 +864,7 @@ export class EmulatorManager {
       const lib = url.startsWith('https') ? https : http;
       const req = lib.get(
         url,
-        { headers: { 'User-Agent': 'ReecesPlayer-Hub/0.0.5' } },
+        { headers: { 'User-Agent': 'ReecesPlayer-Hub/0.0.6' } },
         (res) => {
           if (
             res.statusCode &&
@@ -939,7 +939,7 @@ export class EmulatorManager {
         url,
         {
           method: 'HEAD',
-          headers: { 'User-Agent': 'ReecesPlayer-Hub/0.0.5' },
+          headers: { 'User-Agent': 'ReecesPlayer-Hub/0.0.6' },
         },
         (res) => {
           res.resume();

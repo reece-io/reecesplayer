@@ -6,7 +6,7 @@ import {
   MousePointerClick,
   X,
 } from 'lucide-react';
-import { createBaseAppSettings } from '@shared/defaults';
+import { createBaseAppSettings, resolveEffectiveHardwareTier } from '@shared/defaults';
 import {
   AppSettings,
   ConsolePlatform,
@@ -25,9 +25,12 @@ import { TitleBar } from './components/TitleBar';
 import { TopStatusBar } from './components/TopStatusBar';
 import { SidebarDock } from './components/SidebarDock';
 import { ConsoleTopBar } from './components/ConsoleTopBar';
-import { CONSOLE_APP_META, ConsoleAppChrome } from './components/ConsoleAppChrome';
+import { CONSOLE_APP_META } from './components/ConsoleAppChrome';
 import { ConsoleActionBar } from './components/ConsoleActionBar';
 import { ControlCenterDrawer } from './components/ControlCenterDrawer';
+import { XboxGuideOverlay } from './components/XboxGuideOverlay';
+import { SplashScreen } from './components/SplashScreen';
+import { XboxButtonGlyph, XboxGlyphCombo } from './components/XboxButtonGlyph';
 import { DynamicBackground } from './components/DynamicBackground';
 import { VirtualCursorOverlay } from './components/VirtualCursorOverlay';
 import { HomePage } from './pages/HomePage';
@@ -35,7 +38,7 @@ import { RetroVaultPage } from './pages/RetroVaultPage';
 import { MediaPlayerPage } from './pages/MediaPlayerPage';
 import { StreamPortalPage } from './pages/StreamPortalPage';
 import { EngineSetupPage } from './pages/EngineSetupPage';
-import { SettingsPage } from './pages/SettingsPage';
+import { SettingsPage, SettingsSectionId } from './pages/SettingsPage';
 import { useSystemStats } from './hooks/useSystemStats';
 import { useWeather } from './hooks/useWeather';
 import {
@@ -44,18 +47,25 @@ import {
 } from './hooks/useGamepadNavigation';
 import { uiAudio } from './utils/uiAudio';
 
-const TAB_ORDER: NavTab[] = ['home', 'vault', 'media', 'stream', 'setup', 'settings'];
+const TAB_ORDER: Array<Exclude<NavTab, 'setup'>> = ['home', 'vault', 'media', 'stream', 'settings'];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [appVersion, setAppVersion] = useState('0.0.5');
+  const [appVersion, setAppVersion] = useState('0.0.6');
   const [runtimesDir, setRuntimesDir] = useState('./runtimes/');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [streamLaunchUrl, setStreamLaunchUrl] = useState<string | null>(null);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+  const [guideMenuOpen, setGuideMenuOpen] = useState(false);
+  const [showSplash, setShowSplash] = useState(true);
   const [focusRevision, setFocusRevision] = useState(0);
   const [ambientColor, setAmbientColor] = useState<string | null>(null);
   const [launchingApp, setLaunchingApp] = useState<Exclude<NavTab, 'home'> | null>(null);
+  const [vaultInitialPlatform, setVaultInitialPlatform] = useState<ConsolePlatform | null>(null);
+  const [setupFocusPlatform, setSetupFocusPlatform] = useState<ConsolePlatform | null>(null);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSectionId | null>(
+    null
+  );
   const [pageOverlayOpen, setPageOverlayOpen] = useState(false);
   const launchSplashTimerRef = useRef<number | null>(null);
   const pageBackHandlerRef = useRef<(() => boolean) | null>(null);
@@ -140,6 +150,9 @@ export default function App() {
 
     window.electronAPI.library.getSnapshot().then((snap) => {
       setSettings(snap.settings);
+      if (snap.settings.showSplashScreen === false) {
+        setShowSplash(false);
+      }
       setGames(snap.games);
       setMedia(snap.media);
       setBookmarks(snap.bookmarks);
@@ -162,7 +175,7 @@ export default function App() {
       setIsFullscreen(false);
     });
     const unsubGameExit = window.electronAPI.library.onGameExited((info) => {
-      uiAudio.setDucked(false);
+      uiAudio.setDuckReason('game', false);
       setFocusRevision((rev) => rev + 1);
       window.electronAPI.library.getSnapshot().then((snap) => setGames(snap.games));
       showToast(
@@ -185,6 +198,13 @@ export default function App() {
   useEffect(() => {
     if (activeTab !== 'home') {
       setAmbientColor(null);
+    }
+    // Sync PS5 generative ambient synth mood & automatic Stream Portal / inactive-media ducking
+    uiAudio.setMood(activeTab);
+    uiAudio.setDuckReason('stream', activeTab === 'stream');
+    if (activeTab !== 'media') {
+      uiAudio.setDuckReason('media', false);
+      uiAudio.setDuckReason('media-web', false);
     }
   }, [activeTab]);
 
@@ -237,7 +257,8 @@ export default function App() {
 
   const cycleTab = useCallback(
     (delta: number) => {
-      const idx = TAB_ORDER.indexOf(activeTab);
+      const effectiveTab: Exclude<NavTab, 'setup'> = activeTab === 'setup' ? 'vault' : activeTab;
+      const idx = TAB_ORDER.indexOf(effectiveTab);
       const nextIdx = (idx + delta + TAB_ORDER.length) % TAB_ORDER.length;
       navigateToTab(TAB_ORDER[nextIdx]);
     },
@@ -253,24 +274,28 @@ export default function App() {
   }, [navigateToTab]);
 
   const handleBackAction = useCallback(() => {
-    if (quickMenuOpen) {
+    if (guideMenuOpen) {
+      setGuideMenuOpen(false);
+    } else if (quickMenuOpen) {
       setQuickMenuOpen(false);
     } else if (pageBackHandlerRef.current?.()) {
       // Consumed by active in-app overlay (e.g. Stream Portal More drawer)
     } else if (isFullscreen) {
       void handleToggleFullscreen(false);
+    } else if (activeTab === 'setup') {
+      navigateToTab('vault');
     } else {
       navigateToTab('home');
     }
-  }, [handleToggleFullscreen, isFullscreen, navigateToTab, quickMenuOpen]);
+  }, [activeTab, guideMenuOpen, handleToggleFullscreen, isFullscreen, navigateToTab, quickMenuOpen]);
 
   const handleVirtualCursorChange = useCallback(
     (enabled: boolean, source: 'chord' | 'r3' | 'back' | 'manual') => {
       if (enabled) {
-        const triggerHint = source === 'chord' ? 'Start + Select' : source === 'r3' ? 'R3' : 'Toggle';
+        const triggerHint = source === 'chord' ? 'View + Menu' : source === 'r3' ? 'R3' : 'Toggle';
         showToast(
           'info',
-          `Virtual Cursor ON (${triggerHint}) — Stick to aim, A to click, Start+Select or B to exit.`
+          `Virtual Cursor ON (${triggerHint}) — Stick to aim, A to click, View+Menu or B to exit.`
         );
       } else {
         showToast('info', 'Virtual Cursor OFF — D-Pad focus navigation active.');
@@ -279,8 +304,19 @@ export default function App() {
     [showToast]
   );
 
+  const handleToggleGuideMenu = useCallback(() => {
+    setQuickMenuOpen(false);
+    setGuideMenuOpen((open) => !open);
+  }, []);
+
+  const handleToggleControlCenter = useCallback(() => {
+    setGuideMenuOpen(false);
+    setQuickMenuOpen((open) => !open);
+  }, []);
+
   const gamepad = useGamepadNavigation({
     deadzone: settings.controllerMapping.deadzone,
+    suspended: showSplash,
     onPrevTab: () => cycleTab(-1),
     onNextTab: () => cycleTab(1),
     onBack: handleBackAction,
@@ -289,8 +325,9 @@ export default function App() {
     onVirtualClick: (x, y) => webviewActionsRef.current?.onVirtualClick(x, y),
     onVirtualScroll: (dy) => webviewActionsRef.current?.onVirtualScroll(dy),
     onVirtualCursorChange: handleVirtualCursorChange,
-    onStartMenu: () => setQuickMenuOpen((open) => !open),
-    focusKey: `${activeTab}:${quickMenuOpen}:${pageOverlayOpen}:${focusRevision}`,
+    onStartMenu: handleToggleControlCenter,
+    onGuideMenu: handleToggleGuideMenu,
+    focusKey: `${activeTab}:${guideMenuOpen}:${quickMenuOpen}:${pageOverlayOpen}:${showSplash}:${focusRevision}`,
     enableDiagnostics: activeTab === 'settings',
   });
 
@@ -324,7 +361,7 @@ export default function App() {
   };
 
   const handleLaunchGame = async (game: GameRom) => {
-    uiAudio.setDucked(true);
+    uiAudio.setDuckReason('game', true);
     const res = await window.electronAPI.library.launchGame(
       game.id,
       getConnectedControllerIds()
@@ -334,10 +371,34 @@ export default function App() {
       const snap = await window.electronAPI.library.getSnapshot();
       setGames(snap.games);
     } else {
-      uiAudio.setDucked(false);
+      uiAudio.setDuckReason('game', false);
       showToast('error', res.message);
     }
   };
+
+  const handleOpenVaultConsole = useCallback(
+    (platform: ConsolePlatform) => {
+      setVaultInitialPlatform(platform);
+      navigateToTab('vault');
+    },
+    [navigateToTab]
+  );
+
+  const handleOpenEngineSetup = useCallback(
+    (focusPlatform?: ConsolePlatform) => {
+      setSetupFocusPlatform(focusPlatform ?? null);
+      navigateToTab('setup');
+    },
+    [navigateToTab]
+  );
+
+  const handleOpenSettingsSection = useCallback(
+    (section: SettingsSectionId) => {
+      setSettingsInitialSection(section);
+      navigateToTab('settings');
+    },
+    [navigateToTab]
+  );
 
   const handleOpenMedia = (item: MediaFile) => {
     setActiveMedia(item);
@@ -359,7 +420,7 @@ export default function App() {
     await window.electronAPI.library.clearMedia();
     setActiveMedia(null);
     setMedia([]);
-    uiAudio.setDucked(false);
+    uiAudio.setDuckReason('media', false);
     showToast('info', 'Media queue cleaned.');
   };
 
@@ -385,8 +446,24 @@ export default function App() {
     setSettings((s) => ({ ...s, adBlockEnabled: next }));
   };
 
+  // Keep document root UI scale synced live for across-the-room 4K TV readability
+  useEffect(() => {
+    document.documentElement.setAttribute(
+      'data-ui-scale',
+      settings.classicUiMode ? 'tv-10ft' : settings.uiScale || 'tv-10ft'
+    );
+  }, [settings.classicUiMode, settings.uiScale]);
+
   const missingEmulatorsCount = emulators.filter((e) => !e.installed).length;
-  const reduceMotion = settings.classicUiMode || settings.animationIntensity === 'reduced';
+  const reduceMotion =
+    settings.classicUiMode ||
+    settings.animationIntensity === 'reduced' ||
+    settings.animationIntensity === 'instant';
+  const instantMotion = !settings.classicUiMode && settings.animationIntensity === 'instant';
+  const effectiveHardwareTier = resolveEffectiveHardwareTier(
+    settings.hardwareProfile,
+    telemetry.hardwareReport?.recommendedTier
+  );
   const immersiveFullscreen = isFullscreen && (activeTab === 'media' || activeTab === 'stream');
   const lastPlayedGame =
     [...games]
@@ -396,8 +473,12 @@ export default function App() {
   return (
     <div
       data-accent={settings.themeAccent}
-      data-hw-profile={settings.hardwareProfile}
+      data-focus-glow={settings.focusGlow || 'balanced'}
+      data-tile-corners={settings.tileCorners || 'rounded'}
+      data-glass-style={settings.glassStyle || 'smoked'}
+      data-hw-profile={effectiveHardwareTier}
       data-reduce-motion={reduceMotion ? 'true' : 'false'}
+      data-instant-motion={instantMotion ? 'true' : 'false'}
       data-classic-ui={settings.classicUiMode ? 'true' : 'false'}
       className="h-screen w-screen flex flex-col overflow-hidden text-[#F1F5F9] console-canvas relative"
     >
@@ -409,7 +490,7 @@ export default function App() {
         glow={settings.backgroundGlow}
         animationIntensity={settings.animationIntensity}
         classicUiMode={settings.classicUiMode}
-        hardwareProfile={settings.hardwareProfile}
+        hardwareTier={effectiveHardwareTier}
         activeTab={activeTab}
         ambientColor={ambientColor}
       />
@@ -434,29 +515,29 @@ export default function App() {
               onCycleTab={cycleTab}
             />
           </>
-        ) : activeTab === 'home' ? (
+        ) : (
           <ConsoleTopBar
             activeTab={activeTab}
             onSelectTab={navigateToTab}
-            onCycleTab={cycleTab}
             missingEmulatorsCount={missingEmulatorsCount}
             connectedGamepad={gamepad.connectedName}
             virtualCursorEnabled={gamepad.virtualCursorEnabled}
             onToggleVirtualCursor={handleManualToggleVirtualCursor}
             hardwareProfile={settings.hardwareProfile}
+            effectiveHardwareTier={effectiveHardwareTier}
+            showWeatherWidget={settings.showWeatherWidget !== false}
+            clockFormat={settings.clockFormat || '12h'}
             weather={weather}
             reduceMotion={reduceMotion}
             appVersion={appVersion}
-            onOpenControlCenter={() => setQuickMenuOpen(true)}
-          />
-        ) : (
-          <ConsoleAppChrome
-            activeApp={activeTab}
-            connectedGamepad={gamepad.connectedName}
-            virtualCursorEnabled={gamepad.virtualCursorEnabled}
-            onExitToHome={() => navigateToTab('home')}
-            onToggleVirtualCursor={handleManualToggleVirtualCursor}
-            onOpenControlCenter={() => setQuickMenuOpen(true)}
+            onOpenGuideMenu={() => {
+              setQuickMenuOpen(false);
+              setGuideMenuOpen(true);
+            }}
+            onOpenControlCenter={() => {
+              setGuideMenuOpen(false);
+              setQuickMenuOpen(true);
+            }}
           />
         ))}
 
@@ -508,12 +589,22 @@ export default function App() {
                   emulators={emulators}
                   bookmarks={bookmarks}
                   telemetry={telemetry}
+                  hardwareProfile={settings.hardwareProfile}
+                  effectiveHardwareTier={effectiveHardwareTier}
+                  xboxStatus={xboxStatus}
+                  connectedGamepad={gamepad.connectedName}
+                  adBlockEnabled={settings.adBlockEnabled}
                   classicUiMode={settings.classicUiMode}
                   reduceMotion={reduceMotion}
                   onAmbientColorChange={setAmbientColor}
                   onLaunchGame={handleLaunchGame}
                   onOpenMedia={handleOpenMedia}
                   onOpenStreamUrl={handleOpenStreamUrl}
+                  onOpenVaultConsole={handleOpenVaultConsole}
+                  onOpenEngineSetup={handleOpenEngineSetup}
+                  onScanRoms={() => void handleScanRoms()}
+                  onPickMediaFile={() => void handlePickMediaFile()}
+                  onScanMedia={() => void handleScanMedia()}
                   onNavigate={navigateToTab}
                 />
               )}
@@ -525,8 +616,13 @@ export default function App() {
                   xboxStatus={xboxStatus}
                   scanning={scanningRoms}
                   reduceMotion={reduceMotion}
+                  initialPlatform={vaultInitialPlatform}
+                  onConsumeInitialPlatform={() => setVaultInitialPlatform(null)}
+                  ps1BiosDir={settings.ps1BiosDir}
+                  ps2BiosDir={settings.ps2BiosDir}
                   onScanRoms={handleScanRoms}
                   onLaunchGame={handleLaunchGame}
+                  onOpenEngineSetup={handleOpenEngineSetup}
                   onNavigate={navigateToTab}
                   romDirectories={settings.romDirectories}
                 />
@@ -536,16 +632,22 @@ export default function App() {
                 <MediaPlayerPage
                   media={media}
                   activeMedia={activeMedia}
+                  mediaWebSite={settings.mediaWebSite}
                   isFullscreen={isFullscreen}
                   preferExternalMpv={settings.preferExternalMpv}
+                  virtualCursorEnabled={gamepad.virtualCursorEnabled}
                   reduceMotion={reduceMotion}
                   onSelectMedia={setActiveMedia}
                   onScanMedia={handleScanMedia}
                   onPickMediaFile={handlePickMediaFile}
                   onClearMedia={handleClearMedia}
                   onToggleFullscreen={handleToggleFullscreen}
+                  onToggleVirtualCursor={handleManualToggleVirtualCursor}
+                  onOpenMediaSettings={() => handleOpenSettingsSection('libraries')}
                   onNavigate={navigateToTab}
-                  onPlayingStateChange={(playing) => uiAudio.setDucked(playing)}
+                  onPlayingStateChange={(playing) => uiAudio.setDuckReason('media', playing)}
+                  onWebMediaActiveChange={(active) => uiAudio.setDuckReason('media-web', active)}
+                  registerWebviewActions={registerWebviewActions}
                   onShowToast={showToast}
                 />
               )}
@@ -580,6 +682,9 @@ export default function App() {
                   runtimesDir={runtimesDir}
                   xboxStatus={xboxStatus}
                   reduceMotion={reduceMotion}
+                  focusPlatform={setupFocusPlatform}
+                  onConsumeFocusPlatform={() => setSetupFocusPlatform(null)}
+                  onBackToVault={() => navigateToTab('vault')}
                   onRefreshStatuses={refreshEmulatorStatuses}
                 />
               )}
@@ -588,14 +693,21 @@ export default function App() {
                 <SettingsPage
                   settings={settings}
                   bookmarks={bookmarks}
+                  telemetry={telemetry}
+                  effectiveHardwareTier={effectiveHardwareTier}
                   gamepadState={gamepad.diagnostics}
                   xboxStatus={xboxStatus}
                   indexedGamesCount={games.length}
+                  appVersion={appVersion}
                   reduceMotion={reduceMotion}
+                  initialSection={settingsInitialSection}
+                  onConsumeInitialSection={() => setSettingsInitialSection(null)}
                   onUpdateSettings={handleUpdateSettings}
                   onSaveBookmarks={handleSaveBookmarks}
+                  onToggleAdBlock={handleToggleAdBlock}
                   onFlushMissingRoms={handleFlushMissingRoms}
                   onRefreshStatuses={refreshEmulatorStatuses}
+                  registerBackHandler={registerPageBackHandler}
                 />
               )}
             </motion.div>
@@ -634,13 +746,39 @@ export default function App() {
         <ConsoleActionBar
           activeTab={activeTab}
           virtualCursorEnabled={gamepad.virtualCursorEnabled}
+          overlayOpen={guideMenuOpen || quickMenuOpen || pageOverlayOpen}
           onQuickSearch={handleQuickSearch}
-          onOpenControlCenter={() => setQuickMenuOpen(true)}
-          onCycleTab={cycleTab}
+          onOpenGuideMenu={() => {
+            setQuickMenuOpen(false);
+            setGuideMenuOpen(true);
+          }}
+          onOpenControlCenter={() => {
+            setGuideMenuOpen(false);
+            setQuickMenuOpen(true);
+          }}
+          onToggleVirtualCursor={handleManualToggleVirtualCursor}
           onToggleFullscreen={() => handleToggleFullscreen()}
           onBack={handleBackAction}
         />
       )}
+
+      {/* Global Xbox Guide / Main Menu Overlay */}
+      <XboxGuideOverlay
+        open={guideMenuOpen}
+        activeTab={activeTab}
+        settings={settings}
+        telemetry={telemetry}
+        connectedGamepad={gamepad.connectedName}
+        virtualCursorEnabled={gamepad.virtualCursorEnabled}
+        isFullscreen={isFullscreen}
+        reduceMotion={reduceMotion}
+        appVersion={appVersion}
+        onClose={() => setGuideMenuOpen(false)}
+        onNavigate={navigateToTab}
+        onUpdateSettings={handleUpdateSettings}
+        onToggleFullscreen={() => handleToggleFullscreen()}
+        onToggleVirtualCursor={handleManualToggleVirtualCursor}
+      />
 
       {/* PS5-Style Control Center Quick Overlay */}
       <ControlCenterDrawer
@@ -663,19 +801,29 @@ export default function App() {
       />
 
       {/* Active Virtual Cursor HUD Pill */}
-      {gamepad.virtualCursorEnabled && !quickMenuOpen && (
-        <div className="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-[60] glass-pill rounded-full px-4 py-1.5 flex items-center gap-2.5 border border-white/25 text-xs lg:text-sm font-semibold text-[#F4F7FB] shadow-2xl">
+      {gamepad.virtualCursorEnabled && !quickMenuOpen && !guideMenuOpen && (
+        <div className="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-[60] glass-pill rounded-full px-4 py-2 flex items-center gap-3 border border-white/25 text-xs lg:text-sm font-semibold text-[#F8FAFC] shadow-2xl">
           <MousePointerClick className="h-4 w-4 text-slate-200" />
           <span>Virtual Cursor Active</span>
-          <span className="text-slate-400 font-mono text-[11px]">
-            Stick Aim · A Click · Start+Select / B Exit
+          <span className="inline-flex items-center gap-2 text-slate-300 text-xs">
+            <span className="inline-flex items-center gap-1">
+              <XboxButtonGlyph button="A" size="xs" />
+              <span>Click</span>
+            </span>
+            <span className="opacity-40">·</span>
+            <span className="inline-flex items-center gap-1">
+              <XboxGlyphCombo buttons={['VIEW', 'MENU']} size="xs" />
+              <span>/</span>
+              <XboxButtonGlyph button="B" size="xs" />
+              <span>Exit</span>
+            </span>
           </span>
         </div>
       )}
 
       {/* Global Toast */}
       <AnimatePresence>
-        {toast && !immersiveFullscreen && (
+        {toast && !immersiveFullscreen && !showSplash && (
           <motion.div
             initial={reduceMotion ? false : { opacity: 0, transform: 'translate3d(0, 14px, 0)' }}
             animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)' }}
@@ -711,11 +859,21 @@ export default function App() {
       </AnimatePresence>
 
       <VirtualCursorOverlay
-        visible={gamepad.virtualCursorEnabled && !quickMenuOpen}
+        visible={gamepad.virtualCursorEnabled && !quickMenuOpen && !guideMenuOpen && !showSplash}
         x={gamepad.cursorPos.x}
         y={gamepad.cursorPos.y}
         cursorSettings={settings.virtualCursor}
         reduceMotion={reduceMotion}
+      />
+
+      {/* Animated Startup Splash Screen */}
+      <SplashScreen
+        visible={showSplash}
+        reduceMotion={reduceMotion}
+        onComplete={() => {
+          setShowSplash(false);
+          setFocusRevision((rev) => rev + 1);
+        }}
       />
     </div>
   );

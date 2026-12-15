@@ -807,6 +807,10 @@ app.whenReady().then(async () => {
   setupStreamPortalSession();
   registerIpcHandlers();
   await systemMonitor.initStaticInfo();
+  const hwReport = systemMonitor.getHardwareReport();
+  if (hwReport) {
+    configStore.setDetectedHardwareTier(hwReport.recommendedTier);
+  }
   createMainWindow();
 
   telemetryTimer = setInterval(async () => {

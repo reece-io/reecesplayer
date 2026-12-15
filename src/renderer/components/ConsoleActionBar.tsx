@@ -1,54 +1,77 @@
 import React from 'react';
 import { NavTab } from '@shared/types';
 import { uiAudio } from '../utils/uiAudio';
+import { XboxButtonGlyph, XboxGlyphCombo, XboxGlyphType } from './XboxButtonGlyph';
 
 interface ConsoleActionBarProps {
   activeTab: NavTab;
   virtualCursorEnabled?: boolean;
+  overlayOpen?: boolean;
   onQuickSearch: () => void;
+  onOpenGuideMenu: () => void;
   onOpenControlCenter: () => void;
-  onCycleTab: (delta: number) => void;
+  onToggleVirtualCursor: () => void;
   onToggleFullscreen: () => void;
   onBack: () => void;
 }
 
-const CONTEXT_ACTION_HINT: Record<NavTab, { keyLabel: string; text: string }> = {
-  home: { keyLabel: 'START + SELECT', text: 'Virtual Cursor' },
-  vault: { keyLabel: 'Y', text: 'Filter Library' },
-  media: { keyLabel: 'Space / ← →', text: 'Play & Seek ±10s' },
-  stream: { keyLabel: 'START + SELECT', text: 'Virtual Cursor' },
-  setup: { keyLabel: 'A', text: 'Install Runtime' },
-  settings: { keyLabel: '← →', text: 'Adjust Sliders' },
-};
+interface ContextHint {
+  glyph: XboxGlyphType;
+  label: string;
+  action?: 'search' | 'fullscreen';
+}
 
-const KEY_CAP =
-  'h-6 min-w-[24px] px-2 rounded-md bg-white/[0.12] border border-white/[0.18] font-mono text-[11px] font-bold text-[#F4F7FB] inline-flex items-center justify-center';
+const CONTEXT_ACTION_BY_TAB: Record<NavTab, ContextHint> = {
+  home: { glyph: 'Y', label: 'Quick Search', action: 'search' },
+  vault: { glyph: 'Y', label: 'Filter Library', action: 'search' },
+  media: { glyph: 'DPAD', label: 'Seek ±10s' },
+  stream: { glyph: 'VIEW', label: 'Fullscreen', action: 'fullscreen' },
+  setup: { glyph: 'A', label: 'Install Engine' },
+  settings: { glyph: 'DPAD', label: 'Adjust Controls' },
+};
 
 export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
   activeTab,
   virtualCursorEnabled = false,
+  overlayOpen = false,
   onQuickSearch,
+  onOpenGuideMenu,
   onOpenControlCenter,
-  onCycleTab,
+  onToggleVirtualCursor,
   onToggleFullscreen,
   onBack,
 }) => {
-  const contextHint = virtualCursorEnabled
-    ? { keyLabel: 'STICK + A', text: 'Aim & Click · B to Exit Cursor' }
-    : CONTEXT_ACTION_HINT[activeTab];
+  const contextHint = CONTEXT_ACTION_BY_TAB[activeTab];
 
-  const backLabel = virtualCursorEnabled
+  const backLabel = overlayOpen
+    ? 'Close'
+    : virtualCursorEnabled
     ? 'Exit Cursor'
+    : activeTab === 'setup'
+    ? 'Retro Vault'
     : activeTab === 'home'
     ? 'Back'
-    : 'Exit to Home';
+    : 'Home';
+
+  const handleContextAction = () => {
+    if (contextHint.action === 'search') {
+      uiAudio.playConfirm();
+      onQuickSearch();
+    } else if (contextHint.action === 'fullscreen') {
+      uiAudio.playTabSwitch();
+      onToggleFullscreen();
+    }
+  };
 
   return (
-    <footer className="console-safe-x h-12 flex items-center justify-between gap-4 border-t border-white/[0.08] bg-[#07090e]/64 backdrop-blur-[var(--glass-blur)] select-none z-30 shrink-0">
-      <div className="flex items-center gap-3 text-xs lg:text-sm text-slate-200 overflow-x-auto console-rail-scroll py-1">
-        <div className="flex items-center gap-2 shrink-0 px-1">
-          <span className={KEY_CAP}>A</span>
-          <span className="font-semibold text-[#F4F7FB]">Select</span>
+    <footer className="console-safe-x h-14 flex items-center justify-between gap-6 border-t border-white/[0.09] bg-[#07090e]/68 backdrop-blur-[var(--glass-blur)] select-none z-30 shrink-0">
+      {/* Left: Spacious Primary Context Actions */}
+      <div className="flex items-center gap-5 lg:gap-7 text-sm lg:text-[15px] text-slate-200 min-w-0">
+        <div className="flex items-center gap-2.5 shrink-0">
+          <XboxButtonGlyph button="A" size="sm" />
+          <span className="font-bold text-[#F8FAFC]">
+            {virtualCursorEnabled ? 'Click' : 'Select'}
+          </span>
         </div>
 
         <button
@@ -58,23 +81,67 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
             uiAudio.playBack();
             onBack();
           }}
-          className="flex items-center gap-2 shrink-0 px-2.5 py-1 rounded-lg hover:bg-white/[0.08] hover:text-white"
+          className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-100 font-semibold shrink-0"
         >
-          <span className={KEY_CAP}>B</span>
-          <span className="font-semibold">{backLabel}</span>
+          <XboxButtonGlyph button="B" size="sm" />
+          <span>{backLabel}</span>
+        </button>
+
+        {!overlayOpen && !virtualCursorEnabled && (
+          contextHint.action ? (
+            <button
+              type="button"
+              data-nav-item
+              onClick={handleContextAction}
+              className="hidden sm:flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-200 font-semibold shrink-0"
+            >
+              <XboxButtonGlyph button={contextHint.glyph} size="sm" />
+              <span>{contextHint.label}</span>
+            </button>
+          ) : (
+            <div className="hidden sm:flex items-center gap-2.5 text-slate-300 font-medium shrink-0">
+              <XboxButtonGlyph button={contextHint.glyph} size="sm" />
+              <span>{contextHint.label}</span>
+            </div>
+          )
+        )}
+
+        {virtualCursorEnabled && (
+          <div className="hidden sm:flex items-center gap-2.5 text-slate-200 font-medium shrink-0">
+            <XboxGlyphCombo buttons={['LT', 'RT']} size="xs" separator="/" />
+            <span>Scroll</span>
+          </div>
+        )}
+      </div>
+
+      {/* Right: Global Console Shortcuts */}
+      <div className="flex items-center gap-4 lg:gap-6 text-sm lg:text-[15px] text-slate-200 shrink-0">
+        <button
+          type="button"
+          data-nav-item
+          onClick={() => {
+            uiAudio.playTabSwitch();
+            onOpenGuideMenu();
+          }}
+          title="Open Global Xbox Guide Menu (Xbox Button / Home / Shift+Tab)"
+          className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-[#F8FAFC] font-bold shrink-0"
+        >
+          <XboxButtonGlyph button="GUIDE" size="sm" />
+          <span>Main Menu</span>
         </button>
 
         <button
           type="button"
           data-nav-item
           onClick={() => {
-            uiAudio.playConfirm();
-            onQuickSearch();
+            uiAudio.playTabSwitch();
+            onToggleVirtualCursor();
           }}
-          className="flex items-center gap-2 shrink-0 px-2.5 py-1 rounded-lg hover:bg-white/[0.08] hover:text-white"
+          title="Toggle Controller Virtual Cursor (View + Menu or R3)"
+          className="hidden md:flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-200 font-semibold shrink-0"
         >
-          <span className={KEY_CAP}>Y</span>
-          <span className="font-semibold">Search</span>
+          <XboxGlyphCombo buttons={['VIEW', 'MENU']} size="sm" />
+          <span>{virtualCursorEnabled ? 'Cursor ON' : 'Cursor'}</span>
         </button>
 
         <button
@@ -84,43 +151,11 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
             uiAudio.playTabSwitch();
             onOpenControlCenter();
           }}
-          className="flex items-center gap-2 shrink-0 px-2.5 py-1 rounded-lg hover:bg-white/[0.08] hover:text-white"
+          title="Open Quick Control Center (Menu)"
+          className="hidden lg:flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-200 font-semibold shrink-0"
         >
-          <span className={KEY_CAP}>START</span>
-          <span className="font-semibold">Control Center</span>
-        </button>
-
-        <button
-          type="button"
-          data-nav-item
-          onClick={() => {
-            uiAudio.playTabSwitch();
-            onCycleTab(1);
-          }}
-          className="hidden md:flex items-center gap-2 shrink-0 px-2.5 py-1 rounded-lg hover:bg-white/[0.08] hover:text-white"
-        >
-          <span className={KEY_CAP}>LB / RB</span>
-          <span className="font-semibold">Switch App</span>
-        </button>
-      </div>
-
-      <div className="hidden sm:flex items-center gap-3 text-xs lg:text-sm text-slate-200 shrink-0">
-        <div className="flex items-center gap-2">
-          <span className={KEY_CAP}>{contextHint.keyLabel}</span>
-          <span className="font-medium">{contextHint.text}</span>
-        </div>
-
-        <button
-          type="button"
-          data-nav-item
-          onClick={() => {
-            uiAudio.playTabSwitch();
-            onToggleFullscreen();
-          }}
-          className="hidden lg:flex items-center gap-2 px-2.5 py-1 rounded-lg hover:bg-white/[0.08] hover:text-white border-l border-white/10 pl-3"
-        >
-          <span className={KEY_CAP}>F11</span>
-          <span className="font-semibold">Fullscreen</span>
+          <XboxButtonGlyph button="MENU" size="sm" />
+          <span>Quick Panel</span>
         </button>
       </div>
     </footer>

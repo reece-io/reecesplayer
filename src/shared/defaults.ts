@@ -3,32 +3,38 @@ import {
   ControllerMapping,
   HardwareProfileId,
   HardwareProfilePreset,
+  HardwareTierId,
+  MediaWebSiteSettings,
   VirtualCursorSettings,
 } from './types';
 
-export const DEFAULT_HARDWARE_PROFILE: HardwareProfileId = 'balanced-1030';
+export const DEFAULT_HARDWARE_TIER: HardwareTierId = 'balanced-1030';
+export const DEFAULT_HARDWARE_PROFILE: HardwareProfileId = 'auto';
 
-export const HARDWARE_PROFILES: Record<HardwareProfileId, HardwareProfilePreset> = {
+export const HARDWARE_PROFILES: Record<HardwareTierId, HardwareProfilePreset> = {
   'low-spec': {
     id: 'low-spec',
-    label: 'Low-Spec / iGPU',
+    label: 'Entry / Integrated',
+    shortLabel: 'Entry',
     targetHardware: 'Integrated Graphics · 4–8 GB RAM',
     summary:
-      'Prioritizes frame pacing and low memory overhead: 1x native Xbox scaling, fastest FFmpeg preset, and reduced UI motion.',
+      'Prioritizes locked frame pacing and minimal VRAM/CPU load: 1x native Xbox scaling, fastest FFmpeg preset, reduced UI blur, and low particle density.',
     xemuSurfaceScale: 1,
     xemuVsync: true,
     ffmpegPreset: 'ultrafast',
     ffmpegCrf: 24,
     preferHardwareEncode: true,
     recommendedAnimationIntensity: 'reduced',
-    recommendedBlur: 8,
+    recommendedBlur: 6,
+    particleBudget: 0.35,
   },
   'balanced-1030': {
     id: 'balanced-1030',
     label: 'Balanced Living-Room',
-    targetHardware: 'Ryzen 5 1600 + GT 1030 (2 GB VRAM)',
+    shortLabel: 'Balanced',
+    targetHardware: 'Entry Discrete GPU (2–4 GB VRAM) · 8–16 GB RAM',
     summary:
-      'Tuned for entry discrete GPUs with 2 GB VRAM: 1x xemu scale to avoid VRAM spills, smooth CPU transcode (ultrafast CRF 20), and moderate glass blur.',
+      'Balanced 60 FPS console experience: 1x xemu scale to protect 2–4 GB VRAM, smooth ultrafast CRF 20 FFmpeg transcoding, smoked glass, and medium canvas density.',
     xemuSurfaceScale: 1,
     xemuVsync: true,
     ffmpegPreset: 'ultrafast',
@@ -36,22 +42,60 @@ export const HARDWARE_PROFILES: Record<HardwareProfileId, HardwareProfilePreset>
     preferHardwareEncode: true,
     recommendedAnimationIntensity: 'full',
     recommendedBlur: 14,
+    particleBudget: 0.65,
+  },
+  'mid-range': {
+    id: 'mid-range',
+    label: 'Mid-Range Gaming',
+    shortLabel: 'Mid-Range',
+    targetHardware: 'Mid-Range dGPU (4–6 GB VRAM) · 16 GB RAM',
+    summary:
+      'Crisp upscaled visuals: 2x xemu internal resolution, veryfast CRF 19 FFmpeg transcoding, deep glass translucency, and rich 60 FPS background effects.',
+    xemuSurfaceScale: 2,
+    xemuVsync: true,
+    ffmpegPreset: 'veryfast',
+    ffmpegCrf: 19,
+    preferHardwareEncode: true,
+    recommendedAnimationIntensity: 'full',
+    recommendedBlur: 18,
+    particleBudget: 0.85,
   },
   'high-end': {
     id: 'high-end',
     label: 'High-End 4K',
-    targetHardware: 'Modern dGPU (6 GB+ VRAM) · 16 GB+ RAM',
+    shortLabel: 'High-End 4K',
+    targetHardware: 'High-End dGPU (8 GB+ VRAM) · 16 GB+ RAM',
     summary:
-      'Maximum fidelity: 2x xemu internal scaling, higher-quality FFmpeg transcoding (veryfast CRF 18), and full glass & motion effects.',
+      'Maximum 4K fidelity: 2x xemu scaling, high-quality FFmpeg CRF 18 hardware/software encoding, full frost blur, and 100% particle & shader richness.',
     xemuSurfaceScale: 2,
     xemuVsync: true,
     ffmpegPreset: 'veryfast',
     ffmpegCrf: 18,
     preferHardwareEncode: true,
     recommendedAnimationIntensity: 'full',
-    recommendedBlur: 18,
+    recommendedBlur: 22,
+    particleBudget: 1,
   },
 };
+
+export const HARDWARE_TIER_ORDER: HardwareTierId[] = [
+  'low-spec',
+  'balanced-1030',
+  'mid-range',
+  'high-end',
+];
+
+export function resolveEffectiveHardwareTier(
+  profileId: HardwareProfileId | undefined,
+  detectedTier?: HardwareTierId | null
+): HardwareTierId {
+  if (!profileId || profileId === 'auto') {
+    return detectedTier && detectedTier in HARDWARE_PROFILES
+      ? detectedTier
+      : DEFAULT_HARDWARE_TIER;
+  }
+  return profileId in HARDWARE_PROFILES ? profileId : DEFAULT_HARDWARE_TIER;
+}
 
 export const DEFAULT_CONTROLLER_MAPPING: ControllerMapping = {
   confirm: 'A / Cross',
@@ -59,8 +103,8 @@ export const DEFAULT_CONTROLLER_MAPPING: ControllerMapping = {
   prevTab: 'LB / L1',
   nextTab: 'RB / R1',
   quickSearch: 'Y / Triangle',
-  quickMenu: 'Start / Options',
-  virtualCursorToggle: 'Start + Select / R3',
+  quickMenu: 'Menu / Start',
+  virtualCursorToggle: 'View + Menu / R3',
   deadzone: 0.25,
 };
 
@@ -70,9 +114,47 @@ export const DEFAULT_VIRTUAL_CURSOR_SETTINGS: VirtualCursorSettings = {
   style: 'console-ring',
 };
 
-export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSettings {
-  const defaultProfile = HARDWARE_PROFILES[DEFAULT_HARDWARE_PROFILE];
+export const DEFAULT_MEDIA_WEB_SITE: MediaWebSiteSettings = {
+  enabled: true,
+  title: 'Web Media',
+  url: '',
+  preferTvUserAgent: false,
+};
 
+export const DEFAULT_APPEARANCE_SETTINGS: Pick<
+  AppSettings,
+  | 'themeAccent'
+  | 'focusGlow'
+  | 'tileCorners'
+  | 'glassStyle'
+  | 'uiScale'
+  | 'showWeatherWidget'
+  | 'clockFormat'
+  | 'showSplashScreen'
+  | 'backgroundPreset'
+  | 'customWallpaperPath'
+  | 'customWallpaperType'
+  | 'backgroundBlur'
+  | 'backgroundGlow'
+  | 'animationIntensity'
+> = {
+  themeAccent: 'console-ice',
+  focusGlow: 'balanced',
+  tileCorners: 'rounded',
+  glassStyle: 'smoked',
+  uiScale: 'tv-10ft',
+  showWeatherWidget: true,
+  clockFormat: '12h',
+  showSplashScreen: true,
+  backgroundPreset: 'silk-ribbons',
+  customWallpaperPath: null,
+  customWallpaperType: null,
+  backgroundBlur: HARDWARE_PROFILES[DEFAULT_HARDWARE_TIER].recommendedBlur,
+  backgroundGlow: 65,
+  animationIntensity: HARDWARE_PROFILES[DEFAULT_HARDWARE_TIER].recommendedAnimationIntensity,
+};
+
+export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSettings {
   return {
     romDirectories: {
       ps2: '',
@@ -89,21 +171,31 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     weatherAutoDetect: overrides?.weatherAutoDetect ?? true,
     weatherCity: overrides?.weatherCity ?? 'New York',
     weatherUnit: overrides?.weatherUnit ?? 'C',
-    themeAccent: overrides?.themeAccent ?? 'cyan',
+    themeAccent: overrides?.themeAccent ?? DEFAULT_APPEARANCE_SETTINGS.themeAccent,
+    focusGlow: overrides?.focusGlow ?? DEFAULT_APPEARANCE_SETTINGS.focusGlow,
+    tileCorners: overrides?.tileCorners ?? DEFAULT_APPEARANCE_SETTINGS.tileCorners,
+    glassStyle: overrides?.glassStyle ?? DEFAULT_APPEARANCE_SETTINGS.glassStyle,
+    uiScale: overrides?.uiScale ?? DEFAULT_APPEARANCE_SETTINGS.uiScale,
+    showWeatherWidget:
+      overrides?.showWeatherWidget ?? DEFAULT_APPEARANCE_SETTINGS.showWeatherWidget,
+    clockFormat: overrides?.clockFormat ?? DEFAULT_APPEARANCE_SETTINGS.clockFormat,
     adBlockEnabled: overrides?.adBlockEnabled ?? true,
     fullscreenOnLaunch: overrides?.fullscreenOnLaunch ?? true,
     autoConfigureControllers: overrides?.autoConfigureControllers ?? true,
     preferExternalMpv: overrides?.preferExternalMpv ?? false,
-    backgroundPreset: overrides?.backgroundPreset ?? 'ps-wave',
-    customWallpaperPath: overrides?.customWallpaperPath ?? null,
-    customWallpaperType: overrides?.customWallpaperType ?? null,
-    backgroundBlur: overrides?.backgroundBlur ?? defaultProfile.recommendedBlur,
-    backgroundGlow: overrides?.backgroundGlow ?? 65,
+    backgroundPreset: overrides?.backgroundPreset ?? DEFAULT_APPEARANCE_SETTINGS.backgroundPreset,
+    customWallpaperPath:
+      overrides?.customWallpaperPath ?? DEFAULT_APPEARANCE_SETTINGS.customWallpaperPath,
+    customWallpaperType:
+      overrides?.customWallpaperType ?? DEFAULT_APPEARANCE_SETTINGS.customWallpaperType,
+    backgroundBlur: overrides?.backgroundBlur ?? DEFAULT_APPEARANCE_SETTINGS.backgroundBlur,
+    backgroundGlow: overrides?.backgroundGlow ?? DEFAULT_APPEARANCE_SETTINGS.backgroundGlow,
     animationIntensity:
-      overrides?.animationIntensity ?? defaultProfile.recommendedAnimationIntensity,
+      overrides?.animationIntensity ?? DEFAULT_APPEARANCE_SETTINGS.animationIntensity,
     uiSoundsEnabled: overrides?.uiSoundsEnabled ?? true,
     ambientAudioEnabled: overrides?.ambientAudioEnabled ?? false,
     audioVolume: overrides?.audioVolume ?? 0.45,
+    showSplashScreen: overrides?.showSplashScreen ?? DEFAULT_APPEARANCE_SETTINGS.showSplashScreen,
     classicUiMode: overrides?.classicUiMode ?? false,
     controllerMapping: {
       ...DEFAULT_CONTROLLER_MAPPING,
@@ -112,6 +204,10 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     virtualCursor: {
       ...DEFAULT_VIRTUAL_CURSOR_SETTINGS,
       ...(overrides?.virtualCursor ?? {}),
+    },
+    mediaWebSite: {
+      ...DEFAULT_MEDIA_WEB_SITE,
+      ...(overrides?.mediaWebSite ?? {}),
     },
     xboxMcpxPath: overrides?.xboxMcpxPath ?? '',
     xboxBiosPath: overrides?.xboxBiosPath ?? '',

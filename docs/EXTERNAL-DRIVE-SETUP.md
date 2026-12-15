@@ -1,6 +1,8 @@
-# External Drive Installer & Setup Wizard — Reece's Player (v0.0.5)
+# External Drive Installer & Setup Wizard — Reece's Player (v0.0.6)
 
-This workflow lets you package **Reece's Player v0.0.5** into a self-contained folder for a USB flash drive or external HDD/SSD, plug it into any Windows 10/11 PC, and install the app by double-clicking **`Setup-Reeces-Player.bat`**.
+This workflow packages **Reece's Player v0.0.6** into a self-contained folder for a USB flash drive or external HDD/SSD so you can plug it into any Windows 10/11 PC and install by double-clicking **`Setup-Reeces-Player.bat`**.
+
+The installer template sources live in **`scripts/installer-template/`** (never copy that folder directly—always use the built output in **`release/external-drive/`**).
 
 ---
 
@@ -12,7 +14,7 @@ Run from the repository root (`F:\Coding Projects\Reece'sPlayer`). In PowerShell
 ```powershell
 npm.cmd run package:drive
 ```
-This runs `npm.cmd run package` (TypeScript check, main build, Vite build, and Windows NSIS installer) and stages a clean bundle in:
+This automatically cleans out any old/stale `*Setup*.exe` and `.blockmap` files in `release\`, runs `npm.cmd run package` (TypeScript check, main build, Vite build, and Windows NSIS installer), and stages a clean bundle in:
 ```text
 release\external-drive\
 ```
@@ -21,14 +23,14 @@ release\external-drive\
 ```powershell
 npm.cmd run package:drive:full
 ```
-Stages the NSIS installer plus clean copies of `runtimes\` (PCSX2, DuckStation, Dolphin, Stella, xemu, FFmpeg, mpv, `gamecontrollerdb.txt` — automatically excluding `_downloads\`, caches, logs, and dev `xemu.toml`) and `bios\`.
+Stages the latest NSIS installer plus clean copies of `runtimes\` (PCSX2, DuckStation, Dolphin, Stella, xemu, FFmpeg, mpv, `gamecontrollerdb.txt` — automatically excluding `_downloads\`, caches, logs, and dev `xemu.toml`) and `bios\`.
 
 ### Custom Staging Flags (`scripts/package-drive.ps1`)
 ```powershell
 # Include everything (runtimes + BIOS + ROMs)
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/package-drive.ps1 -IncludeAllPayload
 
-# Re-stage the drive bundle without rebuilding the NSIS installer
+# Re-stage the drive bundle without rebuilding the NSIS installer (still prunes older Setup EXEs)
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/package-drive.ps1 -SkipBuild -IncludeRuntimes -IncludeBios
 
 # Stage directly onto a mounted USB drive (e.g. E:\ReecesPlayer)
@@ -37,7 +39,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/package-drive.ps
 
 ---
 
-## 2. Drive Bundle Layout
+## 2. Drive Bundle Layout (`release\external-drive\`)
 
 ```text
 <USB Drive>\ReecesPlayer\
@@ -46,7 +48,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/package-drive.ps
 ├── README.txt                       # End-user quick-start guide
 ├── bundle-manifest.json             # Version & staged payload summary
 ├── installer\
-│   └── Reece's Player Setup 0.0.5.exe
+│   └── Reece's Player Setup 0.0.6.exe
 └── payload\                         # Optional pre-staged folders
     ├── runtimes\                    # Copied to %APPDATA%\Reece's Player\runtimes\
     ├── bios\                        # Copied to <InstallDir>\bios\
@@ -58,7 +60,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/package-drive.ps
         └── xbox\
 ```
 
-> **Note:** Build artifacts (`dist\`, `dist-electron\`, `node_modules\`, `.git\`, `runtimes\_downloads\`) are never copied into the drive bundle. `release\` is gitignored so staged bundles will never pollute git status.
+> **Note:** Build artifacts (`dist\`, `dist-electron\`, `node_modules\`, `.git\`, `runtimes\_downloads\`) are never copied into the drive bundle. `release\` is gitignored so staged bundles never pollute git status, and `scripts/package-drive.ps1` always wipes `release\external-drive\` and purges stale `*Setup*.exe` versions so only the single latest installer remains.
 
 ---
 
@@ -81,7 +83,7 @@ The setup wizard inspects `payload\` automatically at startup and enables copy c
    * The launcher resolves its own folder via `%~dp0` and starts PowerShell with `-NoProfile -ExecutionPolicy Bypass -STA`, avoiding PowerShell script execution policy errors.
 3. In the Setup Wizard:
    * **Target Installation Folder:** Defaults to `%LOCALAPPDATA%\Programs\Reece's Player` (user-writable, no admin UAC needed) or pick any custom folder via **Browse...**.
-   * **Initial Hardware Profile:** Select `balanced-1030` (default for Ryzen 5 1600 + GT 1030 2 GB VRAM), `low-spec`, or `high-end`, and optionally apply the profile's recommended UI blur & animation intensity.
+   * **Initial Hardware Profile:** Defaults to **`auto`** (Auto-Optimize — dynamically detects CPU, GPU, VRAM & RAM on launch), or choose a manual override (`low-spec`, `balanced-1030`, `high-end`).
    * **Pre-Staged Drive Payloads:** Choose which detected payload folders (`runtimes`, `bios`, `roms`) to copy.
    * **Shortcuts & Launch Options:** Toggle Desktop/Start Menu shortcuts, silent vs. interactive NSIS install, and auto-launch on completion.
 4. Click **Install Reece's Player**.
@@ -95,11 +97,11 @@ The wizard installs the app, copies selected payloads cleanly via `robocopy`, se
 `Setup-Reeces-Player.bat` forwards command-line flags directly to `setup-wizard.ps1`:
 
 ```powershell
-# Silent living-room install for R5 1600 + GT 1030
-.\Setup-Reeces-Player.bat -Silent -HardwareProfile balanced-1030 -ApplyUiPreset
+# Silent install with dynamic Auto-Optimization (recommended)
+.\Setup-Reeces-Player.bat -Silent -HardwareProfile auto
 
-# Custom target folder, skip copying ROMs, do not launch after install
-.\Setup-Reeces-Player.bat -Silent -InstallDir "D:\Games\ReecesPlayer" -HardwareProfile high-end -SkipRoms -NoLaunch
+# Custom target folder, manual high-end override, skip copying ROMs, do not launch after install
+.\Setup-Reeces-Player.bat -Silent -InstallDir "D:\Games\ReecesPlayer" -HardwareProfile high-end -ApplyUiPreset -SkipRoms -NoLaunch
 ```
 
-Available flags: `-Silent`, `-InstallDir <path>`, `-HardwareProfile <low-spec|balanced-1030|high-end>`, `-ApplyUiPreset`, `-SkipRuntimes`, `-SkipBios`, `-SkipRoms`, `-NoDesktopShortcut`, `-NoStartMenuShortcut`, `-InteractiveInstaller`, `-NoLaunch`.
+Available flags: `-Silent`, `-InstallDir <path>`, `-HardwareProfile <auto|low-spec|balanced-1030|high-end>`, `-ApplyUiPreset`, `-SkipRuntimes`, `-SkipBios`, `-SkipRoms`, `-NoDesktopShortcut`, `-NoStartMenuShortcut`, `-InteractiveInstaller`, `-NoLaunch`.

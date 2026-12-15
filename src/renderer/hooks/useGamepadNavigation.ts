@@ -11,6 +11,7 @@ export interface GamepadLiveState {
 
 interface UseGamepadOptions {
   deadzone?: number;
+  suspended?: boolean;
   onPrevTab?: () => void;
   onNextTab?: () => void;
   onBack?: () => void;
@@ -20,6 +21,7 @@ interface UseGamepadOptions {
   onVirtualScroll?: (deltaY: number) => void;
   onVirtualCursorChange?: (enabled: boolean, source: 'chord' | 'r3' | 'back' | 'manual') => void;
   onStartMenu?: () => void;
+  onGuideMenu?: () => void;
   focusKey?: string;
   enableDiagnostics?: boolean;
 }
@@ -191,6 +193,7 @@ export function getConnectedControllerIds(): string[] {
 export function useGamepadNavigation(options: UseGamepadOptions) {
   const {
     deadzone = 0.25,
+    suspended = false,
     onPrevTab,
     onNextTab,
     onBack,
@@ -200,6 +203,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     onVirtualScroll,
     onVirtualCursorChange,
     onStartMenu,
+    onGuideMenu,
     focusKey,
     enableDiagnostics = false,
   } = options;
@@ -226,6 +230,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
   const connectedNameRef = useRef<string | null>(null);
   const optionsRef = useRef({
     deadzone,
+    suspended,
     onPrevTab,
     onNextTab,
     onBack,
@@ -235,6 +240,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     onVirtualScroll,
     onVirtualCursorChange,
     onStartMenu,
+    onGuideMenu,
     enableDiagnostics,
   });
 
@@ -242,6 +248,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
   cursorPosRef.current = cursorPos;
   optionsRef.current = {
     deadzone,
+    suspended,
     onPrevTab,
     onNextTab,
     onBack,
@@ -251,6 +258,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     onVirtualScroll,
     onVirtualCursorChange,
     onStartMenu,
+    onGuideMenu,
     enableDiagnostics,
   };
 
@@ -412,6 +420,12 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
       const dt = Math.min(0.05, Math.max(0.004, (now - lastTickAt) / 1000));
       lastTickAt = now;
 
+      if (optionsRef.current.suspended) {
+        prevButtonsByPad = {};
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+
       const pads = navigator.getGamepads
         ? (Array.from(navigator.getGamepads()).filter(Boolean) as Gamepad[])
         : [];
@@ -462,6 +476,16 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
 
         const selectDown = Boolean(pressedNow[8]);
         const startDown = Boolean(pressedNow[9]);
+
+        // Xbox Guide / Home button (W3C standard index 16) opens Global Guide Menu from anywhere
+        if (justPressed(16)) {
+          if (isTyping) editable?.blur();
+          uiAudio.playTabSwitch();
+          optionsRef.current.onGuideMenu?.();
+          prevButtonsByPad[activePad.index] = pressedNow;
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
 
         // Reset chord latch once both Start (9) and Select/Back (8) are released
         if (chordConsumedUntilRelease && !selectDown && !startDown) {
@@ -650,8 +674,24 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     rafId = requestAnimationFrame(tick);
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (optionsRef.current.suspended) return;
       const activeEl = document.activeElement as HTMLElement | null;
       const activeTag = activeEl?.tagName.toLowerCase();
+
+      // Keyboard shortcut for Global Xbox Guide Menu: Home or Shift+Tab (when not typing in a field)
+      const isTextField =
+        activeTag === 'textarea' ||
+        (activeTag === 'input' &&
+          !['checkbox', 'radio', 'range', 'button', 'submit', 'reset'].includes(
+            (activeEl as HTMLInputElement).type.toLowerCase()
+          ));
+
+      if (!isTextField && (e.key === 'Home' || (e.key === 'Tab' && e.shiftKey))) {
+        e.preventDefault();
+        uiAudio.playTabSwitch();
+        optionsRef.current.onGuideMenu?.();
+        return;
+      }
 
       if (e.key === 'Escape') {
         e.preventDefault();

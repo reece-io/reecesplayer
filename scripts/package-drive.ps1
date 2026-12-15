@@ -41,7 +41,7 @@ $ErrorActionPreference = 'Stop'
 
 $ProjectRoot = Split-Path -Path $PSScriptRoot -Parent
 $ReleaseDir = Join-Path $ProjectRoot 'release'
-$TemplateDir = Join-Path $ProjectRoot 'external-drive'
+$TemplateDir = Join-Path $PSScriptRoot 'installer-template'
 
 if (-not $OutputDir) {
   $OutputDir = Join-Path $ReleaseDir 'external-drive'
@@ -59,8 +59,19 @@ $appVersion = $pkg.version
 
 Write-Host "=== Reece's Player v$appVersion — External Drive Bundle Packager ===" -ForegroundColor Cyan
 
-# 1. Build app & NSIS installer unless -SkipBuild was passed
+# 1. Clean stale versioned Setup EXEs & build app/NSIS installer unless -SkipBuild was passed
 if (-not $SkipBuild) {
+  if (Test-Path -LiteralPath $ReleaseDir) {
+    $staleArtifacts = @(Get-ChildItem -LiteralPath $ReleaseDir -File -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -like '*Setup*.exe' -or $_.Name -like '*Setup*.exe.blockmap' })
+    if ($staleArtifacts.Count -gt 0) {
+      Write-Host "[0/4] Cleaning $($staleArtifacts.Count) old Setup artifact(s) from release\..." -ForegroundColor DarkGray
+      foreach ($oldFile in $staleArtifacts) {
+        Remove-Item -LiteralPath $oldFile.FullName -Force -ErrorAction SilentlyContinue
+      }
+    }
+  }
+
   Write-Host '[1/4] Building app and Windows NSIS installer (npm.cmd run package)...' -ForegroundColor Yellow
   Push-Location $ProjectRoot
   try {
@@ -72,21 +83,35 @@ if (-not $SkipBuild) {
     Pop-Location
   }
 } else {
-  Write-Host '[1/4] Skipping build (-SkipBuild); reusing existing NSIS installer in release\...' -ForegroundColor DarkGray
+  Write-Host '[1/4] Skipping build (-SkipBuild); reusing latest NSIS installer in release\...' -ForegroundColor DarkGray
 }
 
-# 2. Locate packaged NSIS installer .exe
+# 2. Locate packaged NSIS installer .exe (and prune any older Setup EXEs in release\)
 if (-not (Test-Path -LiteralPath $ReleaseDir)) {
   throw "Release directory '$ReleaseDir' not found. Run without -SkipBuild to build the NSIS installer."
 }
 
-$installerExe = Get-ChildItem -LiteralPath $ReleaseDir -Filter '*.exe' -File -ErrorAction SilentlyContinue |
+$setupCandidates = @(Get-ChildItem -LiteralPath $ReleaseDir -Filter '*.exe' -File -ErrorAction SilentlyContinue |
   Where-Object { $_.Name -notmatch '^Uninstall' } |
-  Sort-Object LastWriteTime -Descending |
-  Select-Object -First 1
+  Sort-Object LastWriteTime -Descending)
+
+$installerExe = $setupCandidates | Select-Object -First 1
 
 if (-not $installerExe) {
   throw "No NSIS setup .exe found in '$ReleaseDir'. Run 'npm.cmd run package' first."
+}
+
+# Ensure only the single latest Setup .exe (and its matching .blockmap) remain in release\
+$olderSetupExes = @($setupCandidates | Select-Object -Skip 1)
+if ($olderSetupExes.Count -gt 0) {
+  Write-Host "  - Pruning $($olderSetupExes.Count) stale Setup EXE(s) from release\..." -ForegroundColor DarkGray
+  foreach ($oldExe in $olderSetupExes) {
+    Remove-Item -LiteralPath $oldExe.FullName -Force -ErrorAction SilentlyContinue
+    $oldBlockmap = "$($oldExe.FullName).blockmap"
+    if (Test-Path -LiteralPath $oldBlockmap) {
+      Remove-Item -LiteralPath $oldBlockmap -Force -ErrorAction SilentlyContinue
+    }
+  }
 }
 
 Write-Host "[2/4] Found NSIS installer: $($installerExe.Name)" -ForegroundColor Green

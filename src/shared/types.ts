@@ -22,13 +22,34 @@ export interface XboxSystemStatus {
 
 export type InstallTarget = ConsolePlatform | MediaRuntimeId | 'vcredist' | 'controllerdb' | 'all';
 
-export type ThemeAccent = 'cyan' | 'violet' | 'emerald' | 'amber' | 'rose';
+export type ThemeAccent =
+  | 'console-ice'
+  | 'ps-cobalt'
+  | 'xbox-emerald'
+  | 'crimson-cinema'
+  | 'amber-gold'
+  | 'violet-pulse';
 
-export type HardwareProfileId = 'low-spec' | 'balanced-1030' | 'high-end';
+export type FocusGlowIntensity = 'subtle' | 'balanced' | 'vivid';
+
+export type TileCornerStyle = 'sharp' | 'rounded' | 'pill-soft';
+
+export type GlassSurfaceStyle = 'minimal' | 'smoked' | 'deep-frost';
+
+export type UiScaleMode = 'compact' | 'tv-10ft' | 'tv-xl';
+
+export type AnimationIntensity = 'full' | 'reduced' | 'instant';
+
+export type ClockFormat = '12h' | '24h';
+
+export type HardwareTierId = 'low-spec' | 'balanced-1030' | 'mid-range' | 'high-end';
+
+export type HardwareProfileId = 'auto' | HardwareTierId;
 
 export interface HardwareProfilePreset {
-  id: HardwareProfileId;
+  id: HardwareTierId;
   label: string;
+  shortLabel: string;
   targetHardware: string;
   summary: string;
   xemuSurfaceScale: number;
@@ -36,16 +57,41 @@ export interface HardwareProfilePreset {
   ffmpegPreset: 'ultrafast' | 'veryfast' | 'fast';
   ffmpegCrf: number;
   preferHardwareEncode: boolean;
-  recommendedAnimationIntensity: 'full' | 'reduced';
+  recommendedAnimationIntensity: AnimationIntensity;
   recommendedBlur: number;
+  particleBudget: number;
+}
+
+export interface DetectedHardwareReport {
+  cpuBrand: string;
+  cpuPhysicalCores: number;
+  cpuLogicalCores: number;
+  cpuSpeedGHz: number;
+  gpuModel: string;
+  gpuVendor: 'nvidia' | 'amd' | 'intel' | 'unknown';
+  gpuVramMB: number;
+  gpuIsIntegrated: boolean;
+  ramTotalGB: number;
+  recommendedTier: HardwareTierId;
+  recommendedHwEncoder: string;
+  score: number;
+  expectations: {
+    uiAndAnimations: string;
+    media4kAndHdr: string;
+    retroAtariPs1: string;
+    retroGcPs2: string;
+    retroXbox: string;
+  };
 }
 
 export type BackgroundPreset =
-  | 'ps-wave'
-  | 'midnight-aurora'
-  | 'obsidian-grid'
-  | 'emerald-nebula'
-  | 'minimal-dark'
+  | 'silk-ribbons'
+  | 'space-starfield'
+  | 'synthwave-grid'
+  | 'aurora-borealis'
+  | 'floating-bokeh'
+  | 'constellations'
+  | 'obsidian-minimal'
   | 'custom';
 
 export interface SystemTelemetry {
@@ -59,6 +105,7 @@ export interface SystemTelemetry {
   osName: string;
   hostname: string;
   uptimeSeconds: number;
+  hardwareReport?: DetectedHardwareReport;
 }
 
 export interface EmulatorInfo {
@@ -195,6 +242,13 @@ export interface VirtualCursorSettings {
   style: VirtualCursorStyle;
 }
 
+export interface MediaWebSiteSettings {
+  enabled: boolean;
+  title: string;
+  url: string;
+  preferTvUserAgent: boolean;
+}
+
 export interface ControllerMapping {
   confirm: string;
   back: string;
@@ -216,6 +270,12 @@ export interface AppSettings {
   weatherCity: string;
   weatherUnit: 'C' | 'F';
   themeAccent: ThemeAccent;
+  focusGlow: FocusGlowIntensity;
+  tileCorners: TileCornerStyle;
+  glassStyle: GlassSurfaceStyle;
+  uiScale: UiScaleMode;
+  showWeatherWidget: boolean;
+  clockFormat: ClockFormat;
   adBlockEnabled: boolean;
   fullscreenOnLaunch: boolean;
   autoConfigureControllers: boolean;
@@ -225,13 +285,15 @@ export interface AppSettings {
   customWallpaperType: 'image' | 'video' | null;
   backgroundBlur: number;
   backgroundGlow: number;
-  animationIntensity: 'full' | 'reduced';
+  animationIntensity: AnimationIntensity;
   uiSoundsEnabled: boolean;
   ambientAudioEnabled: boolean;
   audioVolume: number;
+  showSplashScreen: boolean;
   classicUiMode: boolean;
   controllerMapping: ControllerMapping;
   virtualCursor: VirtualCursorSettings;
+  mediaWebSite: MediaWebSiteSettings;
   xboxMcpxPath: string;
   xboxBiosPath: string;
   xboxHddPath: string;

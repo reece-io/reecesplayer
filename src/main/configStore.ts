@@ -4,12 +4,22 @@ import { app } from 'electron';
 import {
   AppDataSnapshot,
   AppSettings,
+  BackgroundPreset,
   ConsolePlatform,
   GameRom,
+  HardwareProfileId,
+  HardwareTierId,
   MediaFile,
   StreamBookmark,
+  ThemeAccent,
 } from '../shared/types';
-import { createBaseAppSettings, DEFAULT_HARDWARE_PROFILE, HARDWARE_PROFILES } from '../shared/defaults';
+import {
+  createBaseAppSettings,
+  DEFAULT_HARDWARE_PROFILE,
+  DEFAULT_HARDWARE_TIER,
+  HARDWARE_PROFILES,
+  resolveEffectiveHardwareTier,
+} from '../shared/defaults';
 
 export function getAppRootDir(): string {
   if (app.isPackaged) {
@@ -138,12 +148,25 @@ export function createDefaultSettings(): AppSettings {
 export class ConfigStore {
   private filePath: string;
   private data: AppDataSnapshot;
+  private detectedHardwareTier: HardwareTierId = DEFAULT_HARDWARE_TIER;
 
   constructor() {
     const userData = app.getPath('userData');
     fs.mkdirSync(userData, { recursive: true });
     this.filePath = path.join(userData, 'reeces-player-data.json');
     this.data = this.load();
+  }
+
+  setDetectedHardwareTier(tier: HardwareTierId): void {
+    this.detectedHardwareTier = tier;
+  }
+
+  getDetectedHardwareTier(): HardwareTierId {
+    return this.detectedHardwareTier;
+  }
+
+  getEffectiveHardwareTier(): HardwareTierId {
+    return resolveEffectiveHardwareTier(this.data.settings.hardwareProfile, this.detectedHardwareTier);
   }
 
   private normalizeBookmarks(existing: StreamBookmark[]): StreamBookmark[] {
@@ -171,10 +194,48 @@ export class ConfigStore {
         const parsed = JSON.parse(raw) as Partial<AppDataSnapshot>;
         const defaultSettings = createDefaultSettings();
         const savedProfile = parsed.settings?.hardwareProfile;
-        const validHardwareProfile =
-          savedProfile && savedProfile in HARDWARE_PROFILES
+        const validHardwareProfile: HardwareProfileId =
+          savedProfile === 'auto' || (savedProfile && savedProfile in HARDWARE_PROFILES)
             ? savedProfile
             : DEFAULT_HARDWARE_PROFILE;
+
+        // Migrate legacy v0.0.1–0.0.5 theme accent ids cleanly to v0.0.6 palettes
+        const accentMap: Record<string, ThemeAccent> = {
+          cyan: 'console-ice',
+          violet: 'violet-pulse',
+          emerald: 'xbox-emerald',
+          amber: 'amber-gold',
+          rose: 'crimson-cinema',
+          'console-ice': 'console-ice',
+          'ps-cobalt': 'ps-cobalt',
+          'xbox-emerald': 'xbox-emerald',
+          'crimson-cinema': 'crimson-cinema',
+          'amber-gold': 'amber-gold',
+          'violet-pulse': 'violet-pulse',
+        };
+        const rawAccent = parsed.settings?.themeAccent as string | undefined;
+        const migratedAccent: ThemeAccent =
+          (rawAccent && accentMap[rawAccent]) || defaultSettings.themeAccent;
+
+        // Migrate legacy v0.0.1–0.0.5 background presets cleanly to v0.0.6 engines
+        const bgMap: Record<string, BackgroundPreset> = {
+          'ps-wave': 'silk-ribbons',
+          'midnight-aurora': 'aurora-borealis',
+          'obsidian-grid': 'synthwave-grid',
+          'emerald-nebula': 'floating-bokeh',
+          'minimal-dark': 'obsidian-minimal',
+          'silk-ribbons': 'silk-ribbons',
+          'space-starfield': 'space-starfield',
+          'synthwave-grid': 'synthwave-grid',
+          'aurora-borealis': 'aurora-borealis',
+          'floating-bokeh': 'floating-bokeh',
+          constellations: 'constellations',
+          'obsidian-minimal': 'obsidian-minimal',
+          custom: 'custom',
+        };
+        const rawBg = parsed.settings?.backgroundPreset as string | undefined;
+        const migratedBg: BackgroundPreset =
+          (rawBg && bgMap[rawBg]) || defaultSettings.backgroundPreset;
 
         const mergedControllerMapping = {
           ...defaultSettings.controllerMapping,
@@ -214,6 +275,8 @@ export class ConfigStore {
             ...defaultSettings,
             ...(parsed.settings ?? {}),
             hardwareProfile: validHardwareProfile,
+            themeAccent: migratedAccent,
+            backgroundPreset: migratedBg,
             ps1BiosDir: parsed.settings?.ps1BiosDir || defaultSettings.ps1BiosDir,
             ps2BiosDir: parsed.settings?.ps2BiosDir || defaultSettings.ps2BiosDir,
             romDirectories: {
@@ -222,6 +285,10 @@ export class ConfigStore {
             },
             controllerMapping: mergedControllerMapping,
             virtualCursor: mergedVirtualCursor,
+            mediaWebSite: {
+              ...defaultSettings.mediaWebSite,
+              ...(parsed.settings?.mediaWebSite ?? {}),
+            },
           },
           games: Array.isArray(parsed.games) ? parsed.games : [],
           media: Array.isArray(parsed.media) ? parsed.media : [],
@@ -270,6 +337,10 @@ export class ConfigStore {
       virtualCursor: {
         ...current.virtualCursor,
         ...(partial.virtualCursor ?? {}),
+      },
+      mediaWebSite: {
+        ...current.mediaWebSite,
+        ...(partial.mediaWebSite ?? {}),
       },
     };
     this.saveData(this.data);

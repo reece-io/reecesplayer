@@ -1,5 +1,11 @@
-import React from 'react';
-import { BackgroundPreset, HardwareProfileId, NavTab } from '@shared/types';
+import React, { useEffect, useRef } from 'react';
+import {
+  AnimationIntensity,
+  BackgroundPreset,
+  HardwareTierId,
+  NavTab,
+} from '@shared/types';
+import { HARDWARE_PROFILES } from '@shared/defaults';
 
 interface DynamicBackgroundProps {
   preset: BackgroundPreset;
@@ -7,44 +13,224 @@ interface DynamicBackgroundProps {
   customWallpaperType: 'image' | 'video' | null;
   blur: number;
   glow: number;
-  animationIntensity: 'full' | 'reduced';
+  animationIntensity: AnimationIntensity;
   classicUiMode: boolean;
-  hardwareProfile: HardwareProfileId;
+  hardwareTier: HardwareTierId;
   activeTab: NavTab;
   ambientColor?: string | null;
 }
 
 const TAB_PARALLAX: Record<NavTab, { shift: string; tint: string; secondary: string }> = {
-  home: {
-    shift: 'translate3d(0%, 0%, 0)',
-    tint: '#38bdf8',
-    secondary: '#6366f1',
-  },
-  vault: {
-    shift: 'translate3d(-2%, 1.2%, 0)',
-    tint: '#3b82f6',
-    secondary: '#10b981',
-  },
-  media: {
-    shift: 'translate3d(2%, -1.2%, 0)',
-    tint: '#8b5cf6',
-    secondary: '#38bdf8',
-  },
-  stream: {
-    shift: 'translate3d(-1.5%, -1.5%, 0)',
-    tint: '#6366f1',
-    secondary: '#38bdf8',
-  },
-  setup: {
-    shift: 'translate3d(1.5%, 1.5%, 0)',
-    tint: '#14b8a6',
-    secondary: '#3b82f6',
-  },
-  settings: {
-    shift: 'translate3d(0%, 2%, 0)',
-    tint: '#64748b',
-    secondary: '#38bdf8',
-  },
+  home: { shift: 'translate3d(0%, 0%, 0)', tint: '#38bdf8', secondary: '#6366f1' },
+  vault: { shift: 'translate3d(-2%, 1.2%, 0)', tint: '#3b82f6', secondary: '#10b981' },
+  media: { shift: 'translate3d(2%, -1.2%, 0)', tint: '#8b5cf6', secondary: '#38bdf8' },
+  stream: { shift: 'translate3d(-1.5%, -1.5%, 0)', tint: '#6366f1', secondary: '#38bdf8' },
+  setup: { shift: 'translate3d(1.5%, 1.5%, 0)', tint: '#14b8a6', secondary: '#3b82f6' },
+  settings: { shift: 'translate3d(0%, 2%, 0)', tint: '#64748b', secondary: '#38bdf8' },
+};
+
+type CanvasMode = 'space-starfield' | 'floating-bokeh' | 'constellations';
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return [56, 189, 248];
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return Number.isNaN(r) ? [56, 189, 248] : [r, g, b];
+}
+
+const CanvasBackgroundEngine: React.FC<{
+  mode: CanvasMode;
+  animate: boolean;
+  particleBudget: number;
+  lowSpec: boolean;
+  glowFactor: number;
+  primaryTint: string;
+  secondaryTint: string;
+}> = ({ mode, animate, particleBudget, lowSpec, glowFactor, primaryTint, secondaryTint }) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const dpr = Math.min(lowSpec ? 1 : 1.5, window.devicePixelRatio || 1);
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
+    const resize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const [pr, pg, pb] = hexToRgb(primaryTint);
+    const [sr, sg, sb] = hexToRgb(secondaryTint);
+
+    // Deterministic-feeling seeded entities per mode
+    const starCount = Math.round(140 * particleBudget);
+    const stars =
+      mode === 'space-starfield'
+        ? Array.from({ length: starCount }, (_, i) => ({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            z: 0.25 + (i % 4) * 0.28 + Math.random() * 0.2,
+            r: 0.7 + (i % 3) * 0.55,
+            phase: Math.random() * Math.PI * 2,
+          }))
+        : [];
+
+    const bokehCount = Math.round(28 * particleBudget);
+    const orbs =
+      mode === 'floating-bokeh'
+        ? Array.from({ length: bokehCount }, (_, i) => ({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            vx: (Math.random() - 0.5) * 14,
+            vy: -4 - Math.random() * 10,
+            radius: 26 + Math.random() * 68,
+            warm: i % 3 === 0,
+            alpha: 0.08 + Math.random() * 0.14,
+          }))
+        : [];
+
+    const nodeCount = Math.round(48 * particleBudget);
+    const nodes =
+      mode === 'constellations'
+        ? Array.from({ length: nodeCount }, () => ({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            vx: (Math.random() - 0.5) * 18,
+            vy: (Math.random() - 0.5) * 18,
+            r: 1.5 + Math.random() * 1.4,
+          }))
+        : [];
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    const minFrameMs = lowSpec ? 33 : 16; // Cap 30 FPS on low-spec, 60 FPS on Balanced/High-End
+
+    const drawFrame = (now: number, stepMotion: boolean) => {
+      const elapsedMs = now - lastTime;
+      if (stepMotion && elapsedMs < minFrameMs) {
+        rafId = requestAnimationFrame((t) => drawFrame(t, true));
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.008, elapsedMs / 1000));
+      lastTime = now;
+
+      ctx.clearRect(0, 0, width, height);
+
+      if (mode === 'space-starfield') {
+        for (const s of stars) {
+          if (stepMotion) {
+            s.x -= 18 * s.z * dt;
+            s.y += 4.5 * s.z * dt;
+            if (s.x < -4) s.x = width + 4;
+            if (s.y > height + 4) s.y = -4;
+          }
+          const twinkle = 0.5 + 0.5 * Math.sin(now * 0.0014 * s.z + s.phase);
+          const alpha = Math.min(0.95, (0.28 + twinkle * 0.58) * (0.65 + glowFactor * 0.45));
+          ctx.fillStyle =
+            s.z > 0.9
+              ? `rgba(${pr}, ${pg}, ${pb}, ${alpha * 0.9})`
+              : `rgba(248, 250, 252, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (mode === 'floating-bokeh') {
+        for (const orb of orbs) {
+          if (stepMotion) {
+            orb.x += orb.vx * dt;
+            orb.y += orb.vy * dt;
+            if (orb.y < -orb.radius * 1.5) {
+              orb.y = height + orb.radius * 1.4;
+              orb.x = Math.random() * width;
+            }
+            if (orb.x < -orb.radius * 1.5) orb.x = width + orb.radius;
+            if (orb.x > width + orb.radius * 1.5) orb.x = -orb.radius;
+          }
+          const grad = ctx.createRadialGradient(orb.x, orb.y, 0, orb.x, orb.y, orb.radius);
+          const a = orb.alpha * (0.55 + glowFactor * 0.75);
+          if (orb.warm) {
+            grad.addColorStop(0, `rgba(251, 191, 36, ${a * 0.95})`);
+            grad.addColorStop(0.55, `rgba(${pr}, ${pg}, ${pb}, ${a * 0.4})`);
+          } else {
+            grad.addColorStop(0, `rgba(${pr}, ${pg}, ${pb}, ${a})`);
+            grad.addColorStop(0.6, `rgba(${sr}, ${sg}, ${sb}, ${a * 0.35})`);
+          }
+          grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(orb.x, orb.y, orb.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (mode === 'constellations') {
+        const linkDist = lowSpec ? 120 : 158;
+        const linkDistSq = linkDist * linkDist;
+
+        for (const n of nodes) {
+          if (stepMotion) {
+            n.x += n.vx * dt;
+            n.y += n.vy * dt;
+            if (n.x < 0 || n.x > width) n.vx *= -1;
+            if (n.y < 0 || n.y > height) n.vy *= -1;
+          }
+        }
+
+        ctx.lineWidth = 1;
+        for (let i = 0; i < nodes.length; i++) {
+          const a = nodes[i];
+          for (let j = i + 1; j < nodes.length; j++) {
+            const b = nodes[j];
+            const dx = a.x - b.x;
+            const dy = a.y - b.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < linkDistSq) {
+              const alpha = (1 - Math.sqrt(d2) / linkDist) * 0.24 * (0.6 + glowFactor * 0.7);
+              ctx.strokeStyle = `rgba(${pr}, ${pg}, ${pb}, ${alpha})`;
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              ctx.stroke();
+            }
+          }
+          ctx.fillStyle = `rgba(248, 250, 252, ${0.42 + glowFactor * 0.35})`;
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      if (stepMotion) {
+        rafId = requestAnimationFrame((t) => drawFrame(t, true));
+      }
+    };
+
+    // Always paint at least one crisp frame (frozen neatly in reduceMotion)
+    drawFrame(performance.now(), animate);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, [animate, glowFactor, lowSpec, mode, particleBudget, primaryTint, secondaryTint]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+    />
+  );
 };
 
 export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
@@ -55,13 +241,13 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
   glow,
   animationIntensity,
   classicUiMode,
-  hardwareProfile,
+  hardwareTier,
   activeTab,
   ambientColor,
 }) => {
   if (classicUiMode) {
     return (
-      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#060913]/90">
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#060913]/92">
         <div
           className="absolute -top-40 -left-32 h-[440px] w-[440px] rounded-full blur-[96px] opacity-20"
           style={{ background: 'var(--accent-primary)' }}
@@ -74,21 +260,20 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
     );
   }
 
-  const isLowSpec = hardwareProfile === 'low-spec';
-  const isHighEnd = hardwareProfile === 'high-end';
-  const shouldAnimate = animationIntensity === 'full' && !isLowSpec;
-  const glowFactor = Math.max(0.12, Math.min(0.85, glow / 100));
+  const tierPreset = HARDWARE_PROFILES[hardwareTier] ?? HARDWARE_PROFILES['balanced-1030'];
+  const isLowSpec = hardwareTier === 'low-spec';
+  const isHighEnd = hardwareTier === 'high-end' || hardwareTier === 'mid-range';
+  const shouldAnimate = animationIntensity === 'full';
+  const glowFactor = Math.max(0.14, Math.min(0.9, glow / 100));
 
-  // Cap blur per hardware profile to keep GPU fill-rate & VRAM smooth on GT 1030 (2 GB)
   const ribbonBlurPx = isLowSpec
     ? 22
     : isHighEnd
-    ? Math.min(68, Math.max(36, blur * 3))
+    ? Math.min(68, Math.max(34, blur * 2.8))
     : Math.min(44, Math.max(24, blur * 2.2));
 
   const tabLook = TAB_PARALLAX[activeTab];
-  const primaryTint =
-    activeTab === 'home' && ambientColor ? ambientColor : tabLook.tint;
+  const primaryTint = activeTab === 'home' && ambientColor ? ambientColor : tabLook.tint;
   const secondaryTint = tabLook.secondary;
 
   const ribbonAClass = shouldAnimate ? 'ps5-ribbon-motion-a' : '';
@@ -97,12 +282,12 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#07090e]">
-      {/* Custom Image or Video Wallpaper */}
+      {/* Mode 8: Custom Image or Video Wallpaper */}
       {preset === 'custom' && customWallpaperPath && (
         <div
           className="absolute inset-0"
           style={{
-            filter: `blur(${Math.min(isLowSpec ? 12 : 32, blur)}px)`,
+            filter: `blur(${Math.min(isLowSpec ? 12 : 34, blur)}px)`,
             transform: 'scale(1.04)',
           }}
         >
@@ -113,31 +298,31 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
               loop
               muted
               playsInline
-              className="w-full h-full object-cover opacity-50"
+              className="w-full h-full object-cover opacity-52"
             />
           ) : (
             <img
               src={`local-media://file?path=${encodeURIComponent(customWallpaperPath)}`}
               alt=""
               aria-hidden="true"
-              className="w-full h-full object-cover opacity-50"
+              className="w-full h-full object-cover opacity-52"
             />
           )}
-          <div className="absolute inset-0 bg-[#07090e]/60" />
+          <div className="absolute inset-0 bg-[#07090e]/58" />
         </div>
       )}
 
-      {/* Subtle Parallax Container responding to Active Hub View */}
+      {/* GPU-Friendly Built-In Background Engines */}
       {preset !== 'custom' && (
         <div
           className="absolute -inset-8"
           style={{
             transform: shouldAnimate ? tabLook.shift : 'none',
-            transition: shouldAnimate ? 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+            transition: shouldAnimate ? 'transform 700ms cubic-bezier(0.23, 1, 0.32, 1)' : 'none',
           }}
         >
-          {/* Preset 1: PS5 Silk Light Ribbons (Default) */}
-          {preset === 'ps-wave' && (
+          {/* Mode 1: Silk Ribbons (PS5-Inspired Flowing Light Ribbons) */}
+          {preset === 'silk-ribbons' && (
             <>
               <div
                 className="absolute inset-0"
@@ -146,104 +331,133 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
                   transition: 'background 700ms ease',
                 }}
               />
-              {/* Ribbon A: sweeping diagonal silk wave */}
               <div
                 className={`absolute -left-1/4 top-[14%] h-[36vh] w-[150vw] rounded-full ${ribbonAClass}`}
                 style={{
-                  background: `linear-gradient(90deg, transparent 0%, ${primaryTint}36 32%, rgba(241,245,249,0.12) 52%, ${secondaryTint}2e 72%, transparent 100%)`,
+                  background: `linear-gradient(90deg, transparent 0%, ${primaryTint}38 32%, rgba(241,245,249,0.12) 52%, ${secondaryTint}2e 72%, transparent 100%)`,
                   filter: `blur(${ribbonBlurPx}px)`,
-                  opacity: glowFactor * 0.78,
+                  opacity: glowFactor * 0.8,
                 }}
               />
-              {/* Ribbon B: counter-drifting deep horizon band */}
               {!isLowSpec && (
                 <div
                   className={`absolute -right-1/4 top-[48%] h-[32vh] w-[145vw] rounded-full ${ribbonBClass}`}
                   style={{
-                    background: `linear-gradient(90deg, transparent 0%, ${secondaryTint}32 30%, ${primaryTint}24 62%, transparent 100%)`,
+                    background: `linear-gradient(90deg, transparent 0%, ${secondaryTint}34 30%, ${primaryTint}26 62%, transparent 100%)`,
                     filter: `blur(${ribbonBlurPx}px)`,
-                    opacity: glowFactor * 0.65,
+                    opacity: glowFactor * 0.68,
                   }}
                 />
               )}
-              {/* Ribbon C: high-end subtle upper specular filament */}
               {isHighEnd && (
                 <div
                   className={`absolute -left-1/6 top-[32%] h-[16vh] w-[135vw] rounded-full ${ribbonCClass}`}
                   style={{
-                    background: `linear-gradient(90deg, transparent 5%, rgba(248,250,252,0.10) 45%, ${primaryTint}26 68%, transparent 95%)`,
+                    background: `linear-gradient(90deg, transparent 5%, rgba(248,250,252,0.12) 45%, ${primaryTint}28 68%, transparent 95%)`,
                     filter: `blur(${Math.round(ribbonBlurPx * 0.7)}px)`,
-                    opacity: glowFactor * 0.55,
+                    opacity: glowFactor * 0.56,
                   }}
                 />
               )}
             </>
           )}
 
-          {/* Preset 2: Midnight Glass Aurora */}
-          {preset === 'midnight-aurora' && (
+          {/* Mode 2: Deep Space Starfield (Multi-layer parallax stars + nebula) */}
+          {preset === 'space-starfield' && (
             <>
               <div
-                className={`absolute -top-24 left-[12%] h-[52vh] w-[68vw] rounded-full ${ribbonAClass}`}
+                className="absolute inset-0"
                 style={{
-                  background: `radial-gradient(circle, ${primaryTint}42 0%, ${secondaryTint}24 48%, transparent 74%)`,
-                  filter: `blur(${ribbonBlurPx}px)`,
-                  opacity: glowFactor * 0.72,
+                  background: `radial-gradient(ellipse 62% 48% at 75% 22%, ${secondaryTint}26, transparent 70%), radial-gradient(ellipse 55% 45% at 20% 78%, ${primaryTint}1f, transparent 72%)`,
                 }}
               />
-              {!isLowSpec && (
-                <div
-                  className={`absolute -bottom-28 right-[10%] h-[48vh] w-[64vw] rounded-full ${ribbonBClass}`}
-                  style={{
-                    background: `radial-gradient(circle, ${secondaryTint}38 0%, ${primaryTint}1c 52%, transparent 74%)`,
-                    filter: `blur(${ribbonBlurPx}px)`,
-                    opacity: glowFactor * 0.65,
-                  }}
+              <div className="absolute inset-8">
+                <CanvasBackgroundEngine
+                  mode="space-starfield"
+                  animate={shouldAnimate}
+                  particleBudget={tierPreset.particleBudget}
+                  lowSpec={isLowSpec}
+                  glowFactor={glowFactor}
+                  primaryTint={primaryTint}
+                  secondaryTint={secondaryTint}
                 />
-              )}
+              </div>
             </>
           )}
 
-          {/* Preset 3: Deep Obsidian Grid */}
-          {preset === 'obsidian-grid' && (
+          {/* Mode 3: Retro Synthwave Grid (Perspective Horizon Grid + Slow Forward Drift) */}
+          {preset === 'synthwave-grid' && (
             <>
               <div
-                className="absolute inset-0 opacity-[0.16]"
-                style={{
-                  backgroundImage:
-                    'linear-gradient(to right, rgba(148,163,184,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.18) 1px, transparent 1px)',
-                  backgroundSize: '64px 64px',
-                }}
-              />
-              <div
-                className={`absolute -top-16 inset-x-0 h-[44vh] ${ribbonAClass}`}
-                style={{
-                  background: `radial-gradient(ellipse 65% 75% at 50% 10%, ${primaryTint}34, transparent 72%)`,
-                  filter: `blur(${Math.round(ribbonBlurPx * 0.8)}px)`,
-                  opacity: glowFactor * 0.8,
-                }}
-              />
-            </>
-          )}
-
-          {/* Preset 4: Emerald Nebula */}
-          {preset === 'emerald-nebula' && (
-            <>
-              <div
-                className={`absolute top-[12%] -left-20 h-[54vh] w-[58vw] rounded-full ${ribbonAClass}`}
+                className="absolute inset-0"
                 style={{
                   background:
-                    'radial-gradient(circle, rgba(16,185,129,0.34) 0%, rgba(20,184,166,0.16) 50%, transparent 74%)',
+                    'linear-gradient(180deg, #060711 0%, #120c26 48%, #1d1030 56%, #070812 100%)',
+                }}
+              />
+              {/* Warm Retro Horizon Glow */}
+              <div
+                className="absolute left-1/2 top-[46%] -translate-x-1/2 -translate-y-1/2 h-64 w-[62vw] rounded-full"
+                style={{
+                  background: `radial-gradient(ellipse, ${primaryTint}42 0%, rgba(236,72,153,0.22) 46%, transparent 74%)`,
+                  filter: `blur(${Math.round(ribbonBlurPx * 0.85)}px)`,
+                  opacity: glowFactor * 0.85,
+                }}
+              />
+              {/* Perspective Horizon Plane */}
+              <div
+                className="absolute inset-x-0 bottom-0 h-[56vh] overflow-hidden"
+                style={{ perspective: '420px' }}
+              >
+                <div
+                  className={shouldAnimate ? 'synthwave-grid-plane' : 'synthwave-grid-plane-static'}
+                  style={{
+                    borderTop: `1px solid ${primaryTint}55`,
+                  }}
+                />
+              </div>
+            </>
+          )}
+
+          {/* Mode 4: Aurora Borealis (Flowing Vertical Northern-Lights Curtains) */}
+          {preset === 'aurora-borealis' && (
+            <>
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(ellipse 90% 60% at 50% 0%, rgba(16,185,129,0.14), #050811 72%)',
+                }}
+              />
+              <div
+                className={`absolute -top-[10vh] left-[8%] h-[78vh] w-[34vw] rounded-full ${
+                  shouldAnimate ? 'aurora-curtain-a' : ''
+                }`}
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(52,211,153,0.38) 0%, rgba(56,189,248,0.24) 48%, transparent 100%)',
                   filter: `blur(${ribbonBlurPx}px)`,
-                  opacity: glowFactor * 0.75,
+                  opacity: glowFactor * 0.82,
+                }}
+              />
+              <div
+                className={`absolute -top-[8vh] left-[40%] h-[72vh] w-[36vw] rounded-full ${
+                  shouldAnimate ? 'aurora-curtain-b' : ''
+                }`}
+                style={{
+                  background: `linear-gradient(180deg, rgba(16,185,129,0.3) 0%, ${secondaryTint}2e 52%, transparent 100%)`,
+                  filter: `blur(${ribbonBlurPx}px)`,
+                  opacity: glowFactor * 0.74,
                 }}
               />
               {!isLowSpec && (
                 <div
-                  className={`absolute bottom-0 right-0 h-[52vh] w-[56vw] rounded-full ${ribbonBClass}`}
+                  className={`absolute -top-[12vh] right-[6%] h-[68vh] w-[30vw] rounded-full ${
+                    shouldAnimate ? 'aurora-curtain-a' : ''
+                  }`}
                   style={{
                     background:
-                      'radial-gradient(circle, rgba(14,165,233,0.24) 0%, rgba(16,185,129,0.14) 55%, transparent 74%)',
+                      'linear-gradient(180deg, rgba(167,139,250,0.32) 0%, rgba(52,211,153,0.2) 55%, transparent 100%)',
                     filter: `blur(${ribbonBlurPx}px)`,
                     opacity: glowFactor * 0.65,
                   }}
@@ -252,13 +466,59 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
             </>
           )}
 
-          {/* Preset 5: Minimal Matte Dark */}
-          {preset === 'minimal-dark' && (
+          {/* Mode 5: Floating Bokeh / Particles */}
+          {preset === 'floating-bokeh' && (
+            <>
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: `radial-gradient(ellipse 70% 55% at 30% 25%, ${primaryTint}1c, transparent 70%), radial-gradient(ellipse 65% 55% at 78% 78%, rgba(251,191,36,0.11), transparent 72%)`,
+                }}
+              />
+              <div className="absolute inset-8">
+                <CanvasBackgroundEngine
+                  mode="floating-bokeh"
+                  animate={shouldAnimate}
+                  particleBudget={tierPreset.particleBudget}
+                  lowSpec={isLowSpec}
+                  glowFactor={glowFactor}
+                  primaryTint={primaryTint}
+                  secondaryTint={secondaryTint}
+                />
+              </div>
+            </>
+          )}
+
+          {/* Mode 6: Geometric Mesh / Constellations */}
+          {preset === 'constellations' && (
+            <>
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: `radial-gradient(ellipse 68% 54% at 50% 20%, ${primaryTint}18, #06080f 75%)`,
+                }}
+              />
+              <div className="absolute inset-8">
+                <CanvasBackgroundEngine
+                  mode="constellations"
+                  animate={shouldAnimate}
+                  particleBudget={tierPreset.particleBudget}
+                  lowSpec={isLowSpec}
+                  glowFactor={glowFactor}
+                  primaryTint={primaryTint}
+                  secondaryTint={secondaryTint}
+                />
+              </div>
+            </>
+          )}
+
+          {/* Mode 7: Obsidian Minimal (Ultra-clean studio dark gradient) */}
+          {preset === 'obsidian-minimal' && (
             <div
               className="absolute inset-0"
               style={{
                 background:
-                  'radial-gradient(ellipse 70% 50% at 50% 12%, rgba(30,41,59,0.32), rgba(7,9,14,0.96) 72%)',
+                  'radial-gradient(ellipse 72% 48% at 50% 10%, rgba(30,41,59,0.28), rgba(6,8,13,0.98) 74%)',
               }}
             />
           )}
@@ -270,7 +530,7 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 100% 90% at 50% 45%, transparent 35%, rgba(5,7,12,0.72) 100%)',
+            'radial-gradient(ellipse 100% 90% at 50% 45%, transparent 36%, rgba(5,7,12,0.74) 100%)',
         }}
       />
     </div>

@@ -6,8 +6,12 @@ import {
   Cpu,
   Disc,
   Film,
+  FolderOpen,
   Gamepad2,
   Globe,
+  LayoutGrid,
+  RefreshCw,
+  Settings,
   Sparkles,
   Tv,
   Wrench,
@@ -16,12 +20,17 @@ import {
   ConsolePlatform,
   EmulatorInfo,
   GameRom,
+  HardwareProfileId,
+  HardwareTierId,
   MediaFile,
   NavTab,
   StreamBookmark,
   SystemTelemetry,
+  XboxSystemStatus,
 } from '@shared/types';
+import { HARDWARE_PROFILES } from '@shared/defaults';
 import { GameCard } from '../components/GameCard';
+import { XboxIcon } from '../components/XboxIcon';
 import { HeroItem, HeroStage, HeroTone } from '../components/HeroStage';
 import { ContentRail, RailTileItem } from '../components/ContentRail';
 import { getCoverImageUrl } from '../utils/coverArt';
@@ -32,11 +41,21 @@ interface HomePageProps {
   emulators: EmulatorInfo[];
   bookmarks: StreamBookmark[];
   telemetry: SystemTelemetry;
+  hardwareProfile: HardwareProfileId;
+  effectiveHardwareTier: HardwareTierId;
+  xboxStatus: XboxSystemStatus | null;
+  connectedGamepad: string | null;
+  adBlockEnabled: boolean;
   classicUiMode: boolean;
   reduceMotion?: boolean;
   onLaunchGame: (game: GameRom) => void;
   onOpenMedia: (item: MediaFile) => void;
   onOpenStreamUrl: (url: string) => void;
+  onOpenVaultConsole: (platform: ConsolePlatform) => void;
+  onOpenEngineSetup: (focusPlatform?: ConsolePlatform) => void;
+  onScanRoms: () => void;
+  onPickMediaFile: () => void;
+  onScanMedia: () => void;
   onNavigate: (tab: NavTab) => void;
   onAmbientColorChange?: (color: string | null) => void;
 }
@@ -48,9 +67,11 @@ const PLATFORM_META: Record<
   ps2: { label: 'PlayStation 2', short: 'PS2', tone: 'cyan', accent: '#38bdf8' },
   ps1: { label: 'PlayStation 1', short: 'PS1', tone: 'violet', accent: '#a855f7' },
   gamecube: { label: 'GameCube / Wii', short: 'GC / WII', tone: 'violet', accent: '#818cf8' },
-  atari: { label: 'Atari 2600', short: 'ATARI 2600', tone: 'amber', accent: '#f59e0b' },
+  atari: { label: 'Atari 2600', short: 'ATARI', tone: 'amber', accent: '#f59e0b' },
   xbox: { label: 'Original Xbox', short: 'XBOX', tone: 'emerald', accent: '#22c55e' },
 };
+
+const PLATFORM_ORDER: ConsolePlatform[] = ['ps2', 'ps1', 'gamecube', 'atari', 'xbox'];
 
 function formatDuration(sec: number): string {
   if (!sec || sec <= 0) return '0:00';
@@ -138,7 +159,7 @@ function BrandTileGlyph({ iconKey, name }: { iconKey?: StreamBookmark['iconKey']
       );
     default:
       return (
-        <span className="text-xs font-extrabold text-cyan-200">
+        <span className="text-xs font-extrabold text-slate-100">
           {name.slice(0, 2).toUpperCase()}
         </span>
       );
@@ -151,11 +172,21 @@ export const HomePage: React.FC<HomePageProps> = ({
   emulators,
   bookmarks,
   telemetry,
+  hardwareProfile,
+  effectiveHardwareTier,
+  xboxStatus,
+  connectedGamepad,
+  adBlockEnabled,
   classicUiMode,
   reduceMotion = false,
   onLaunchGame,
   onOpenMedia,
   onOpenStreamUrl,
+  onOpenVaultConsole,
+  onOpenEngineSetup,
+  onScanRoms,
+  onPickMediaFile,
+  onScanMedia,
   onNavigate,
   onAmbientColorChange,
 }) => {
@@ -184,15 +215,20 @@ export const HomePage: React.FC<HomePageProps> = ({
   );
 
   const installedEmulators = emulators.filter((e) => e.installed).length;
-  const homeStreamTiles = useMemo(
-    () => bookmarks.filter((b) => b.showOnHome !== false),
-    [bookmarks]
-  );
+  const activeProfile =
+    HARDWARE_PROFILES[effectiveHardwareTier] ?? HARDWARE_PROFILES['balanced-1030'];
+  const activeProfileDisplay =
+    hardwareProfile === 'auto' ? `Auto · ${activeProfile.shortLabel}` : activeProfile.label;
 
-  // Build HeroItem lookup map so focusing any tile across any rail smoothly updates HeroStage
+  const homeStreamTiles = useMemo(() => {
+    const pinned = bookmarks.filter((b) => b.showOnHome !== false);
+    return pinned.length > 0 ? pinned : bookmarks.slice(0, 6);
+  }, [bookmarks]);
+
   const {
     defaultHero,
     heroMap,
+    hubRailItems,
     continueRailItems,
     retroRailItems,
     mediaRailItems,
@@ -227,7 +263,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         primaryLabel: game.lastPlayed ? 'Resume Game' : 'Play Now',
         onPrimaryAction: () => onLaunchGame(game),
         secondaryLabel: 'Retro Vault',
-        onSecondaryAction: () => onNavigate('vault'),
+        onSecondaryAction: () => onOpenVaultConsole(game.platform),
       };
     };
 
@@ -244,10 +280,10 @@ export const HomePage: React.FC<HomePageProps> = ({
       return {
         id: `${idPrefix}:${item.id}`,
         title: item.title,
-        badge: '4K Local Media',
+        badge: '4K Local Cinema',
         badgeTone: 'violet',
         metaPills: pills,
-        description: `${resumeText}. Plays locally with FFmpeg/hardware transcoding, ASS/SRT/VTT subtitles, and optional native mpv HDR.`,
+        description: `${resumeText}. Plays locally with FFmpeg hardware/software transcoding, ASS/SRT/VTT subtitles, and optional native mpv HDR.`,
         artworkUrl: null,
         accentColor: '#a855f7',
         primaryLabel: item.resumePositionSeconds > 3 ? 'Resume Playback' : 'Play Video',
@@ -257,7 +293,133 @@ export const HomePage: React.FC<HomePageProps> = ({
       };
     };
 
-    // 1. Continue Playing & Watching Rail (16:9 widescreen)
+    // 1. Quick Apps & Hubs Rail (4 core living-room destinations with live counts)
+    const hubItems: RailTileItem[] = [];
+    const coreHubEntries: Array<{ tile: RailTileItem; hero: HeroItem; run: () => void }> = [
+      {
+        tile: {
+          id: 'hub:vault',
+          title: 'Retro Vault',
+          subtitle: `${games.length} titles · ${installedEmulators}/${emulators.length || 5} engines`,
+          glyph: <Gamepad2 className="h-5 w-5 text-slate-100" />,
+          accentColor: '#34d399',
+          statusLabel: installedEmulators >= 5 ? '5 READY' : `${installedEmulators}/5`,
+          statusTone: installedEmulators >= 5 ? 'ready' : 'setup',
+        },
+        hero: {
+          id: 'hub:vault',
+          title: 'Retro Vault',
+          badge: '5 Classic Consoles',
+          badgeTone: 'emerald',
+          metaPills: [
+            `${games.length} Games`,
+            `${installedEmulators}/${emulators.length || 5} Engines Ready`,
+            'Auto Controller Profiles',
+          ],
+          description:
+            'Launch upscaled PlayStation 2, PlayStation 1, GameCube/Wii, Atari 2600, and Original Xbox games with portable emulators and automatic BIOS & gamepad setup.',
+          accentColor: '#34d399',
+          primaryLabel: 'Open Retro Vault',
+          onPrimaryAction: () => onNavigate('vault'),
+          secondaryLabel: 'Engine & BIOS Setup',
+          onSecondaryAction: () => onOpenEngineSetup(),
+        },
+        run: () => onNavigate('vault'),
+      },
+      {
+        tile: {
+          id: 'hub:media',
+          title: '4K Local Cinema',
+          subtitle: `${media.length} local video${media.length === 1 ? '' : 's'}`,
+          glyph: <Film className="h-5 w-5 text-slate-100" />,
+          accentColor: '#a78bfa',
+          statusLabel: '4K HDR',
+          statusTone: 'neutral',
+        },
+        hero: {
+          id: 'hub:media',
+          title: '4K Local Cinema',
+          badge: 'Universal Media Engine',
+          badgeTone: 'violet',
+          metaPills: [`${media.length} Videos`, 'MKV · MP4 · ASS/SRT', 'FFmpeg + mpv'],
+          description:
+            'Stream local 4K movies and shows with byte-range seeking, hover seek previews, multi-track audio, ASS/SRT/VTT subtitles, and optional native mpv HDR.',
+          accentColor: '#a78bfa',
+          primaryLabel: 'Open 4K Media',
+          onPrimaryAction: () => onNavigate('media'),
+          secondaryLabel: 'Open Video File',
+          onSecondaryAction: onPickMediaFile,
+        },
+        run: () => onNavigate('media'),
+      },
+      {
+        tile: {
+          id: 'hub:stream',
+          title: 'Stream Portal',
+          subtitle: `${bookmarks.length} connected site${bookmarks.length === 1 ? '' : 's'}`,
+          glyph: <Globe className="h-5 w-5 text-slate-100" />,
+          accentColor: '#38bdf8',
+          statusLabel: adBlockEnabled ? 'SHIELD ON' : 'SHIELD OFF',
+          statusTone: adBlockEnabled ? 'ready' : 'neutral',
+        },
+        hero: {
+          id: 'hub:stream',
+          title: 'Stream Portal',
+          badge: 'Smart TV Web Hub',
+          badgeTone: 'cyan',
+          metaPills: [
+            `${bookmarks.length} Saved Sites`,
+            adBlockEnabled ? 'Ad Shield ON' : 'Ad Shield OFF',
+            'Smart TV UA',
+          ],
+          description:
+            'Browse YouTube TV, Twitch, Pluto TV, Tubi, Plex, and custom streaming sites in a borderless 5-tile console hub with Ad Shield and damped Virtual Cursor.',
+          accentColor: '#38bdf8',
+          primaryLabel: 'Open Stream Portal',
+          onPrimaryAction: () => onNavigate('stream'),
+          secondaryLabel: 'Manage Sites',
+          onSecondaryAction: () => onNavigate('settings'),
+        },
+        run: () => onNavigate('stream'),
+      },
+      {
+        tile: {
+          id: 'hub:settings',
+          title: 'System Settings',
+          subtitle: `${activeProfileDisplay} · ${connectedGamepad ? 'Pad Ready' : 'KB / Mouse'}`,
+          glyph: <Settings className="h-5 w-5 text-slate-100" />,
+          accentColor: '#94a3b8',
+          statusLabel: activeProfile.shortLabel.toUpperCase(),
+          statusTone: 'neutral',
+        },
+        hero: {
+          id: 'hub:settings',
+          title: 'System Settings',
+          badge: activeProfileDisplay,
+          badgeTone: 'cyan',
+          metaPills: [
+            telemetry.hardwareReport
+              ? `${telemetry.hardwareReport.gpuModel}`
+              : activeProfile.targetHardware,
+            connectedGamepad ? 'Controller Connected' : 'Keyboard & Mouse',
+          ],
+          description:
+            'Configure hardware performance profiles, Virtual Cursor size & style, PS5 generative ambient synth, Connected Streaming Sites, and ROM/BIOS directories.',
+          accentColor: '#94a3b8',
+          primaryLabel: 'Open Settings',
+          onPrimaryAction: () => onNavigate('settings'),
+        },
+        run: () => onNavigate('settings'),
+      },
+    ];
+
+    for (const entry of coreHubEntries) {
+      heroes.set(entry.tile.id, entry.hero);
+      actions.set(entry.tile.id, entry.run);
+      hubItems.push(entry.tile);
+    }
+
+    // 2. Continue Playing & Watching Rail (Resumable Media + Recent Games + Smart Quick Actions so never empty)
     const continueItems: RailTileItem[] = [];
     for (const m of recentMedia) {
       const id = `cont-media:${m.id}`;
@@ -300,93 +462,102 @@ export const HomePage: React.FC<HomePageProps> = ({
       });
     }
 
-    // Fallback quick-start tiles if nothing has been played/watched yet
-    if (continueItems.length === 0) {
-      const quickStart: Array<{ tile: RailTileItem; hero: HeroItem; run: () => void }> = [
+    // Fill with smart quick-action tiles if fewer than 3 recent items exist
+    if (continueItems.length < 3) {
+      const ytUrl =
+        bookmarks.find((b) => b.iconKey === 'youtube')?.url ?? 'https://www.youtube.com/tv';
+      const quickActions: Array<{ tile: RailTileItem; hero: HeroItem; run: () => void }> = [
         {
           tile: {
-            id: 'quick:vault',
-            title: 'Scan Retro Vault',
+            id: 'quick:scan-roms',
+            title: 'Scan Retro ROMs',
             subtitle: `${games.length} indexed across 5 consoles`,
-            badge: 'RETRO VAULT',
-            badgeTone: 'emerald',
-            glyph: <Gamepad2 className="h-5 w-5 text-slate-200" />,
-            accentColor: '#10b981',
+            glyph: <RefreshCw className="h-5 w-5 text-slate-100" />,
+            accentColor: '#34d399',
+            statusLabel: 'ACTION',
+            statusTone: 'neutral',
           },
           hero: {
-            id: 'quick:vault',
-            title: 'Retro Vault',
-            badge: '5 Consoles Ready',
+            id: 'quick:scan-roms',
+            title: 'Scan Retro ROM Folders',
+            badge: 'Retro Vault Quick Action',
             badgeTone: 'emerald',
-            metaPills: [`${games.length} Titles`, `${installedEmulators}/${emulators.length || 5} Engines`],
+            metaPills: [`${games.length} Games`, `${installedEmulators}/${emulators.length || 5} Engines`],
             description:
-              'Launch upscaled PS2, PS1, GameCube/Wii, Atari 2600, and Original Xbox classics with automatic portable controller bindings.',
-            accentColor: '#10b981',
-            primaryLabel: 'Open Retro Vault',
-            onPrimaryAction: () => onNavigate('vault'),
-            secondaryLabel: 'Engine Setup',
-            onSecondaryAction: () => onNavigate('setup'),
+              'Index newly added PS2, PS1, GameCube/Wii, Atari 2600, and Original Xbox ROMs from your configured folders.',
+            accentColor: '#34d399',
+            primaryLabel: 'Scan All ROMs',
+            onPrimaryAction: onScanRoms,
+            secondaryLabel: 'Open Retro Vault',
+            onSecondaryAction: () => onNavigate('vault'),
           },
-          run: () => onNavigate('vault'),
+          run: onScanRoms,
         },
         {
           tile: {
-            id: 'quick:media',
-            title: '4K Local Cinema',
-            subtitle: `${media.length} local video files`,
-            badge: '4K MEDIA',
-            badgeTone: 'cyan',
-            glyph: <Film className="h-5 w-5 text-slate-200" />,
-            accentColor: '#22d3ee',
+            id: 'quick:open-video',
+            title: 'Open 4K Video',
+            subtitle: 'Play MKV, MP4, AVI, MOV or HDR',
+            glyph: <FolderOpen className="h-5 w-5 text-slate-100" />,
+            accentColor: '#a78bfa',
+            statusLabel: 'CINEMA',
+            statusTone: 'neutral',
           },
           hero: {
-            id: 'quick:media',
-            title: '4K Media Player',
-            badge: 'Universal Local Engine',
-            badgeTone: 'cyan',
-            metaPills: [`${media.length} Videos`, 'MKV · MP4 · ASS/SRT', 'FFmpeg + mpv'],
+            id: 'quick:open-video',
+            title: 'Play Local 4K Video',
+            badge: '4K Cinema Quick Action',
+            badgeTone: 'violet',
+            metaPills: ['Direct Play', 'FFmpeg HW Transcode', 'ASS / SRT / VTT'],
             description:
-              'Stream local 4K movies and shows with seek previews, multi-track audio, ASS/SRT/VTT subtitles, and optional native mpv HDR.',
-            accentColor: '#22d3ee',
-            primaryLabel: 'Open Media Player',
-            onPrimaryAction: () => onNavigate('media'),
+              'Pick any movie or show from disk to start borderless 4K playback immediately with subtitle and multi-audio track support.',
+            accentColor: '#a78bfa',
+            primaryLabel: 'Browse Video File',
+            onPrimaryAction: () => {
+              onNavigate('media');
+              onPickMediaFile();
+            },
           },
-          run: () => onNavigate('media'),
+          run: () => {
+            onNavigate('media');
+            onPickMediaFile();
+          },
         },
         {
           tile: {
-            id: 'quick:setup',
-            title: 'Engine Setup & BIOS',
-            subtitle: `${installedEmulators} / ${emulators.length || 5} emulators ready`,
-            badge: 'SYSTEM',
-            badgeTone: 'amber',
-            glyph: <Wrench className="h-5 w-5 text-slate-200" />,
-            accentColor: '#f59e0b',
+            id: 'quick:youtube-tv',
+            title: 'Launch YouTube TV',
+            subtitle: '10-foot Smart TV interface',
+            glyph: <BrandTileGlyph iconKey="youtube" name="YouTube" />,
+            accentColor: '#ef4444',
+            statusLabel: 'TV MODE',
+            statusTone: 'ready',
           },
           hero: {
-            id: 'quick:setup',
-            title: 'Engine Setup & Dependencies',
-            badge: 'Portable Runtimes',
-            badgeTone: 'amber',
-            metaPills: [`${installedEmulators}/${emulators.length || 5} Installed`, 'SDL GameControllerDB'],
+            id: 'quick:youtube-tv',
+            title: 'YouTube TV',
+            badge: 'Smart TV Portal',
+            badgeTone: 'rose',
+            metaPills: ['Smart TV UA', 'Ad Shield Ready', 'Fullscreen'],
             description:
-              'Install and update PCSX2, DuckStation, Dolphin, Stella, xemu, FFmpeg, mpv, and Xbox/PlayStation BIOS paths in one place.',
-            accentColor: '#f59e0b',
-            primaryLabel: 'Open Engine Setup',
-            onPrimaryAction: () => onNavigate('setup'),
+              'Jump straight into the living-room YouTube TV experience inside Stream Portal with automatic Smart TV User-Agent switching.',
+            accentColor: '#ef4444',
+            primaryLabel: 'Launch YouTube TV',
+            onPrimaryAction: () => onOpenStreamUrl(ytUrl),
           },
-          run: () => onNavigate('setup'),
+          run: () => onOpenStreamUrl(ytUrl),
         },
       ];
 
-      for (const entry of quickStart) {
-        heroes.set(entry.tile.id, entry.hero);
-        actions.set(entry.tile.id, entry.run);
-        continueItems.push(entry.tile);
+      for (const qa of quickActions) {
+        if (continueItems.length >= 4) break;
+        heroes.set(qa.tile.id, qa.hero);
+        actions.set(qa.tile.id, qa.run);
+        continueItems.push(qa.tile);
       }
     }
 
-    // 2. Retro Consoles & Games Rail (2:3 poster tiles)
+    // 3. Retro Consoles & Games Rail (Indexed Modern Covers + Visual Console Station Tiles)
     const retroItems: RailTileItem[] = [];
     for (const g of recentGames) {
       const id = `retro:${g.id}`;
@@ -406,35 +577,56 @@ export const HomePage: React.FC<HomePageProps> = ({
       });
     }
 
-    if (retroItems.length === 0) {
-      for (const emu of emulators) {
-        const id = `console:${emu.id}`;
-        const pm = PLATFORM_META[emu.id];
-        heroes.set(id, {
-          id,
-          title: emu.name,
-          badge: emu.installed ? 'Engine Installed' : 'Setup Required',
-          badgeTone: emu.installed ? 'emerald' : 'amber',
-          metaPills: [emu.emulatorName, ...emu.supportedExtensions.slice(0, 3)],
-          description: emu.description,
-          accentColor: pm.accent,
-          primaryLabel: emu.installed ? 'Scan ROMs' : 'Install Engine',
-          onPrimaryAction: () => onNavigate(emu.installed ? 'vault' : 'setup'),
-        });
-        actions.set(id, () => onNavigate(emu.installed ? 'vault' : 'setup'));
-        retroItems.push({
-          id,
-          title: emu.name,
-          subtitle: emu.emulatorName,
-          badge: emu.installed ? 'READY' : 'SETUP',
-          badgeTone: emu.installed ? 'emerald' : 'amber',
-          accentColor: pm.accent,
-          glyph: <Gamepad2 className="h-5 w-5 text-slate-200" />,
-        });
-      }
+    // Always include visual Console Station tiles (5 consoles) showing live Ready / Setup status
+    for (const platform of PLATFORM_ORDER) {
+      const emu = emulators.find((e) => e.id === platform);
+      const pm = PLATFORM_META[platform];
+      const count = games.filter((g) => g.platform === platform).length;
+      const ready = Boolean(emu?.installed && (platform !== 'xbox' || xboxStatus?.ready));
+      const id = `station:${platform}`;
+      const emuName = emu?.emulatorName ?? pm.short;
+
+      heroes.set(id, {
+        id,
+        title: pm.label,
+        badge: ready ? `${emuName} Ready` : `${emuName} Setup Needed`,
+        badgeTone: ready ? 'emerald' : 'amber',
+        metaPills: [
+          `${count} ROM${count === 1 ? '' : 's'}`,
+          emuName,
+          ...(emu?.supportedExtensions.slice(0, 2) ?? []),
+        ],
+        description: ready
+          ? `Open ${pm.label} inside Retro Vault (${count} indexed title${count === 1 ? '' : 's'}) with automatic controller mapping.`
+          : `${pm.label} needs ${
+              !emu?.installed ? `${emuName} installed` : 'Xbox system files configured'
+            } in Engine Setup before booting games.`,
+        accentColor: pm.accent,
+        primaryLabel: ready ? `Browse ${pm.short}` : `Setup ${pm.short}`,
+        onPrimaryAction: () =>
+          ready ? onOpenVaultConsole(platform) : onOpenEngineSetup(platform),
+        secondaryLabel: ready ? 'Engine Setup' : 'Open Vault',
+        onSecondaryAction: () =>
+          ready ? onOpenEngineSetup(platform) : onOpenVaultConsole(platform),
+      });
+      actions.set(id, () => onOpenVaultConsole(platform));
+      retroItems.push({
+        id,
+        title: pm.label,
+        subtitle: `${count} game${count === 1 ? '' : 's'} · ${emuName}`,
+        glyph:
+          platform === 'xbox' ? (
+            <XboxIcon className="h-5 w-5 text-emerald-400" />
+          ) : (
+            <Gamepad2 className="h-5 w-5 text-slate-100" />
+          ),
+        accentColor: pm.accent,
+        statusLabel: ready ? 'READY' : 'SETUP',
+        statusTone: ready ? 'ready' : 'setup',
+      });
     }
 
-    // 3. 4K Local Media Rail (16:9 widescreen tiles)
+    // 4. 4K Cinema & Local Media Rail (Indexed Local Media or Actionable Cinema Quick Tiles)
     const mediaItems: RailTileItem[] = [];
     for (const m of media.slice(0, 12)) {
       const id = `media:${m.id}`;
@@ -459,7 +651,98 @@ export const HomePage: React.FC<HomePageProps> = ({
       });
     }
 
-    // 4. Streaming Portals & Core Hub Apps Rail (1:1 square tiles)
+    if (mediaItems.length === 0) {
+      const cinemaQuickTiles: Array<{ tile: RailTileItem; hero: HeroItem; run: () => void }> = [
+        {
+          tile: {
+            id: 'cinema:open',
+            title: 'Open Local 4K Video',
+            subtitle: 'MKV · MP4 · AVI · MOV · TS',
+            glyph: <FolderOpen className="h-5 w-5 text-slate-100" />,
+            accentColor: '#a78bfa',
+            statusLabel: 'BROWSE',
+            statusTone: 'neutral',
+          },
+          hero: {
+            id: 'cinema:open',
+            title: 'Open Local 4K Video',
+            badge: '4K Local Cinema',
+            badgeTone: 'violet',
+            metaPills: ['FFmpeg HW Transcode', 'ASS / SRT / VTT', 'Native mpv HDR'],
+            description:
+              'Open any video file directly from your drives or network shares with instant subtitle conversion and seek preview thumbnails.',
+            accentColor: '#a78bfa',
+            primaryLabel: 'Open Video File',
+            onPrimaryAction: () => {
+              onNavigate('media');
+              onPickMediaFile();
+            },
+          },
+          run: () => {
+            onNavigate('media');
+            onPickMediaFile();
+          },
+        },
+        {
+          tile: {
+            id: 'cinema:scan',
+            title: 'Scan Videos Library',
+            subtitle: 'Index configured media folders',
+            glyph: <RefreshCw className="h-5 w-5 text-slate-100" />,
+            accentColor: '#38bdf8',
+            statusLabel: 'INDEX',
+            statusTone: 'neutral',
+          },
+          hero: {
+            id: 'cinema:scan',
+            title: 'Scan Local Media Folders',
+            badge: '4K Cinema Library',
+            badgeTone: 'cyan',
+            metaPills: ['Auto-Detect Formats', 'Resume Tracking'],
+            description:
+              'Scan your Windows Videos and custom media folders to populate the 4K Local Cinema rail with resume progress.',
+            accentColor: '#38bdf8',
+            primaryLabel: 'Scan Media Now',
+            onPrimaryAction: onScanMedia,
+            secondaryLabel: 'Configure Folders',
+            onSecondaryAction: () => onNavigate('settings'),
+          },
+          run: onScanMedia,
+        },
+        {
+          tile: {
+            id: 'cinema:engines',
+            title: 'FFmpeg & mpv HDR Setup',
+            subtitle: 'Hardware transcode & native HDR',
+            glyph: <Wrench className="h-5 w-5 text-slate-100" />,
+            accentColor: '#f59e0b',
+            statusLabel: 'RUNTIMES',
+            statusTone: 'neutral',
+          },
+          hero: {
+            id: 'cinema:engines',
+            title: 'Universal Media Engines',
+            badge: 'FFmpeg & mpv',
+            badgeTone: 'amber',
+            metaPills: ['NVENC / AMF / QSV', 'Portable mpv HDR'],
+            description:
+              'Install portable FFmpeg for universal MKV/multi-audio streaming and portable mpv for native hardware-decoded 4K HDR playback.',
+            accentColor: '#f59e0b',
+            primaryLabel: 'Open Engine Setup',
+            onPrimaryAction: () => onOpenEngineSetup(),
+          },
+          run: () => onOpenEngineSetup(),
+        },
+      ];
+
+      for (const ct of cinemaQuickTiles) {
+        heroes.set(ct.tile.id, ct.hero);
+        actions.set(ct.tile.id, ct.run);
+        mediaItems.push(ct.tile);
+      }
+    }
+
+    // 5. Connected Streaming Portals Rail (1:1 square tiles for 1-click launch)
     const portalItems: RailTileItem[] = [];
     for (const bm of homeStreamTiles) {
       const id = `portal:${bm.id}`;
@@ -468,98 +751,52 @@ export const HomePage: React.FC<HomePageProps> = ({
         title: bm.name,
         badge: bm.preferTvUserAgent ? 'Smart TV Portal' : bm.category,
         badgeTone: bm.preferTvUserAgent ? 'rose' : 'cyan',
-        metaPills: [bm.category, bm.preferTvUserAgent ? 'TV User-Agent' : 'Ad-Shield Browser'],
-        description: `Open ${bm.name} inside the borderless Stream Portal with Ad Shield, OAuth popup handling, and gamepad virtual cursor.`,
+        metaPills: [bm.category, bm.preferTvUserAgent ? 'Smart TV UA' : 'Ad-Shield Portal'],
+        description: `Open ${bm.name} straight inside the borderless Stream Portal with Ad Shield, OAuth popup support, and damped Virtual Cursor.`,
         accentColor: bm.accentColor,
         primaryLabel: `Open ${bm.name}`,
         onPrimaryAction: () => onOpenStreamUrl(bm.url),
-        secondaryLabel: 'All Portals',
-        onSecondaryAction: () => onNavigate('stream'),
+        secondaryLabel: 'Manage Connected Sites',
+        onSecondaryAction: () => onNavigate('settings'),
       });
       actions.set(id, () => onOpenStreamUrl(bm.url));
       portalItems.push({
         id,
         title: bm.name,
-        subtitle: bm.category,
+        subtitle: bm.preferTvUserAgent ? 'Smart TV' : bm.category,
         glyph: <BrandTileGlyph iconKey={bm.iconKey} name={bm.name} />,
         accentColor: bm.accentColor,
       });
     }
 
-    // Add Stream Portal & Media Player quick hub app tiles at end of app rail
-    const coreHubApps: Array<{ tile: RailTileItem; hero: HeroItem; run: () => void }> = [
-      {
-        tile: {
-          id: 'app:stream',
-          title: 'Stream Portal',
-          subtitle: 'Web & Ad Shield',
-          glyph: <Globe className="h-5 w-5 text-slate-200" />,
-          accentColor: '#a855f7',
-        },
-        hero: {
-          id: 'app:stream',
-          title: 'Stream Portal',
-          badge: 'Living-Room Browser',
-          badgeTone: 'violet',
-          metaPills: ['Ad Shield', 'Smart TV UA', 'Virtual Cursor (R3)'],
-          description:
-            'Browse YouTube TV, Twitch, Pluto TV, Tubi, Plex, and custom web portals in borderless fullscreen with built-in ad & popup protection.',
-          accentColor: '#a855f7',
-          primaryLabel: 'Open Stream Portal',
-          onPrimaryAction: () => onNavigate('stream'),
-        },
-        run: () => onNavigate('stream'),
-      },
-      {
-        tile: {
-          id: 'app:setup',
-          title: 'Engine Setup',
-          subtitle: `${installedEmulators}/${emulators.length || 5} Ready`,
-          glyph: <Wrench className="h-5 w-5 text-slate-200" />,
-          accentColor: '#10b981',
-        },
-        hero: {
-          id: 'app:setup',
-          title: 'Engine Setup & BIOS',
-          badge: 'Portable Manager',
-          badgeTone: 'emerald',
-          metaPills: [`${installedEmulators}/${emulators.length || 5} Engines`, 'FFmpeg & mpv'],
-          description:
-            'Manage portable console emulators, Xbox & PlayStation BIOS files, Visual C++ runtime, and SDL controller profiles.',
-          accentColor: '#10b981',
-          primaryLabel: 'Open Engine Setup',
-          onPrimaryAction: () => onNavigate('setup'),
-        },
-        run: () => onNavigate('setup'),
-      },
-    ];
-
-    for (const appTile of coreHubApps) {
-      heroes.set(appTile.tile.id, appTile.hero);
-      actions.set(appTile.tile.id, appTile.run);
-      portalItems.push(appTile.tile);
-    }
-
-    // Default Hero selection: newest Continue Watching / Played item, else first retro game, else welcome spotlight
-    const firstId = continueItems[0]?.id ?? retroItems[0]?.id ?? portalItems[0]?.id;
+    // Default Hero: newest Continue item if real media/game exists, else Retro Vault hub spotlight
+    const firstRealContinue = continueItems.find(
+      (i) => i.id.startsWith('cont-media:') || i.id.startsWith('cont-game:')
+    );
+    const firstId = firstRealContinue?.id ?? hubItems[0]?.id ?? retroItems[0]?.id;
     const fallbackHero: HeroItem = {
       id: 'welcome',
       title: "Reece's Player",
-      badge: '4K Living-Room Hub',
+      badge: '4K Living-Room Console OS',
       badgeTone: 'cyan',
-      metaPills: [`${games.length} Games`, `${media.length} Videos`, `${installedEmulators}/${emulators.length || 5} Engines`],
+      metaPills: [
+        `${games.length} Games`,
+        `${media.length} Videos`,
+        `${installedEmulators}/${emulators.length || 5} Engines`,
+      ],
       description:
-        'Launch upscaled PS2, PS1, GameCube, Atari 2600, and Original Xbox games, play local 4K movies, or jump straight into fullscreen streaming portals.',
-      accentColor: '#22d3ee',
+        'Launch upscaled PS2, PS1, GameCube, Atari 2600, and Original Xbox games, play local 4K movies, or jump straight into Smart TV streaming portals.',
+      accentColor: '#38bdf8',
       primaryLabel: 'Open Retro Vault',
       onPrimaryAction: () => onNavigate('vault'),
-      secondaryLabel: 'Engine Setup',
-      onSecondaryAction: () => onNavigate('setup'),
+      secondaryLabel: 'Engine & BIOS Setup',
+      onSecondaryAction: () => onOpenEngineSetup(),
     };
 
     return {
       defaultHero: (firstId ? heroes.get(firstId) : null) ?? fallbackHero,
       heroMap: heroes,
+      hubRailItems: hubItems,
       continueRailItems: continueItems,
       retroRailItems: retroItems,
       mediaRailItems: mediaItems,
@@ -567,6 +804,12 @@ export const HomePage: React.FC<HomePageProps> = ({
       actionMap: actions,
     };
   }, [
+    activeProfile.shortLabel,
+    activeProfile.targetHardware,
+    activeProfileDisplay,
+    adBlockEnabled,
+    bookmarks,
+    connectedGamepad,
     emulators,
     games,
     homeStreamTiles,
@@ -574,10 +817,17 @@ export const HomePage: React.FC<HomePageProps> = ({
     media,
     onLaunchGame,
     onNavigate,
+    onOpenEngineSetup,
     onOpenMedia,
     onOpenStreamUrl,
+    onOpenVaultConsole,
+    onPickMediaFile,
+    onScanMedia,
+    onScanRoms,
     recentGames,
     recentMedia,
+    telemetry.hardwareReport,
+    xboxStatus?.ready,
   ]);
 
   const [focusedHeroId, setFocusedHeroId] = useState<string | null>(null);
@@ -642,7 +892,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           <button
             type="button"
             data-nav-item
-            onClick={() => onNavigate('setup')}
+            onClick={() => onOpenEngineSetup()}
             className="glass-panel rounded-2xl p-4 flex items-center justify-between text-left"
           >
             <div className="flex items-center gap-3.5">
@@ -689,23 +939,42 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   }
 
-  // v0.0.4 PS5 / Netflix TV Console Home: Full-Bleed Hero Stage + Dense Spatial Rails
+  // v0.0.6 Full-App Animated Living-Room Console Home Hub
   const handleTileSelect = (tile: RailTileItem) => {
     actionMap.get(tile.id)?.();
   };
 
   return (
-    <div className="space-y-8 pb-10">
+    <div className="space-y-8 pb-12">
       <HeroStage item={activeHero} reduceMotion={skipMotion} />
+
+      <ContentRail
+        id="hubs"
+        title="Quick Apps & Hubs"
+        subtitle={`${activeProfile.label} · ${installedEmulators}/${emulators.length || 5} engines`}
+        icon={<LayoutGrid className="h-5 w-5 text-slate-300" />}
+        aspect="16:9"
+        items={hubRailItems}
+        activeId={activeHero.id}
+        staggerIndex={0}
+        reduceMotion={skipMotion}
+        onFocusItem={(tile) => setFocusedHeroId(tile.id)}
+        onSelectItem={handleTileSelect}
+      />
 
       <ContentRail
         id="continue"
         title="Continue Playing & Watching"
-        subtitle={recentMedia.length > 0 ? `${recentMedia.length} resumable videos` : undefined}
-        icon={<Clock className="h-4.5 w-4.5 text-slate-300" />}
+        subtitle={
+          recentMedia.length > 0
+            ? `${recentMedia.length} resumable video${recentMedia.length === 1 ? '' : 's'}`
+            : 'Quick start & recent activity'
+        }
+        icon={<Clock className="h-5 w-5 text-slate-300" />}
         aspect="16:9"
         items={continueRailItems}
         activeId={activeHero.id}
+        staggerIndex={1}
         reduceMotion={skipMotion}
         onFocusItem={(tile) => setFocusedHeroId(tile.id)}
         onSelectItem={handleTileSelect}
@@ -714,13 +983,14 @@ export const HomePage: React.FC<HomePageProps> = ({
       <ContentRail
         id="retro"
         title="Retro Consoles & Games"
-        subtitle={`${games.length} titles · ${installedEmulators}/${emulators.length || 5} engines`}
-        icon={<Gamepad2 className="h-4.5 w-4.5 text-slate-300" />}
+        subtitle={`${games.length} titles · 5 console stations`}
+        icon={<Gamepad2 className="h-5 w-5 text-slate-300" />}
         aspect="2:3"
         actionLabel="Explore Vault"
         onAction={() => onNavigate('vault')}
         items={retroRailItems}
         activeId={activeHero.id}
+        staggerIndex={2}
         reduceMotion={skipMotion}
         onFocusItem={(tile) => setFocusedHeroId(tile.id)}
         onSelectItem={handleTileSelect}
@@ -728,14 +998,19 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       <ContentRail
         id="media"
-        title="4K Local Media"
-        subtitle={`${media.length} local files`}
-        icon={<Film className="h-4.5 w-4.5 text-slate-300" />}
+        title="4K Cinema & Local Media"
+        subtitle={
+          media.length > 0
+            ? `${media.length} local video${media.length === 1 ? '' : 's'}`
+            : 'FFmpeg & native mpv HDR ready'
+        }
+        icon={<Film className="h-5 w-5 text-slate-300" />}
         aspect="16:9"
         actionLabel="Open 4K Player"
         onAction={() => onNavigate('media')}
         items={mediaRailItems}
         activeId={activeHero.id}
+        staggerIndex={3}
         reduceMotion={skipMotion}
         onFocusItem={(tile) => setFocusedHeroId(tile.id)}
         onSelectItem={handleTileSelect}
@@ -743,14 +1018,15 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       <ContentRail
         id="portals"
-        title="Streaming Portals & Hub Apps"
-        subtitle="Ad-Shield & Smart TV Mode"
-        icon={<Tv className="h-4.5 w-4.5 text-slate-300" />}
+        title="Connected Streaming Portals"
+        subtitle={`${bookmarks.length} saved · Smart TV & Ad Shield`}
+        icon={<Tv className="h-5 w-5 text-slate-300" />}
         aspect="1:1"
-        actionLabel="Customize Tiles"
+        actionLabel="Manage Sites"
         onAction={() => onNavigate('settings')}
         items={portalRailItems}
         activeId={activeHero.id}
+        staggerIndex={4}
         reduceMotion={skipMotion}
         onFocusItem={(tile) => setFocusedHeroId(tile.id)}
         onSelectItem={handleTileSelect}

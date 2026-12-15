@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { NavTab } from '@shared/types';
 import { uiAudio } from '../utils/uiAudio';
+import { XboxButtonGlyph } from './XboxButtonGlyph';
 
 export interface ConsoleAppMeta {
   id: Exclude<NavTab, 'home'>;
@@ -113,9 +114,7 @@ export const ConsoleAppChrome: React.FC<ConsoleAppChromeProps> = ({
         >
           <ArrowLeft className="h-4 w-4 text-slate-200" />
           <span>Home</span>
-          <span className="px-1.5 py-0.5 rounded bg-white/[0.12] border border-white/[0.16] text-[10px] font-mono font-bold text-slate-200">
-            B
-          </span>
+          <XboxButtonGlyph button="B" size="xs" />
         </button>
 
         <div className="h-6 w-px bg-white/12 hidden sm:block shrink-0" />
