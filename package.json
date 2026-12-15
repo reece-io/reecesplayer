@@ -1,6 +1,6 @@
 {
   "name": "reeces-player",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "4K Retro Gaming Launcher & Multimedia Hub for Windows 10/11",
   "main": "dist-electron/main/main.js",
   "author": "Reece",
