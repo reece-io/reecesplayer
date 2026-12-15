@@ -16,12 +16,14 @@ import {
   RefreshCw,
   RotateCcw,
   RotateCw,
+  Trash2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { MediaFile, MediaProbeInfo, NavTab } from '@shared/types';
 import { convertSubtitleToVttUrl } from '../utils/srtToVtt';
 import { uiAudio } from '../utils/uiAudio';
+import { AnimatedHeading } from '../components/AnimatedHeading';
 
 type AspectMode = 'contain' | 'cover' | '16/9' | '21/9' | '4/3';
 
@@ -30,9 +32,11 @@ interface MediaPlayerPageProps {
   activeMedia: MediaFile | null;
   isFullscreen: boolean;
   preferExternalMpv: boolean;
+  reduceMotion?: boolean;
   onSelectMedia: (item: MediaFile | null) => void;
   onScanMedia: () => Promise<void>;
   onPickMediaFile: () => Promise<void>;
+  onClearMedia: () => Promise<void>;
   onToggleFullscreen: (force?: boolean) => Promise<void>;
   onNavigate: (tab: NavTab) => void;
   onPlayingStateChange: (playing: boolean) => void;
@@ -53,9 +57,11 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
   activeMedia,
   isFullscreen,
   preferExternalMpv,
+  reduceMotion = false,
   onSelectMedia,
   onScanMedia,
   onPickMediaFile,
+  onClearMedia,
   onToggleFullscreen,
   onNavigate,
   onPlayingStateChange,
@@ -124,6 +130,41 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
     setSubtitleTrack(null);
     setSelectedSubKey('off');
   }, []);
+
+  const handleCleanQueue = useCallback(async () => {
+    if (hudTimeoutRef.current) {
+      window.clearTimeout(hudTimeoutRef.current);
+      hudTimeoutRef.current = null;
+    }
+    if (thumbTimerRef.current) {
+      window.clearTimeout(thumbTimerRef.current);
+      thumbTimerRef.current = null;
+    }
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+    const video = videoRef.current;
+    if (video) {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    }
+    clearSubtitleTrack();
+    setIsPlaying(false);
+    setProbe(null);
+    setCurrentTime(0);
+    setDuration(0);
+    setTranscodeOffset(0);
+    setIsTranscodedStream(false);
+    setLaunchedExternally(false);
+    setMpvNotice(null);
+    setForceInlineForId(null);
+    setHoverSeek(null);
+    setHudVisible(true);
+    onPlayingStateChange(false);
+    await onClearMedia();
+  }, [clearSubtitleTrack, onClearMedia, onPlayingStateChange]);
 
   useEffect(() => {
     return () => {
@@ -492,23 +533,21 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
     <div className={`flex flex-col gap-4 ${isFullscreen ? 'h-screen w-screen bg-black' : 'h-full pb-6'}`}>
       {/* Top Toolbar (Hidden in Fullscreen) */}
       {!isFullscreen && (
-        <div className="glass-panel rounded-[26px] p-5 flex flex-wrap items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3.5">
-            <div className="h-10 w-10 rounded-2xl bg-cyan-500/20 border border-cyan-400/35 flex items-center justify-center text-cyan-300">
-              <Film className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-2xl lg:text-3xl font-extrabold tracking-tight text-[#F1F5F9] leading-tight">
-                4K Media Player
-              </h1>
-              <p className="text-xs lg:text-sm text-slate-400">
-                Universal 4K Local Engine · MKV, MP4, AVI, MOV, WMV, FLV, WebM, TS
-                {probe && activeMedia ? ` · ${probe.videoCodec.toUpperCase()} ${probe.width}x${probe.height}` : ''}
-              </p>
-            </div>
-          </div>
+        <div className="glass-panel rounded-[26px] px-6 py-4 flex flex-wrap items-center justify-between gap-4 shrink-0">
+          <AnimatedHeading
+            as="h1"
+            size="app"
+            title="4K Media Player"
+            icon={<Film className="h-7 w-7 text-slate-200" />}
+            reduceMotion={reduceMotion}
+            subtitle={`Universal 4K Local Engine · MKV, MP4, AVI, MOV, WMV, FLV, WebM, TS${
+              probe && activeMedia
+                ? ` · ${probe.videoCodec.toUpperCase()} ${probe.width}x${probe.height}`
+                : ''
+            }`}
+          />
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-3">
             {activeMedia && probe?.hasMpv && (
               <button
                 type="button"
@@ -520,9 +559,9 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                     effectiveTime
                   );
                 }}
-                className="px-4 py-2.5 rounded-2xl bg-violet-500/20 border border-violet-400/40 text-xs lg:text-sm font-semibold text-violet-200 flex items-center gap-1.5 hover:bg-violet-500/30 transition"
+                className="console-btn glass-pill px-5 py-2.5 rounded-2xl text-sm lg:text-base font-bold text-slate-100 flex items-center gap-2 hover:border-white/25"
               >
-                <ExternalLink className="h-4 w-4" />
+                <ExternalLink className="h-4 w-4 text-slate-300" />
                 <span>Native mpv HDR</span>
               </button>
             )}
@@ -534,9 +573,9 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                 uiAudio.playConfirm();
                 onPickMediaFile();
               }}
-              className="px-4 py-2.5 rounded-2xl bg-[#F1F5F9] hover:bg-white text-slate-950 text-xs lg:text-sm font-extrabold flex items-center gap-1.5 transition"
+              className="console-btn px-6 py-2.5 rounded-2xl bg-[#F4F7FB] hover:bg-white text-slate-950 text-sm lg:text-base font-extrabold flex items-center gap-2"
             >
-              <FolderOpen className="h-4 w-4" />
+              <FolderOpen className="h-4.5 w-4.5" />
               <span>Open Video</span>
             </button>
 
@@ -547,10 +586,25 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                 uiAudio.playConfirm();
                 void onScanMedia();
               }}
-              className="glass-pill px-4 py-2.5 rounded-2xl hover:border-white/25 text-xs lg:text-sm font-semibold text-[#F1F5F9] flex items-center gap-1.5 transition"
+              className="console-btn glass-pill px-5 py-2.5 rounded-2xl hover:border-white/25 text-sm lg:text-base font-bold text-[#F4F7FB] flex items-center gap-2"
             >
-              <RefreshCw className="h-4 w-4 text-cyan-300" />
+              <RefreshCw className="h-4 w-4 text-slate-300" />
               <span>Scan Library</span>
+            </button>
+
+            <button
+              type="button"
+              data-nav-item
+              disabled={media.length === 0 && !activeMedia}
+              onClick={() => {
+                uiAudio.playBack();
+                void handleCleanQueue();
+              }}
+              title="Stop playback and remove all loaded videos from the media queue"
+              className="console-btn glass-pill px-5 py-2.5 rounded-2xl hover:border-rose-400/40 text-sm lg:text-base font-bold text-slate-200 hover:text-rose-200 flex items-center gap-2 disabled:opacity-40"
+            >
+              <Trash2 className="h-4 w-4 text-slate-300" />
+              <span>Clean</span>
             </button>
           </div>
         </div>
@@ -636,8 +690,8 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
           {activeMedia ? (
             launchedExternally ? (
               <div className="p-10 text-center space-y-4">
-                <ExternalLink className="h-12 w-12 text-violet-400 mx-auto" />
-                <h3 className="text-lg font-bold text-white truncate max-w-md mx-auto">
+                <ExternalLink className="h-12 w-12 text-slate-300 mx-auto" />
+                <h3 className="text-lg font-bold text-[#F4F7FB] truncate max-w-md mx-auto">
                   Playing in External mpv
                 </h3>
                 <p className="text-xs text-slate-400 max-w-md mx-auto">
@@ -655,7 +709,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                         activeMedia.resumePositionSeconds
                       )
                     }
-                    className="px-4 py-2 rounded-xl bg-violet-500/25 border border-violet-400/45 text-xs font-semibold text-violet-100 hover:bg-violet-500/35 transition flex items-center gap-1.5"
+                    className="glass-pill px-4 py-2 rounded-xl text-xs font-semibold text-slate-100 hover:border-white/25 transition flex items-center gap-1.5"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     <span>Relaunch in mpv</span>
@@ -664,7 +718,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                     type="button"
                     data-nav-item
                     onClick={() => setForceInlineForId(activeMedia.id)}
-                    className="px-4 py-2 rounded-xl bg-cyan-400 text-slate-950 text-xs font-bold hover:brightness-110 transition flex items-center gap-1.5"
+                    className="px-4 py-2 rounded-xl bg-[#F4F7FB] text-slate-950 text-xs font-extrabold hover:bg-white transition flex items-center gap-1.5"
                   >
                     <Play className="h-3.5 w-3.5 fill-current" />
                     <span>Play in Built-in Player</span>
@@ -732,7 +786,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                           className="w-32 h-18 object-cover rounded-lg"
                         />
                       )}
-                      <span className="text-[10px] font-mono text-cyan-200 px-1.5">
+                      <span className="text-[10px] font-mono text-slate-200 px-1.5">
                         {formatTime(hoverSeek.seconds)}
                       </span>
                     </div>
@@ -740,9 +794,9 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
 
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-semibold text-white truncate">{activeMedia.title}</span>
+                      <span className="font-semibold text-[#F4F7FB] truncate">{activeMedia.title}</span>
                       {isTranscodedStream && (
-                        <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/35 text-[10px] font-mono text-cyan-200 shrink-0">
+                        <span className="px-1.5 py-0.5 rounded bg-white/10 border border-white/20 text-[10px] font-mono text-slate-200 shrink-0">
                           FFmpeg Live{probe?.hwVideoEncoder ? ` · ${probe.hwVideoEncoder}` : ''}
                         </span>
                       )}
@@ -763,7 +817,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                     onMouseMove={handleSeekHover}
                     onMouseLeave={() => setHoverSeek(null)}
                     onChange={(e) => seekTo(Number(e.target.value))}
-                    className="w-full accent-cyan-400 cursor-pointer h-1.5"
+                    className="w-full accent-slate-100 cursor-pointer h-1.5"
                   />
 
                   {/* Controls */}
@@ -773,7 +827,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                         type="button"
                         data-nav-item
                         onClick={() => seekTo(effectiveTime - 10)}
-                        className="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-200 transition"
+                        className="p-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-slate-200 transition"
                         title="Rewind 10s"
                       >
                         <RotateCcw className="h-4 w-4" />
@@ -782,7 +836,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                         type="button"
                         data-nav-item
                         onClick={togglePlayPause}
-                        className="h-10 w-10 rounded-xl bg-cyan-400 text-slate-950 flex items-center justify-center hover:brightness-110 transition"
+                        className="h-10 w-10 rounded-xl bg-[#F4F7FB] hover:bg-white text-slate-950 flex items-center justify-center transition"
                       >
                         {isPlaying ? (
                           <Pause className="h-4.5 w-4.5 fill-current" />
@@ -834,7 +888,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                               videoRef.current.muted = v === 0;
                             }
                           }}
-                          className="w-20 accent-cyan-400 cursor-pointer"
+                          className="w-20 accent-slate-100 cursor-pointer"
                         />
                       </div>
                     </div>
@@ -843,7 +897,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                       {/* Multi-Audio Track Switcher */}
                       {probe && probe.audioTracks.length > 0 && (
                         <div className="flex items-center gap-1 bg-white/5 rounded-xl px-2 py-1 border border-white/10">
-                          <AudioLines className="h-3.5 w-3.5 text-violet-300" />
+                          <AudioLines className="h-3.5 w-3.5 text-slate-300" />
                           <select
                             data-nav-item
                             value={selectedAudioStream}
@@ -861,7 +915,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
 
                       {/* Subtitle Track Switcher (Embedded + External) */}
                       <div className="flex items-center gap-1 bg-white/5 rounded-xl px-2 py-1 border border-white/10">
-                        <Captions className="h-3.5 w-3.5 text-cyan-300" />
+                        <Captions className="h-3.5 w-3.5 text-slate-300" />
                         <select
                           data-nav-item
                           value={selectedSubKey}
@@ -893,7 +947,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
 
                       {/* Aspect Ratio */}
                       <div className="flex items-center gap-1 bg-white/5 rounded-xl px-2 py-1 border border-white/10">
-                        <Ratio className="h-3.5 w-3.5 text-emerald-300" />
+                        <Ratio className="h-3.5 w-3.5 text-slate-300" />
                         <select
                           data-nav-item
                           value={aspectMode}
@@ -961,8 +1015,8 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
             )
           ) : (
             <div className="p-10 text-center space-y-3">
-              <Film className="h-12 w-12 text-cyan-400/60 mx-auto" />
-              <h3 className="text-lg font-bold text-white">Universal 4K Media Player</h3>
+              <Film className="h-12 w-12 text-slate-400 mx-auto" />
+              <h3 className="text-lg font-bold text-[#F4F7FB]">Universal 4K Media Player</h3>
               <p className="text-xs text-slate-400 max-w-md mx-auto">
                 Select any local file from your library or click <strong>Open Video</strong> to play
                 MKV, MP4, AVI, MOV, WMV, FLV, TS, HEVC, and multi-track audio files with native
@@ -974,13 +1028,13 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
 
         {/* Media Library Queue (Hidden in Fullscreen) */}
         {!isFullscreen && (
-          <div className="xl:col-span-4 glass-panel rounded-[26px] p-5 flex flex-col min-h-[300px] max-h-[68vh]">
+          <div className="xl:col-span-4 glass-panel rounded-[24px] p-4 flex flex-col min-h-[300px] max-h-[68vh]">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-bold text-[#F1F5F9]">
+              <h3 className="text-base font-bold text-[#F4F7FB]">
                 Local Media Library ({media.length})
               </h3>
             </div>
-            <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
               {media.length > 0 ? (
                 media.map((item) => {
                   const selected = activeMedia?.id === item.id;
@@ -993,10 +1047,10 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                         uiAudio.playConfirm();
                         onSelectMedia(item);
                       }}
-                      className={`console-tile w-full text-left p-3.5 rounded-2xl border transition flex items-center justify-between gap-3 ${
+                      className={`console-tile w-full text-left p-3 rounded-2xl border transition flex items-center justify-between gap-3 ${
                         selected
-                          ? 'bg-cyan-500/20 border-cyan-400/50 text-[#F1F5F9]'
-                          : 'bg-[#080a0f]/55 border-white/[0.08] hover:border-white/25 text-slate-200'
+                          ? 'bg-white/[0.14] border-white/32 text-[#F4F7FB]'
+                          : 'bg-[#07090e]/52 border-white/[0.08] hover:border-white/24 text-slate-200'
                       }`}
                     >
                       <div className="min-w-0">
@@ -1008,7 +1062,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                             : ''}
                         </div>
                       </div>
-                      <Play className="h-4 w-4 shrink-0 text-cyan-300" />
+                      <Play className={`h-4 w-4 shrink-0 ${selected ? 'text-[#F4F7FB]' : 'text-slate-400'}`} />
                     </button>
                   );
                 })

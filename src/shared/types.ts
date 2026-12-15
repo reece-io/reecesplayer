@@ -179,6 +179,22 @@ export interface StreamBookmark {
   preferTvUserAgent?: boolean;
 }
 
+export type VirtualCursorSize = 'small' | 'medium' | 'large' | 'tv-xl';
+
+export type VirtualCursorGlow = 'subtle' | 'balanced' | 'vivid';
+
+export type VirtualCursorStyle =
+  | 'console-ring'
+  | 'modern-pointer'
+  | 'precision-dot'
+  | 'luminous-halo';
+
+export interface VirtualCursorSettings {
+  size: VirtualCursorSize;
+  glow: VirtualCursorGlow;
+  style: VirtualCursorStyle;
+}
+
 export interface ControllerMapping {
   confirm: string;
   back: string;
@@ -215,6 +231,7 @@ export interface AppSettings {
   audioVolume: number;
   classicUiMode: boolean;
   controllerMapping: ControllerMapping;
+  virtualCursor: VirtualCursorSettings;
   xboxMcpxPath: string;
   xboxBiosPath: string;
   xboxHddPath: string;
@@ -231,6 +248,12 @@ export interface GameLaunchResult {
   success: boolean;
   message: string;
   gameId?: string;
+}
+
+export interface FlushMissingRomsResult {
+  removedCount: number;
+  remainingCount: number;
+  games: GameRom[];
 }
 
 export interface ElectronAPI {
@@ -273,6 +296,7 @@ export interface ElectronAPI {
   library: {
     getSnapshot: () => Promise<AppDataSnapshot>;
     scanRoms: (platform?: ConsolePlatform) => Promise<GameRom[]>;
+    flushMissingRoms: () => Promise<FlushMissingRomsResult>;
     launchGame: (gameId: string, connectedControllerIds?: string[]) => Promise<GameLaunchResult>;
     onGameExited: (cb: (info: { gameId: string; code: number | null }) => void) => () => void;
     pickFolder: (title?: string) => Promise<string | null>;
@@ -280,6 +304,7 @@ export interface ElectronAPI {
     pickSubtitleFile: () => Promise<{ fileName: string; content: string } | null>;
     pickWallpaperFile: () => Promise<{ path: string; type: 'image' | 'video' } | null>;
     scanMedia: () => Promise<MediaFile[]>;
+    clearMedia: () => Promise<MediaFile[]>;
     updateMediaProgress: (mediaId: string, positionSeconds: number, durationSeconds: number) => Promise<void>;
     saveSettings: (partial: Partial<AppSettings>) => Promise<AppSettings>;
     saveBookmarks: (bookmarks: StreamBookmark[]) => Promise<StreamBookmark[]>;

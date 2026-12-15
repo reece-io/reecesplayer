@@ -112,7 +112,7 @@ export const XboxSystemFilesCard: React.FC<XboxSystemFilesCardProps> = ({
 
   if (variant === 'compact') {
     return (
-      <div className="rounded-xl bg-black/30 border border-emerald-400/20 p-3 space-y-2">
+      <div className="rounded-xl bg-black/30 border border-white/10 p-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-bold text-slate-200">System Files Readiness</span>
           <span
@@ -156,7 +156,7 @@ export const XboxSystemFilesCard: React.FC<XboxSystemFilesCardProps> = ({
               data-nav-item
               disabled={isDisabled}
               onClick={() => handleImport(item.kind)}
-              className="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/35 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/30 shrink-0 disabled:opacity-50"
+              className="px-2.5 py-1 rounded-lg bg-white/[0.1] border border-white/18 text-[10px] font-bold text-[#F4F7FB] hover:bg-white/[0.16] shrink-0 disabled:opacity-50 transition"
             >
               {busyAction === item.kind ? 'Importing...' : item.ready ? 'Replace' : 'Select'}
             </button>
@@ -213,10 +213,10 @@ export const XboxSystemFilesCard: React.FC<XboxSystemFilesCardProps> = ({
   }
 
   return (
-    <section className="glass-panel rounded-3xl p-5 space-y-4 border border-emerald-400/25">
+    <section className="glass-panel rounded-[24px] p-5 space-y-4 border border-white/12">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-bold text-white flex items-center gap-2">
-          <XboxIcon className="h-4 w-4 text-emerald-300" />
+        <h2 className="text-sm font-bold text-[#F4F7FB] flex items-center gap-2">
+          <XboxIcon className="h-4 w-4 text-emerald-400" />
           <span>Original Xbox System Files (xemu)</span>
         </h2>
         <div className="flex items-center gap-2">
@@ -292,7 +292,7 @@ export const XboxSystemFilesCard: React.FC<XboxSystemFilesCardProps> = ({
               data-nav-item
               disabled={isDisabled}
               onClick={() => handleImport(item.kind)}
-              className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/35 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/30 flex items-center justify-center gap-1.5 disabled:opacity-50"
+              className="px-3 py-1.5 rounded-xl bg-white/[0.1] border border-white/16 text-xs font-semibold text-[#F4F7FB] hover:bg-white/[0.16] flex items-center justify-center gap-1.5 disabled:opacity-50 transition"
             >
               {busyAction === item.kind ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

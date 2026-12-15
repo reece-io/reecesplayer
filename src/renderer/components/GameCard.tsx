@@ -1,6 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { Clock, Play } from 'lucide-react';
+import { Play } from 'lucide-react';
 import { GameRom } from '@shared/types';
 import { getCoverImageUrl } from '../utils/coverArt';
 
@@ -11,20 +10,13 @@ interface GameCardProps {
   reduceMotion?: boolean;
 }
 
-const PLATFORM_BADGES: Record<GameRom['platform'], { label: string; color: string }> = {
-  ps2: { label: 'PS2', color: 'bg-sky-500/25 text-sky-300 border-sky-400/40' },
-  ps1: { label: 'PS1', color: 'bg-purple-500/25 text-purple-300 border-purple-400/40' },
-  gamecube: { label: 'GC', color: 'bg-indigo-500/25 text-indigo-300 border-indigo-400/40' },
-  atari: { label: 'ATARI', color: 'bg-amber-500/25 text-amber-300 border-amber-400/40' },
-  xbox: { label: 'XBOX', color: 'bg-emerald-500/25 text-emerald-300 border-emerald-400/40' },
+const PLATFORM_META: Record<GameRom['platform'], { label: string; accent: string }> = {
+  ps2: { label: 'PS2', accent: '#38bdf8' },
+  ps1: { label: 'PS1', accent: '#a855f7' },
+  gamecube: { label: 'GC / WII', accent: '#818cf8' },
+  atari: { label: 'ATARI', accent: '#f59e0b' },
+  xbox: { label: 'XBOX', accent: '#22c55e' },
 };
-
-function formatSize(bytes: number): string {
-  if (!bytes) return '';
-  const mb = bytes / (1024 * 1024);
-  if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
-  return `${mb.toFixed(0)} MB`;
-}
 
 export const GameCard: React.FC<GameCardProps> = ({
   game,
@@ -33,80 +25,63 @@ export const GameCard: React.FC<GameCardProps> = ({
   reduceMotion = false,
 }) => {
   const coverUrl = getCoverImageUrl(game.coverPath, game.title, game.platform);
-  const badge = PLATFORM_BADGES[game.platform];
-  const cardClassName = `${
-    reduceMotion ? '' : 'console-tile '
-  }group relative text-left rounded-2xl overflow-hidden glass-panel border border-white/[0.1] hover:border-cyan-400/50 transition-colors focus:outline-none`;
+  const platform = PLATFORM_META[game.platform];
 
-  const cardBody = (
-    <>
-      <div className={`relative w-full overflow-hidden ${compact ? 'aspect-[4/3]' : 'aspect-[3/4]'}`}>
-        <img
-          src={coverUrl}
-          alt={game.title}
-          loading="lazy"
-          className={`w-full h-full object-cover ${
-            reduceMotion ? '' : 'transition-transform duration-500 group-hover:scale-105'
-          }`}
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#080a0f] via-[#080a0f]/30 to-transparent" />
+  return (
+    <button
+      type="button"
+      data-nav-item
+      onClick={() => onLaunch(game)}
+      className={`${
+        reduceMotion ? '' : 'console-tile '
+      }group relative w-full text-left rounded-2xl overflow-hidden glass-panel border border-white/[0.11] hover:border-white/30 ${
+        compact ? 'aspect-[4/3]' : 'aspect-[2/3]'
+      }`}
+    >
+      {/* Full-bleed edge-to-edge console box art */}
+      <img
+        src={coverUrl}
+        alt={game.title}
+        loading="lazy"
+        className={`absolute inset-0 w-full h-full object-cover ${
+          reduceMotion
+            ? ''
+            : 'transition-transform duration-300 ease-out group-hover:scale-[1.035] group-focus-visible:scale-[1.035]'
+        }`}
+      />
 
-        <span
-          className={`absolute top-2.5 left-2.5 text-[11px] font-bold px-2 py-0.5 rounded-full border backdrop-blur-md ${badge.color}`}
-        >
-          {badge.label}
-        </span>
+      {/* Top specular hairline & bottom cinema legibility scrim */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent z-10" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#05070c]/96 via-[#05070c]/30 to-transparent" />
 
-        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-          <div className="h-12 w-12 rounded-full bg-cyan-400 text-slate-950 flex items-center justify-center shadow-[0_0_24px_rgba(34,211,238,0.8)]">
-            <Play className="h-5 w-5 fill-current ml-0.5" />
+      {/* Focus / Hover Play Emblem */}
+      <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 z-10 pointer-events-none">
+        <div className="h-12 w-12 rounded-full bg-[#F4F7FB]/95 text-slate-950 flex items-center justify-center shadow-[0_12px_30px_rgba(0,0,0,0.75)]">
+          <Play className="h-5 w-5 fill-current ml-0.5" />
+        </div>
+      </div>
+
+      {/* Minimal Console Cover Overlay: Platform Pill + Crisp Title */}
+      <div className="relative z-10 h-full w-full p-3.5 flex flex-col justify-between">
+        <div className="flex items-start justify-between">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#06080e]/76 backdrop-blur-md border border-white/18 text-[10px] lg:text-[11px] font-bold uppercase tracking-[0.12em] text-[#F4F7FB]">
+            <span
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: platform.accent }}
+            />
+            <span>{platform.label}</span>
+          </span>
+        </div>
+
+        <div className="min-w-0">
+          <div
+            className="text-base lg:text-lg font-extrabold tracking-tight text-[#F4F7FB] leading-snug line-clamp-2 drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
+            title={game.title}
+          >
+            {game.title}
           </div>
         </div>
       </div>
-
-      <div className="p-3.5">
-        <div className="text-base font-bold text-[#F1F5F9] truncate" title={game.title}>
-          {game.title}
-        </div>
-        <div className="mt-1 flex items-center justify-between text-xs text-slate-400">
-          <span className="font-mono uppercase">{game.extension.replace('.', '')}</span>
-          {game.playTimeMinutes > 0 ? (
-            <span className="flex items-center gap-1">
-              <Clock className="h-3 w-3" />
-              {game.playTimeMinutes}m
-            </span>
-          ) : (
-            <span>{formatSize(game.sizeBytes)}</span>
-          )}
-        </div>
-      </div>
-    </>
-  );
-
-  if (reduceMotion) {
-    return (
-      <button
-        type="button"
-        data-nav-item
-        onClick={() => onLaunch(game)}
-        className={cardClassName}
-      >
-        {cardBody}
-      </button>
-    );
-  }
-
-  return (
-    <motion.button
-      type="button"
-      data-nav-item
-      whileHover={{ y: -5, scale: 1.02 }}
-      whileTap={{ scale: 0.98 }}
-      transition={{ type: 'spring', stiffness: 380, damping: 24 }}
-      onClick={() => onLaunch(game)}
-      className={cardClassName}
-    >
-      {cardBody}
-    </motion.button>
+    </button>
   );
 };

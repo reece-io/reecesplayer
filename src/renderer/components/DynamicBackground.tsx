@@ -1,6 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { BackgroundPreset } from '@shared/types';
+import { BackgroundPreset, HardwareProfileId, NavTab } from '@shared/types';
 
 interface DynamicBackgroundProps {
   preset: BackgroundPreset;
@@ -10,7 +9,43 @@ interface DynamicBackgroundProps {
   glow: number;
   animationIntensity: 'full' | 'reduced';
   classicUiMode: boolean;
+  hardwareProfile: HardwareProfileId;
+  activeTab: NavTab;
+  ambientColor?: string | null;
 }
+
+const TAB_PARALLAX: Record<NavTab, { shift: string; tint: string; secondary: string }> = {
+  home: {
+    shift: 'translate3d(0%, 0%, 0)',
+    tint: '#38bdf8',
+    secondary: '#6366f1',
+  },
+  vault: {
+    shift: 'translate3d(-2%, 1.2%, 0)',
+    tint: '#3b82f6',
+    secondary: '#10b981',
+  },
+  media: {
+    shift: 'translate3d(2%, -1.2%, 0)',
+    tint: '#8b5cf6',
+    secondary: '#38bdf8',
+  },
+  stream: {
+    shift: 'translate3d(-1.5%, -1.5%, 0)',
+    tint: '#6366f1',
+    secondary: '#38bdf8',
+  },
+  setup: {
+    shift: 'translate3d(1.5%, 1.5%, 0)',
+    tint: '#14b8a6',
+    secondary: '#3b82f6',
+  },
+  settings: {
+    shift: 'translate3d(0%, 2%, 0)',
+    tint: '#64748b',
+    secondary: '#38bdf8',
+  },
+};
 
 export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
   preset,
@@ -20,213 +55,223 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
   glow,
   animationIntensity,
   classicUiMode,
+  hardwareProfile,
+  activeTab,
+  ambientColor,
 }) => {
   if (classicUiMode) {
     return (
-      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#060913]/85">
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#060913]/90">
         <div
-          className="absolute -top-40 -left-32 h-[480px] w-[480px] rounded-full blur-[130px] opacity-25"
+          className="absolute -top-40 -left-32 h-[440px] w-[440px] rounded-full blur-[96px] opacity-20"
           style={{ background: 'var(--accent-primary)' }}
         />
         <div
-          className="absolute -bottom-48 -right-32 h-[520px] w-[520px] rounded-full blur-[140px] opacity-20"
+          className="absolute -bottom-48 -right-32 h-[480px] w-[480px] rounded-full blur-[110px] opacity-15"
           style={{ background: 'var(--accent-secondary)' }}
         />
       </div>
     );
   }
 
-  const animateMotion = animationIntensity === 'full';
-  const glowOpacity = Math.max(0.05, Math.min(0.85, glow / 100));
+  const isLowSpec = hardwareProfile === 'low-spec';
+  const isHighEnd = hardwareProfile === 'high-end';
+  const shouldAnimate = animationIntensity === 'full' && !isLowSpec;
+  const glowFactor = Math.max(0.12, Math.min(0.85, glow / 100));
+
+  // Cap blur per hardware profile to keep GPU fill-rate & VRAM smooth on GT 1030 (2 GB)
+  const ribbonBlurPx = isLowSpec
+    ? 22
+    : isHighEnd
+    ? Math.min(68, Math.max(36, blur * 3))
+    : Math.min(44, Math.max(24, blur * 2.2));
+
+  const tabLook = TAB_PARALLAX[activeTab];
+  const primaryTint =
+    activeTab === 'home' && ambientColor ? ambientColor : tabLook.tint;
+  const secondaryTint = tabLook.secondary;
+
+  const ribbonAClass = shouldAnimate ? 'ps5-ribbon-motion-a' : '';
+  const ribbonBClass = shouldAnimate ? 'ps5-ribbon-motion-b' : '';
+  const ribbonCClass = shouldAnimate ? 'ps5-ribbon-motion-c' : '';
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#040711]">
+    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#07090e]">
       {/* Custom Image or Video Wallpaper */}
       {preset === 'custom' && customWallpaperPath && (
         <div
           className="absolute inset-0"
-          style={{ filter: `blur(${blur}px)`, transform: 'scale(1.04)' }}
+          style={{
+            filter: `blur(${Math.min(isLowSpec ? 12 : 32, blur)}px)`,
+            transform: 'scale(1.04)',
+          }}
         >
           {customWallpaperType === 'video' ? (
             <video
               src={`local-media://file?path=${encodeURIComponent(customWallpaperPath)}`}
-              autoPlay
+              autoPlay={shouldAnimate}
               loop
               muted
               playsInline
-              className="w-full h-full object-cover opacity-55"
+              className="w-full h-full object-cover opacity-50"
             />
           ) : (
             <img
               src={`local-media://file?path=${encodeURIComponent(customWallpaperPath)}`}
-              alt="Wallpaper"
-              className="w-full h-full object-cover opacity-55"
+              alt=""
+              aria-hidden="true"
+              className="w-full h-full object-cover opacity-50"
             />
           )}
-          <div className="absolute inset-0 bg-[#050812]/55" />
+          <div className="absolute inset-0 bg-[#07090e]/60" />
         </div>
       )}
 
-      {/* Preset 1: PlayStation Wave Silk */}
-      {preset === 'ps-wave' && (
-        <div className="absolute inset-0 bg-gradient-to-br from-[#040817] via-[#08122b] to-[#050712]">
-          <svg
-            className="absolute inset-0 w-full h-full"
-            viewBox="0 0 1440 900"
-            preserveAspectRatio="none"
-            style={{ opacity: glowOpacity * 0.65, filter: `blur(${Math.max(2, blur * 0.4)}px)` }}
-          >
-            <defs>
-              <linearGradient id="psWave1" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity="0.45" />
-                <stop offset="100%" stopColor="var(--accent-secondary)" stopOpacity="0.1" />
-              </linearGradient>
-              <linearGradient id="psWave2" x1="100%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="var(--accent-secondary)" stopOpacity="0.4" />
-                <stop offset="100%" stopColor="var(--accent-primary)" stopOpacity="0.08" />
-              </linearGradient>
-            </defs>
-            <motion.path
-              d="M0,450 C320,310 560,620 920,460 C1180,340 1320,420 1440,390 L1440,900 L0,900 Z"
-              fill="url(#psWave1)"
-              animate={
-                animateMotion
-                  ? {
-                      d: [
-                        'M0,450 C320,310 560,620 920,460 C1180,340 1320,420 1440,390 L1440,900 L0,900 Z',
-                        'M0,410 C380,560 620,290 960,490 C1200,610 1340,350 1440,440 L1440,900 L0,900 Z',
-                        'M0,450 C320,310 560,620 920,460 C1180,340 1320,420 1440,390 L1440,900 L0,900 Z',
-                      ],
-                    }
-                  : undefined
-              }
-              transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
-            />
-            <motion.path
-              d="M0,560 C280,680 680,380 1040,560 C1240,650 1360,510 1440,530 L1440,900 L0,900 Z"
-              fill="url(#psWave2)"
-              animate={
-                animateMotion
-                  ? {
-                      d: [
-                        'M0,560 C280,680 680,380 1040,560 C1240,650 1360,510 1440,530 L1440,900 L0,900 Z',
-                        'M0,590 C340,420 720,690 1080,500 C1260,410 1380,570 1440,520 L1440,900 L0,900 Z',
-                        'M0,560 C280,680 680,380 1040,560 C1240,650 1360,510 1440,530 L1440,900 L0,900 Z',
-                      ],
-                    }
-                  : undefined
-              }
-              transition={{ duration: 24, repeat: Infinity, ease: 'easeInOut' }}
-            />
-          </svg>
-        </div>
-      )}
-
-      {/* Preset 2: Midnight Glass Aurora */}
-      {preset === 'midnight-aurora' && (
-        <div className="absolute inset-0 bg-[#040610]">
-          <motion.div
-            className="absolute -top-32 left-1/4 h-[520px] w-[780px] rounded-full"
-            style={{
-              background:
-                'radial-gradient(circle, rgba(34,211,238,0.45) 0%, rgba(168,85,247,0.25) 45%, transparent 72%)',
-              filter: `blur(${Math.max(40, blur * 3)}px)`,
-              opacity: glowOpacity * 0.75,
-            }}
-            animate={
-              animateMotion
-                ? { x: [-60, 80, -60], y: [-20, 40, -20], scale: [1, 1.12, 1] }
-                : undefined
-            }
-            transition={{ duration: 20, repeat: Infinity, ease: 'easeInOut' }}
-          />
-          <motion.div
-            className="absolute -bottom-40 right-1/4 h-[480px] w-[680px] rounded-full"
-            style={{
-              background:
-                'radial-gradient(circle, rgba(16,185,129,0.38) 0%, rgba(59,130,246,0.22) 50%, transparent 72%)',
-              filter: `blur(${Math.max(40, blur * 3)}px)`,
-              opacity: glowOpacity * 0.7,
-            }}
-            animate={
-              animateMotion
-                ? { x: [60, -70, 60], y: [20, -35, 20], scale: [1.05, 0.95, 1.05] }
-                : undefined
-            }
-            transition={{ duration: 24, repeat: Infinity, ease: 'easeInOut' }}
-          />
-        </div>
-      )}
-
-      {/* Preset 3: Deep Obsidian Grid */}
-      {preset === 'obsidian-grid' && (
-        <div className="absolute inset-0 bg-[#05070e]">
-          <div
-            className="absolute inset-0 opacity-25"
-            style={{
-              backgroundImage:
-                'linear-gradient(to right, rgba(148,163,184,0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.16) 1px, transparent 1px)',
-              backgroundSize: '56px 56px',
-            }}
-          />
-          <motion.div
-            className="absolute inset-x-0 top-0 h-[420px]"
-            style={{
-              background:
-                'radial-gradient(ellipse at 50% 0%, var(--accent-glow), transparent 70%)',
-              opacity: glowOpacity,
-            }}
-            animate={animateMotion ? { opacity: [glowOpacity * 0.6, glowOpacity, glowOpacity * 0.6] } : undefined}
-            transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
-          />
-        </div>
-      )}
-
-      {/* Preset 4: Emerald Nebula */}
-      {preset === 'emerald-nebula' && (
-        <div className="absolute inset-0 bg-[#030b0a]">
-          <motion.div
-            className="absolute top-1/4 -left-24 h-[540px] w-[540px] rounded-full"
-            style={{
-              background: 'radial-gradient(circle, rgba(16,185,129,0.42), transparent 70%)',
-              filter: `blur(${Math.max(48, blur * 3)}px)`,
-              opacity: glowOpacity * 0.75,
-            }}
-            animate={animateMotion ? { x: [0, 90, 0], y: [0, -50, 0] } : undefined}
-            transition={{ duration: 22, repeat: Infinity, ease: 'easeInOut' }}
-          />
-          <motion.div
-            className="absolute bottom-0 right-0 h-[560px] w-[560px] rounded-full"
-            style={{
-              background: 'radial-gradient(circle, rgba(20,184,166,0.34), transparent 70%)',
-              filter: `blur(${Math.max(48, blur * 3)}px)`,
-              opacity: glowOpacity * 0.7,
-            }}
-            animate={animateMotion ? { x: [0, -70, 0], y: [0, -40, 0] } : undefined}
-            transition={{ duration: 26, repeat: Infinity, ease: 'easeInOut' }}
-          />
-        </div>
-      )}
-
-      {/* Preset 5: Minimal Matte Dark */}
-      {preset === 'minimal-dark' && (
+      {/* Subtle Parallax Container responding to Active Hub View */}
+      {preset !== 'custom' && (
         <div
-          className="absolute inset-0"
+          className="absolute -inset-8"
           style={{
-            background:
-              'radial-gradient(circle at 50% 20%, rgba(30,41,59,0.38), rgba(5,7,14,0.96) 70%)',
+            transform: shouldAnimate ? tabLook.shift : 'none',
+            transition: shouldAnimate ? 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
           }}
-        />
+        >
+          {/* Preset 1: PS5 Silk Light Ribbons (Default) */}
+          {preset === 'ps-wave' && (
+            <>
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: `radial-gradient(ellipse 75% 55% at 22% 18%, ${primaryTint}24, transparent 70%), radial-gradient(ellipse 65% 50% at 82% 85%, ${secondaryTint}1c, transparent 72%)`,
+                  transition: 'background 700ms ease',
+                }}
+              />
+              {/* Ribbon A: sweeping diagonal silk wave */}
+              <div
+                className={`absolute -left-1/4 top-[14%] h-[36vh] w-[150vw] rounded-full ${ribbonAClass}`}
+                style={{
+                  background: `linear-gradient(90deg, transparent 0%, ${primaryTint}36 32%, rgba(241,245,249,0.12) 52%, ${secondaryTint}2e 72%, transparent 100%)`,
+                  filter: `blur(${ribbonBlurPx}px)`,
+                  opacity: glowFactor * 0.78,
+                }}
+              />
+              {/* Ribbon B: counter-drifting deep horizon band */}
+              {!isLowSpec && (
+                <div
+                  className={`absolute -right-1/4 top-[48%] h-[32vh] w-[145vw] rounded-full ${ribbonBClass}`}
+                  style={{
+                    background: `linear-gradient(90deg, transparent 0%, ${secondaryTint}32 30%, ${primaryTint}24 62%, transparent 100%)`,
+                    filter: `blur(${ribbonBlurPx}px)`,
+                    opacity: glowFactor * 0.65,
+                  }}
+                />
+              )}
+              {/* Ribbon C: high-end subtle upper specular filament */}
+              {isHighEnd && (
+                <div
+                  className={`absolute -left-1/6 top-[32%] h-[16vh] w-[135vw] rounded-full ${ribbonCClass}`}
+                  style={{
+                    background: `linear-gradient(90deg, transparent 5%, rgba(248,250,252,0.10) 45%, ${primaryTint}26 68%, transparent 95%)`,
+                    filter: `blur(${Math.round(ribbonBlurPx * 0.7)}px)`,
+                    opacity: glowFactor * 0.55,
+                  }}
+                />
+              )}
+            </>
+          )}
+
+          {/* Preset 2: Midnight Glass Aurora */}
+          {preset === 'midnight-aurora' && (
+            <>
+              <div
+                className={`absolute -top-24 left-[12%] h-[52vh] w-[68vw] rounded-full ${ribbonAClass}`}
+                style={{
+                  background: `radial-gradient(circle, ${primaryTint}42 0%, ${secondaryTint}24 48%, transparent 74%)`,
+                  filter: `blur(${ribbonBlurPx}px)`,
+                  opacity: glowFactor * 0.72,
+                }}
+              />
+              {!isLowSpec && (
+                <div
+                  className={`absolute -bottom-28 right-[10%] h-[48vh] w-[64vw] rounded-full ${ribbonBClass}`}
+                  style={{
+                    background: `radial-gradient(circle, ${secondaryTint}38 0%, ${primaryTint}1c 52%, transparent 74%)`,
+                    filter: `blur(${ribbonBlurPx}px)`,
+                    opacity: glowFactor * 0.65,
+                  }}
+                />
+              )}
+            </>
+          )}
+
+          {/* Preset 3: Deep Obsidian Grid */}
+          {preset === 'obsidian-grid' && (
+            <>
+              <div
+                className="absolute inset-0 opacity-[0.16]"
+                style={{
+                  backgroundImage:
+                    'linear-gradient(to right, rgba(148,163,184,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.18) 1px, transparent 1px)',
+                  backgroundSize: '64px 64px',
+                }}
+              />
+              <div
+                className={`absolute -top-16 inset-x-0 h-[44vh] ${ribbonAClass}`}
+                style={{
+                  background: `radial-gradient(ellipse 65% 75% at 50% 10%, ${primaryTint}34, transparent 72%)`,
+                  filter: `blur(${Math.round(ribbonBlurPx * 0.8)}px)`,
+                  opacity: glowFactor * 0.8,
+                }}
+              />
+            </>
+          )}
+
+          {/* Preset 4: Emerald Nebula */}
+          {preset === 'emerald-nebula' && (
+            <>
+              <div
+                className={`absolute top-[12%] -left-20 h-[54vh] w-[58vw] rounded-full ${ribbonAClass}`}
+                style={{
+                  background:
+                    'radial-gradient(circle, rgba(16,185,129,0.34) 0%, rgba(20,184,166,0.16) 50%, transparent 74%)',
+                  filter: `blur(${ribbonBlurPx}px)`,
+                  opacity: glowFactor * 0.75,
+                }}
+              />
+              {!isLowSpec && (
+                <div
+                  className={`absolute bottom-0 right-0 h-[52vh] w-[56vw] rounded-full ${ribbonBClass}`}
+                  style={{
+                    background:
+                      'radial-gradient(circle, rgba(14,165,233,0.24) 0%, rgba(16,185,129,0.14) 55%, transparent 74%)',
+                    filter: `blur(${ribbonBlurPx}px)`,
+                    opacity: glowFactor * 0.65,
+                  }}
+                />
+              )}
+            </>
+          )}
+
+          {/* Preset 5: Minimal Matte Dark */}
+          {preset === 'minimal-dark' && (
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(ellipse 70% 50% at 50% 12%, rgba(30,41,59,0.32), rgba(7,9,14,0.96) 72%)',
+              }}
+            />
+          )}
+        </div>
       )}
 
-      {/* Subtle Ambient Accent Orbs */}
+      {/* Living-Room Cinema Vignette for High Edge Contrast */}
       <div
-        className="absolute -top-44 -left-32 h-[460px] w-[460px] rounded-full blur-[130px]"
-        style={{ background: 'var(--accent-primary)', opacity: glowOpacity * 0.25 }}
-      />
-      <div
-        className="absolute -bottom-48 -right-32 h-[500px] w-[500px] rounded-full blur-[140px]"
-        style={{ background: 'var(--accent-secondary)', opacity: glowOpacity * 0.2 }}
+        className="absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 100% 90% at 50% 45%, transparent 35%, rgba(5,7,12,0.72) 100%)',
+        }}
       />
     </div>
   );

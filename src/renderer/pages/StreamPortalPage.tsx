@@ -1,27 +1,29 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
-  ArrowRight,
-  Globe,
+  Grid2x2,
   Info,
   Maximize2,
   Minimize2,
   MousePointerClick,
-  Plus,
   RefreshCw,
+  Settings,
   Shield,
   ShieldOff,
-  Trash2,
   Tv,
   X,
 } from 'lucide-react';
-import { StreamBookmark } from '@shared/types';
+import { NavTab, StreamBookmark } from '@shared/types';
 import { uiAudio } from '../utils/uiAudio';
+import { AnimatedHeading } from '../components/AnimatedHeading';
 
 const SMART_TV_USER_AGENT =
   'Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 TV Safari/537.36';
 const DESKTOP_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+
+const MAX_TOPBAR_SITES = 5;
 
 function normalizePortalUrl(raw: string): string {
   const trimmed = raw.trim();
@@ -80,6 +82,88 @@ function getWidevineDrmService(rawUrl: string): string | null {
   }
 }
 
+function isBookmarkActive(bm: StreamBookmark, currentUrl: string): boolean {
+  try {
+    const cur = new URL(normalizePortalUrl(currentUrl));
+    const target = new URL(normalizePortalUrl(bm.url));
+    const curHost = cur.hostname.replace(/^www\./, '').toLowerCase();
+    const bmHost = target.hostname.replace(/^www\./, '').toLowerCase();
+    return curHost === bmHost || curHost.endsWith(`.${bmHost}`);
+  } catch {
+    return false;
+  }
+}
+
+function PortalTileGlyph({ iconKey, name }: { iconKey?: StreamBookmark['iconKey']; name: string }) {
+  switch (iconKey) {
+    case 'netflix':
+      return (
+        <svg viewBox="0 0 36 36" className="h-5 w-5 shrink-0">
+          <path fill="#e50914" d="M8 4h6l8 20V4h6v28h-6l-8-20v20H8z" />
+        </svg>
+      );
+    case 'youtube':
+      return (
+        <svg viewBox="0 0 36 36" className="h-5 w-5 shrink-0">
+          <rect x="3" y="8" width="30" height="20" rx="6" fill="#ef4444" />
+          <polygon points="15,13 24,18 15,23" fill="#ffffff" />
+        </svg>
+      );
+    case 'prime':
+      return (
+        <svg viewBox="0 0 36 36" className="h-5 w-5 shrink-0">
+          <circle
+            cx="18"
+            cy="18"
+            r="14"
+            fill="#00a8e1"
+            fillOpacity="0.22"
+            stroke="#00a8e1"
+            strokeWidth="2"
+          />
+          <polygon points="15,11 23,16 15,20" fill="#ffffff" />
+        </svg>
+      );
+    case 'disney':
+      return (
+        <svg viewBox="0 0 36 36" className="h-5 w-5 shrink-0">
+          <path
+            d="M6 21c6-9 18-9 24 0"
+            fill="none"
+            stroke="#60a5fa"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+          />
+          <text
+            x="18"
+            y="25"
+            textAnchor="middle"
+            fill="#e0f2fe"
+            fontSize="13"
+            fontWeight="800"
+            fontFamily="Segoe UI, sans-serif"
+          >
+            D+
+          </text>
+        </svg>
+      );
+    case 'twitch':
+      return (
+        <svg viewBox="0 0 36 36" className="h-5 w-5 shrink-0">
+          <path fill="#a855f7" d="M6 5h24v16l-6 6h-5l-4 4v-4H6z" />
+          <rect x="14" y="11" width="3" height="8" fill="#ffffff" />
+          <rect x="21" y="11" width="3" height="8" fill="#ffffff" />
+        </svg>
+      );
+    default:
+      return (
+        <span className="text-xs font-extrabold tracking-tight text-[#F4F7FB]">
+          {name.slice(0, 2).toUpperCase()}
+        </span>
+      );
+  }
+}
+
 export interface WebviewElement extends HTMLElement {
   src: string;
   canGoBack: () => boolean;
@@ -101,10 +185,13 @@ interface StreamPortalPageProps {
   blockedAdsCount: number;
   virtualCursorEnabled: boolean;
   isFullscreen: boolean;
-  onSaveBookmarks: (bookmarks: StreamBookmark[]) => Promise<void>;
+  reduceMotion?: boolean;
   onToggleAdBlock: (enabled: boolean) => Promise<void>;
   onToggleVirtualCursor: () => void;
   onToggleFullscreen: (force?: boolean) => Promise<void>;
+  onNavigate: (tab: NavTab) => void;
+  onOverlayChange?: (open: boolean) => void;
+  registerBackHandler?: (handler: (() => boolean) | null) => void;
   registerWebviewActions: (actions: {
     onVirtualClick: (x: number, y: number) => void;
     onVirtualScroll: (deltaY: number) => void;
@@ -119,10 +206,13 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   blockedAdsCount,
   virtualCursorEnabled,
   isFullscreen,
-  onSaveBookmarks,
+  reduceMotion = false,
   onToggleAdBlock,
   onToggleVirtualCursor,
   onToggleFullscreen,
+  onNavigate,
+  onOverlayChange,
+  registerBackHandler,
   registerWebviewActions,
 }) => {
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -135,12 +225,12 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   );
   const [webviewInitialSrc, setWebviewInitialSrc] = useState<string>(startingUrl);
   const [currentUrl, setCurrentUrl] = useState<string>(startingUrl);
-  const [urlInput, setUrlInput] = useState<string>(startingUrl);
-  const [showAddBookmark, setShowAddBookmark] = useState(false);
-  const [newBmName, setNewBmName] = useState('');
-  const [newBmUrl, setNewBmUrl] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
   const [fsHudVisible, setFsHudVisible] = useState(true);
   const [dismissedDrmServices, setDismissedDrmServices] = useState<string[]>([]);
+
+  const topbarBookmarks = useMemo(() => bookmarks.slice(0, MAX_TOPBAR_SITES), [bookmarks]);
+  const overflowBookmarks = useMemo(() => bookmarks.slice(MAX_TOPBAR_SITES), [bookmarks]);
 
   const pingFsHud = useCallback(() => {
     setFsHudVisible(true);
@@ -159,7 +249,6 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
         (preferTvOverride ?? shouldUseTvUserAgent(target, bookmarks)) ? 'tv' : 'desktop';
 
       setCurrentUrl(target);
-      setUrlInput(target);
 
       if (nextMode !== webviewMode) {
         // Switching between Smart TV and Desktop UA remounts the <webview> so both HTTP headers
@@ -185,8 +274,31 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
     onConsumeInitialUrl?.();
   }, [initialUrl, navigatePortal, onConsumeInitialUrl]);
 
+  // Notify shell when "More" overlay opens/closes so gamepad focus shifts cleanly into the overlay
   useEffect(() => {
-    if (isFullscreen) pingFsHud();
+    onOverlayChange?.(moreOpen);
+    return () => onOverlayChange?.(false);
+  }, [moreOpen, onOverlayChange]);
+
+  // Intercept B / Esc while the "More" drawer is open so Back closes it cleanly instead of exiting to Home
+  useEffect(() => {
+    if (!registerBackHandler) return;
+    if (moreOpen) {
+      registerBackHandler(() => {
+        setMoreOpen(false);
+        return true;
+      });
+    } else {
+      registerBackHandler(null);
+    }
+    return () => registerBackHandler(null);
+  }, [moreOpen, registerBackHandler]);
+
+  useEffect(() => {
+    if (isFullscreen) {
+      setMoreOpen(false);
+      pingFsHud();
+    }
   }, [isFullscreen, pingFsHud]);
 
   useEffect(() => {
@@ -219,17 +331,14 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
     return () => registerWebviewActions(null);
   }, [registerWebviewActions]);
 
-  // Sync URL bar & currentUrl whenever the active <webview> navigates
+  // Sync active site highlight & DRM notice whenever the active <webview> navigates
   useEffect(() => {
     const wv = webviewRef.current;
     if (!wv) return;
     const onNav = () => {
       try {
         const u = wv.getURL();
-        if (u) {
-          setUrlInput(u);
-          setCurrentUrl(u);
-        }
+        if (u) setCurrentUrl(u);
       } catch {
         // ignore
       }
@@ -246,32 +355,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   const showDrmNotice =
     !isFullscreen && Boolean(drmService) && !dismissedDrmServices.includes(drmService!);
 
-  const handleAddBookmark = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newBmName.trim() || !newBmUrl.trim()) return;
-    let cleanUrl = newBmUrl.trim();
-    if (!/^https?:\/\//i.test(cleanUrl)) cleanUrl = `https://${cleanUrl}`;
-    const next: StreamBookmark[] = [
-      ...bookmarks,
-      {
-        id: `bm-${Date.now()}`,
-        name: newBmName.trim(),
-        url: cleanUrl,
-        category: 'Custom',
-        accentColor: '#22d3ee',
-        iconKey: 'custom',
-        showOnHome: true,
-      },
-    ];
-    await onSaveBookmarks(next);
-    setNewBmName('');
-    setNewBmUrl('');
-    setShowAddBookmark(false);
-  };
-
-  const handleDeleteBookmark = async (id: string) => {
-    await onSaveBookmarks(bookmarks.filter((b) => b.id !== id));
-  };
+  const activeOverflowSelected = overflowBookmarks.some((bm) => isBookmarkActive(bm, currentUrl));
 
   return (
     <div
@@ -279,28 +363,139 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
       className={
         isFullscreen
           ? 'relative w-screen h-screen bg-black overflow-hidden'
-          : 'flex flex-col gap-3 h-full pb-4'
+          : 'flex flex-col gap-3 h-full pb-2'
       }
     >
-      {/* Top Portal Controls (Hidden when in Seamless Fullscreen) */}
+      {/* Console-Native Saved Sites Tile Topbar (No Browser Address Bar or Giant Header) */}
       {!isFullscreen && (
         <>
-          <div className="glass-panel rounded-[26px] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-2xl bg-violet-500/20 border border-violet-400/35 flex items-center justify-center text-violet-300">
-                <Globe className="h-4.5 w-4.5" />
-              </div>
-              <div>
-                <h1 className="text-xl lg:text-2xl font-extrabold tracking-tight text-[#F1F5F9] leading-tight">
-                  Stream Portal
-                </h1>
-                <p className="text-xs text-slate-400">
-                  Living-Room Web &amp; Live Sports Browser · Smart TV UA &amp; Ad/Popup Shield
-                </p>
-              </div>
+          <div className="glass-panel rounded-[24px] px-4 py-3 flex flex-wrap xl:flex-nowrap items-center justify-between gap-3 shrink-0">
+            {/* Up to 5 Saved Site App Tiles + More Tile */}
+            <div
+              data-console-rail="true"
+              className="flex items-center gap-2.5 overflow-x-auto console-rail-scroll py-1 px-1 -mx-1 flex-1 min-w-0"
+            >
+              {topbarBookmarks.length > 0 ? (
+                topbarBookmarks.map((bm) => {
+                  const active = isBookmarkActive(bm, currentUrl);
+                  return (
+                    <button
+                      key={bm.id}
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playConfirm();
+                        navigatePortal(bm.url, bm.preferTvUserAgent);
+                      }}
+                      className={`console-tile console-btn relative min-h-[52px] px-4 py-2 rounded-2xl border flex items-center gap-3 shrink-0 text-left ${
+                        active
+                          ? 'bg-white/[0.16] border-white/40 text-[#F4F7FB]'
+                          : 'bg-[#07090e]/55 border-white/[0.11] text-slate-200 hover:border-white/28 hover:text-white'
+                      }`}
+                    >
+                      <div
+                        className="h-9 w-9 rounded-xl border border-white/15 flex items-center justify-center shrink-0"
+                        style={{
+                          background: `linear-gradient(145deg, ${bm.accentColor}26, rgba(10, 14, 24, 0.78))`,
+                        }}
+                      >
+                        <PortalTileGlyph iconKey={bm.iconKey} name={bm.name} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm lg:text-[15px] font-extrabold tracking-tight leading-tight whitespace-nowrap">
+                          {bm.name}
+                        </div>
+                        <div className="text-[11px] text-slate-400 leading-tight mt-0.5 flex items-center gap-1.5 whitespace-nowrap">
+                          <span
+                            className="h-1.5 w-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: bm.accentColor }}
+                          />
+                          <span>{bm.preferTvUserAgent ? 'Smart TV' : bm.category}</span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })
+              ) : (
+                <button
+                  type="button"
+                  data-nav-item
+                  onClick={() => {
+                    uiAudio.playConfirm();
+                    onNavigate('settings');
+                  }}
+                  className="console-btn glass-pill px-5 py-2.5 rounded-2xl text-sm font-bold text-[#F4F7FB] flex items-center gap-2"
+                >
+                  <Settings className="h-4 w-4 text-slate-300" />
+                  <span>Add Streaming Sites in Settings</span>
+                </button>
+              )}
+
+              {overflowBookmarks.length > 0 && (
+                <button
+                  type="button"
+                  data-nav-item
+                  onClick={() => {
+                    uiAudio.playTabSwitch();
+                    setMoreOpen(true);
+                  }}
+                  className={`console-tile console-btn min-h-[52px] px-4 py-2 rounded-2xl border flex items-center gap-2.5 shrink-0 ${
+                    activeOverflowSelected
+                      ? 'bg-white/[0.16] border-white/40 text-[#F4F7FB]'
+                      : 'glass-pill text-slate-100 hover:border-white/30'
+                  }`}
+                >
+                  <Grid2x2 className="h-4.5 w-4.5 text-slate-200 shrink-0" />
+                  <div className="text-left">
+                    <div className="text-sm lg:text-[15px] font-extrabold leading-tight">More</div>
+                    <div className="text-[11px] font-mono text-slate-400 leading-tight mt-0.5">
+                      +{overflowBookmarks.length} sites
+                    </div>
+                  </div>
+                </button>
+              )}
             </div>
 
-            <div className="flex items-center gap-2">
+            {/* Compact Console Portal Controls (No URL Input) */}
+            <div className="flex items-center gap-2 shrink-0 pl-2 xl:border-l border-white/10">
+              <button
+                type="button"
+                data-nav-item
+                aria-label="Portal Back"
+                title="Go Back Inside Portal"
+                onClick={() => {
+                  uiAudio.playNavHorizontal();
+                  if (webviewRef.current?.canGoBack()) webviewRef.current.goBack();
+                }}
+                className="console-btn glass-pill h-11 w-11 rounded-xl flex items-center justify-center text-slate-200 hover:text-white"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                data-nav-item
+                aria-label="Reload Portal"
+                title="Reload Portal"
+                onClick={() => {
+                  uiAudio.playNavHorizontal();
+                  webviewRef.current?.reload();
+                }}
+                className="console-btn glass-pill h-11 w-11 rounded-xl flex items-center justify-center text-slate-200 hover:text-white"
+              >
+                <RefreshCw className="h-4 w-4" />
+              </button>
+
+              {webviewMode === 'tv' && (
+                <span
+                  className="hidden 2xl:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.08] border border-white/16 text-xs font-bold text-slate-200 shrink-0"
+                  title="Using Smart TV User-Agent for 10-foot living-room portals"
+                >
+                  <Tv className="h-3.5 w-3.5 text-slate-300" />
+                  <span>TV UA</span>
+                </span>
+              )}
+
               <button
                 type="button"
                 data-nav-item
@@ -308,18 +503,21 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                   uiAudio.playConfirm();
                   void onToggleAdBlock(!adBlockEnabled);
                 }}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-1.5 transition ${
+                title="Toggle Stream Ad & Popup Shield"
+                className={`console-btn px-3.5 py-2 rounded-xl text-xs lg:text-sm font-bold border flex items-center gap-2 shrink-0 ${
                   adBlockEnabled
-                    ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
-                    : 'bg-rose-500/15 border-rose-400/35 text-rose-300'
+                    ? 'bg-white/[0.1] border-white/22 text-[#F4F7FB]'
+                    : 'bg-white/[0.04] border-white/12 text-slate-400'
                 }`}
               >
                 {adBlockEnabled ? (
-                  <Shield className="h-3.5 w-3.5" />
+                  <Shield className="h-4 w-4 text-emerald-400" />
                 ) : (
-                  <ShieldOff className="h-3.5 w-3.5" />
+                  <ShieldOff className="h-4 w-4 text-rose-400" />
                 )}
-                <span>Ad Shield {adBlockEnabled ? `ON (${blockedAdsCount})` : 'OFF'}</span>
+                <span className="hidden lg:inline">
+                  {adBlockEnabled ? `Shield (${blockedAdsCount})` : 'Shield OFF'}
+                </span>
               </button>
 
               <button
@@ -329,179 +527,36 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                   uiAudio.playNavHorizontal();
                   onToggleVirtualCursor();
                 }}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-1.5 transition ${
+                title="Toggle Virtual Cursor (Start + Select / R3)"
+                className={`console-btn px-3.5 py-2 rounded-xl text-xs lg:text-sm font-bold border flex items-center gap-2 shrink-0 ${
                   virtualCursorEnabled
-                    ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
+                    ? 'bg-[#F4F7FB] border-white text-slate-950'
                     : 'glass-pill text-slate-200 hover:border-white/25'
                 }`}
               >
-                <MousePointerClick className="h-3.5 w-3.5" />
-                <span>Virtual Cursor</span>
+                <MousePointerClick className="h-4 w-4" />
+                <span className="hidden 2xl:inline">Cursor</span>
+              </button>
+
+              <button
+                type="button"
+                data-nav-item
+                onClick={() => {
+                  uiAudio.playTabSwitch();
+                  void onToggleFullscreen(true);
+                }}
+                className="console-btn px-4 py-2 rounded-xl bg-[#F4F7FB] hover:bg-white text-xs lg:text-sm font-extrabold text-slate-950 flex items-center gap-2 shrink-0"
+                title="Enter Seamless Borderless Fullscreen (F11 / Esc)"
+              >
+                <Maximize2 className="h-4 w-4" />
+                <span>Fullscreen</span>
               </button>
             </div>
           </div>
 
-          {/* Quick-Bookmark Spatial Rail */}
-          <div
-            data-console-rail="true"
-            className="flex items-center gap-2 overflow-x-auto console-rail-scroll py-1 px-1 -mx-1 shrink-0"
-          >
-            {bookmarks.map((bm) => (
-              <div
-                key={bm.id}
-                className="group relative glass-pill rounded-full px-3.5 py-1.5 flex items-center gap-2 shrink-0 hover:border-cyan-400/50 transition"
-              >
-                <button
-                  type="button"
-                  data-nav-item
-                  onClick={() => {
-                    uiAudio.playConfirm();
-                    navigatePortal(bm.url, bm.preferTvUserAgent);
-                  }}
-                  className="flex items-center gap-2 text-xs font-semibold text-[#F1F5F9]"
-                >
-                  <span
-                    className="h-2.5 w-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: bm.accentColor }}
-                  />
-                  <span>{bm.name}</span>
-                  <span className="text-[10px] text-slate-400 font-normal">{bm.category}</span>
-                </button>
-                <button
-                  type="button"
-                  data-nav-item
-                  onClick={() => handleDeleteBookmark(bm.id)}
-                  className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-rose-400 transition ml-1"
-                  title="Remove bookmark"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </div>
-            ))}
-
-            <button
-              type="button"
-              data-nav-item
-              onClick={() => setShowAddBookmark((v) => !v)}
-              className="glass-pill rounded-2xl px-3 py-2 text-xs font-semibold text-cyan-300 hover:border-cyan-400/50 flex items-center gap-1 shrink-0"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add Portal</span>
-            </button>
-          </div>
-
-          {showAddBookmark && (
-            <form
-              onSubmit={handleAddBookmark}
-              className="glass-panel rounded-2xl p-3 flex flex-wrap items-center gap-2 shrink-0"
-            >
-              <input
-                type="text"
-                data-nav-item
-                placeholder="Portal Name (e.g. ESPN, Jellyfin)"
-                value={newBmName}
-                onChange={(e) => setNewBmName(e.target.value)}
-                className="px-3 py-1.5 rounded-xl bg-slate-950/70 border border-white/10 text-xs text-white focus:outline-none focus:border-cyan-400"
-              />
-              <input
-                type="text"
-                data-nav-item
-                placeholder="https://..."
-                value={newBmUrl}
-                onChange={(e) => setNewBmUrl(e.target.value)}
-                className="px-3 py-1.5 rounded-xl bg-slate-950/70 border border-white/10 text-xs text-white flex-1 min-w-[200px] focus:outline-none focus:border-cyan-400"
-              />
-              <button
-                type="submit"
-                data-nav-item
-                className="px-3.5 py-1.5 rounded-xl bg-cyan-400 text-slate-950 text-xs font-bold"
-              >
-                Save Portal
-              </button>
-            </form>
-          )}
-
-          {/* Browser Navigation Bar */}
-          <div className="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              data-nav-item
-              onClick={() => webviewRef.current?.canGoBack() && webviewRef.current.goBack()}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              data-nav-item
-              onClick={() => webviewRef.current?.canGoForward() && webviewRef.current.goForward()}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300"
-            >
-              <ArrowRight className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              data-nav-item
-              onClick={() => webviewRef.current?.reload()}
-              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300"
-            >
-              <RefreshCw className="h-4 w-4" />
-            </button>
-
-            <form
-              className="flex-1 flex items-center gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                navigatePortal(urlInput);
-              }}
-            >
-              <div className="relative flex-1">
-                <Globe className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  data-nav-item
-                  value={urlInput}
-                  onChange={(e) => setUrlInput(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-950/70 border border-white/10 text-xs text-slate-200 font-mono focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-              <button
-                type="submit"
-                data-nav-item
-                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white"
-              >
-                Go
-              </button>
-            </form>
-
-            {webviewMode === 'tv' && (
-              <span
-                className="px-2.5 py-1 rounded-xl bg-violet-500/20 border border-violet-400/35 text-[11px] font-semibold text-violet-200 flex items-center gap-1 shrink-0"
-                title="Using Smart TV User-Agent for 10-foot living-room portals"
-              >
-                <Tv className="h-3 w-3" />
-                <span>TV UA</span>
-              </span>
-            )}
-
-            <button
-              type="button"
-              data-nav-item
-              onClick={() => {
-                uiAudio.playTabSwitch();
-                void onToggleFullscreen(true);
-              }}
-              className="px-3.5 py-1.5 rounded-xl bg-[#F1F5F9] hover:bg-white text-xs font-extrabold text-slate-950 flex items-center gap-1.5 transition"
-              title="Enter Seamless Borderless Fullscreen (F11 / Esc)"
-            >
-              <Maximize2 className="h-3.5 w-3.5" />
-              <span>Fullscreen</span>
-            </button>
-          </div>
-
           {showDrmNotice && drmService && (
-            <div className="rounded-2xl px-4 py-2.5 bg-amber-500/10 border border-amber-400/30 flex items-center justify-between gap-3 text-xs text-amber-100 shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="rounded-2xl px-4 py-2.5 bg-amber-500/10 border border-amber-400/30 flex items-center justify-between gap-3 text-xs lg:text-sm text-amber-100 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <Info className="h-4 w-4 text-amber-400 shrink-0" />
                 <span className="leading-snug">
                   <strong>{drmService} uses Widevine DRM.</strong> Standard Electron builds do not
@@ -514,11 +569,11 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                 type="button"
                 data-nav-item
                 onClick={() => setDismissedDrmServices((prev) => [...prev, drmService])}
-                className="p-1 rounded-lg hover:bg-white/10 text-amber-200/80 hover:text-white shrink-0"
+                className="p-2 rounded-xl hover:bg-white/10 text-amber-200/80 hover:text-white shrink-0"
                 aria-label="Dismiss Widevine DRM notice"
                 title="Dismiss notice"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
           )}
@@ -533,55 +588,55 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             fsHudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
         >
-          <div className="glass-panel rounded-full px-3 py-1.5 flex items-center gap-2 border border-white/20 shadow-2xl">
+          <div className="glass-panel rounded-full px-3.5 py-2 flex items-center gap-2 border border-white/20 shadow-2xl">
             <button
               type="button"
               data-nav-item
               onClick={() => webviewRef.current?.canGoBack() && webviewRef.current.goBack()}
-              className="p-1.5 rounded-full hover:bg-white/15 text-slate-200"
+              className="p-2 rounded-full hover:bg-white/15 text-slate-200"
               title="Back"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
+              <ArrowLeft className="h-4 w-4" />
             </button>
             <button
               type="button"
               data-nav-item
               onClick={() => webviewRef.current?.reload()}
-              className="p-1.5 rounded-full hover:bg-white/15 text-slate-200"
+              className="p-2 rounded-full hover:bg-white/15 text-slate-200"
               title="Reload"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw className="h-4 w-4" />
             </button>
             <button
               type="button"
               data-nav-item
               onClick={onToggleVirtualCursor}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 ${
-                virtualCursorEnabled ? 'bg-cyan-400 text-slate-950' : 'bg-white/10 text-slate-200'
+              className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
+                virtualCursorEnabled ? 'bg-[#F4F7FB] text-slate-950' : 'bg-white/10 text-slate-200'
               }`}
             >
-              <MousePointerClick className="h-3 w-3" />
+              <MousePointerClick className="h-3.5 w-3.5" />
               <span>Cursor</span>
             </button>
             <button
               type="button"
               data-nav-item
               onClick={() => onToggleFullscreen(false)}
-              className="px-3 py-1 rounded-full bg-rose-500/85 hover:bg-rose-500 text-white text-[11px] font-bold flex items-center gap-1"
+              className="px-3.5 py-1.5 rounded-full bg-rose-500/85 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5"
             >
-              <Minimize2 className="h-3 w-3" />
+              <Minimize2 className="h-3.5 w-3.5" />
               <span>Exit Fullscreen (Esc)</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Sandboxed Webview Viewport */}
+      {/* Sandboxed Webview Viewport (Reclaimed Full Console Height) */}
       <div
         className={
           isFullscreen
             ? 'w-full h-full bg-black'
-            : 'glass-panel rounded-3xl overflow-hidden flex-1 min-h-[420px] border border-white/10 bg-black'
+            : 'glass-panel rounded-[26px] overflow-hidden flex-1 min-h-[460px] border border-white/12 bg-black'
         }
       >
         <webview
@@ -596,6 +651,130 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
           className="w-full h-full"
         />
       </div>
+
+      {/* "More" Saved Sites Console Overlay (D-Pad Navigable, Closes with B / Esc) */}
+      <AnimatePresence>
+        {moreOpen && !isFullscreen && (
+          <motion.div
+            data-nav-overlay="true"
+            initial={reduceMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reduceMotion ? undefined : { opacity: 0 }}
+            transition={reduceMotion ? { duration: 0 } : { duration: 0.15 }}
+            onClick={() => {
+              uiAudio.playBack();
+              setMoreOpen(false);
+            }}
+            className="fixed inset-0 z-[75] flex items-center justify-center p-6 lg:p-12 bg-[#04060b]/76 backdrop-blur-md"
+          >
+            <motion.div
+              initial={reduceMotion ? false : { opacity: 0, transform: 'scale(0.96) translate3d(0, 10px, 0)' }}
+              animate={{ opacity: 1, transform: 'scale(1) translate3d(0, 0, 0)' }}
+              exit={reduceMotion ? undefined : { opacity: 0, transform: 'scale(0.97) translate3d(0, 6px, 0)' }}
+              transition={
+                reduceMotion ? { duration: 0 } : { duration: 0.19, ease: [0.23, 1, 0.32, 1] }
+              }
+              onClick={(e) => e.stopPropagation()}
+              className="glass-panel rounded-[28px] border border-white/16 p-6 lg:p-8 w-full max-w-3xl max-h-[80vh] flex flex-col gap-6 shadow-[0_32px_80px_rgba(0,0,0,0.88)]"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <AnimatedHeading
+                  as="h2"
+                  size="section"
+                  title="More Streaming Sites"
+                  subtitle="Pin your favorite 5 sites to the Stream Portal topbar in System Settings."
+                  icon={<Grid2x2 className="h-5 w-5 text-slate-200" />}
+                  reduceMotion={reduceMotion}
+                />
+                <button
+                  type="button"
+                  data-nav-item
+                  onClick={() => {
+                    uiAudio.playBack();
+                    setMoreOpen(false);
+                  }}
+                  aria-label="Close More Streaming Sites"
+                  className="console-btn glass-pill h-11 w-11 rounded-xl flex items-center justify-center text-slate-200 hover:text-white shrink-0"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 overflow-y-auto pr-1 py-1">
+                {overflowBookmarks.map((bm) => {
+                  const active = isBookmarkActive(bm, currentUrl);
+                  return (
+                    <button
+                      key={bm.id}
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playConfirm();
+                        navigatePortal(bm.url, bm.preferTvUserAgent);
+                        setMoreOpen(false);
+                      }}
+                      className={`console-tile console-btn rounded-2xl p-4 border text-left flex items-center gap-3.5 ${
+                        active
+                          ? 'bg-white/[0.16] border-white/40 text-[#F4F7FB]'
+                          : 'bg-[#07090e]/60 border-white/[0.11] text-slate-200 hover:border-white/28'
+                      }`}
+                    >
+                      <div
+                        className="h-11 w-11 rounded-xl border border-white/15 flex items-center justify-center shrink-0"
+                        style={{
+                          background: `linear-gradient(145deg, ${bm.accentColor}28, rgba(10, 14, 24, 0.8))`,
+                        }}
+                      >
+                        <PortalTileGlyph iconKey={bm.iconKey} name={bm.name} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-base font-extrabold text-[#F4F7FB] truncate">
+                          {bm.name}
+                        </div>
+                        <div className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5 truncate">
+                          <span
+                            className="h-1.5 w-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: bm.accentColor }}
+                          />
+                          <span>{bm.preferTvUserAgent ? 'Smart TV' : bm.category}</span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/10">
+                <button
+                  type="button"
+                  data-nav-item
+                  onClick={() => {
+                    uiAudio.playTabSwitch();
+                    setMoreOpen(false);
+                    onNavigate('settings');
+                  }}
+                  className="console-btn glass-pill px-4 py-2.5 rounded-xl text-sm font-bold text-[#F4F7FB] flex items-center gap-2"
+                >
+                  <Settings className="h-4 w-4 text-slate-300" />
+                  <span>Manage Connected Sites</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-nav-item
+                  onClick={() => {
+                    uiAudio.playBack();
+                    setMoreOpen(false);
+                  }}
+                  className="console-btn px-5 py-2.5 rounded-xl bg-[#F4F7FB] hover:bg-white text-slate-950 text-sm font-extrabold"
+                >
+                  Close (B)
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

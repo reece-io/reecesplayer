@@ -66,6 +66,7 @@ const api: ElectronAPI = {
   library: {
     getSnapshot: () => ipcRenderer.invoke('library:getSnapshot'),
     scanRoms: (platform?: ConsolePlatform) => ipcRenderer.invoke('library:scanRoms', platform),
+    flushMissingRoms: () => ipcRenderer.invoke('library:flushMissingRoms'),
     launchGame: (gameId: string, connectedControllerIds?: string[]) =>
       ipcRenderer.invoke('library:launchGame', gameId, connectedControllerIds),
     onGameExited: (cb) => {
@@ -81,6 +82,7 @@ const api: ElectronAPI = {
     pickSubtitleFile: () => ipcRenderer.invoke('library:pickSubtitleFile'),
     pickWallpaperFile: () => ipcRenderer.invoke('library:pickWallpaperFile'),
     scanMedia: () => ipcRenderer.invoke('library:scanMedia'),
+    clearMedia: () => ipcRenderer.invoke('library:clearMedia'),
     updateMediaProgress: (mediaId: string, pos: number, dur: number) =>
       ipcRenderer.invoke('library:updateMediaProgress', mediaId, pos, dur),
     saveSettings: (partial: Partial<AppSettings>) => ipcRenderer.invoke('library:saveSettings', partial),

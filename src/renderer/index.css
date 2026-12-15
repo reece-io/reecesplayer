@@ -3,23 +3,29 @@
 @tailwind utilities;
 
 :root {
-  --console-bg: #080a0f;
-  --console-surface: rgba(14, 18, 28, 0.72);
-  --console-surface-elevated: rgba(20, 26, 40, 0.86);
-  --console-text-primary: #f1f5f9;
-  --console-text-secondary: #94a3b8;
-  --console-border: rgba(255, 255, 255, 0.08);
+  --console-bg: #07090e;
+  --console-surface: rgba(14, 18, 28, 0.56);
+  --console-surface-strong: rgba(10, 13, 20, 0.72);
+  --console-text-primary: #f4f7fb;
+  --console-text-secondary: #9aa7ba;
+  --console-border: rgba(255, 255, 255, 0.1);
   --console-specular: rgba(255, 255, 255, 0.16);
+  --console-focus-ring: #f8fafc;
+  --console-focus-halo: rgba(248, 250, 252, 0.2);
+  --console-focus-glow: rgba(248, 250, 252, 0.26);
   --glass-blur: 14px;
   --glass-pill-blur: 10px;
-  --rail-focus-scale: 1.045;
+  --rail-focus-scale: 1.04;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
-  --accent-primary: #22d3ee;
-  --accent-secondary: #3b82f6;
-  --accent-glow: rgba(34, 211, 238, 0.38);
+  --accent-primary: #38bdf8;
+  --accent-secondary: #6366f1;
+  --accent-glow: rgba(56, 189, 248, 0.26);
 }
 
-/* Hardware-profile-aware backdrop blur for living-room GPUs */
+/* Hardware-profile-aware backdrop blur for R5 1600 + GT 1030 (2 GB VRAM) and beyond */
 [data-hw-profile='low-spec'] {
   --glass-blur: 6px;
   --glass-pill-blur: 4px;
@@ -31,8 +37,8 @@
 }
 
 [data-hw-profile='high-end'] {
-  --glass-blur: 24px;
-  --glass-pill-blur: 18px;
+  --glass-blur: 22px;
+  --glass-pill-blur: 16px;
 }
 
 [data-reduce-motion='true'] {
@@ -45,34 +51,35 @@
   --rail-focus-scale: 1;
 }
 
+/* Restrained accent tints (used subtly for active indicators & ambient lighting) */
 [data-accent='cyan'] {
-  --accent-primary: #22d3ee;
+  --accent-primary: #38bdf8;
   --accent-secondary: #3b82f6;
-  --accent-glow: rgba(34, 211, 238, 0.38);
+  --accent-glow: rgba(56, 189, 248, 0.26);
 }
 
 [data-accent='violet'] {
-  --accent-primary: #a855f7;
-  --accent-secondary: #ec4899;
-  --accent-glow: rgba(168, 85, 247, 0.38);
+  --accent-primary: #a78bfa;
+  --accent-secondary: #6366f1;
+  --accent-glow: rgba(167, 139, 250, 0.26);
 }
 
 [data-accent='emerald'] {
-  --accent-primary: #10b981;
+  --accent-primary: #34d399;
   --accent-secondary: #14b8a6;
-  --accent-glow: rgba(16, 185, 129, 0.38);
+  --accent-glow: rgba(52, 211, 153, 0.24);
 }
 
 [data-accent='amber'] {
-  --accent-primary: #f59e0b;
-  --accent-secondary: #f97316;
-  --accent-glow: rgba(245, 158, 11, 0.38);
+  --accent-primary: #fbbf24;
+  --accent-secondary: #f59e0b;
+  --accent-glow: rgba(251, 191, 36, 0.24);
 }
 
 [data-accent='rose'] {
   --accent-primary: #fb7185;
   --accent-secondary: #e11d48;
-  --accent-glow: rgba(251, 113, 133, 0.38);
+  --accent-glow: rgba(251, 113, 133, 0.24);
 }
 
 html,
@@ -96,12 +103,9 @@ body,
   -webkit-app-region: no-drag;
 }
 
-/* Deep cinema canvas with ambient radial vignette */
+/* Transparent root shell so DynamicBackground breathes cleanly behind smoked glass */
 .console-canvas {
-  background-color: var(--console-bg);
-  background-image:
-    radial-gradient(ellipse 80% 55% at 50% -10%, var(--accent-glow), transparent 68%),
-    radial-gradient(ellipse 90% 70% at 50% 110%, rgba(4, 6, 12, 0.92), transparent 60%);
+  background-color: transparent;
 }
 
 /* 10-foot living-room safe-zone horizontal spacing */
@@ -124,23 +128,23 @@ body,
   }
 }
 
-/* Console-grade obsidian layered glass panel with 1px specular top edge */
+/* Balanced translucent smoked-glass surfaces with 1px specular top edge */
 .glass-panel {
-  background: linear-gradient(160deg, rgba(20, 26, 40, 0.78), rgba(10, 13, 22, 0.88));
-  backdrop-filter: blur(var(--glass-blur)) saturate(145%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+  background: linear-gradient(165deg, rgba(17, 22, 34, 0.56), rgba(9, 12, 19, 0.68));
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
   border: 1px solid var(--console-border);
   box-shadow:
-    0 20px 44px -14px rgba(0, 0, 0, 0.72),
+    0 18px 40px -16px rgba(0, 0, 0, 0.72),
     inset 0 1px 0 var(--console-specular);
 }
 
 .glass-pill {
-  background: linear-gradient(180deg, rgba(24, 31, 48, 0.66), rgba(12, 16, 28, 0.74));
-  backdrop-filter: blur(var(--glass-pill-blur)) saturate(135%);
-  -webkit-backdrop-filter: blur(var(--glass-pill-blur)) saturate(135%);
+  background: linear-gradient(180deg, rgba(22, 27, 40, 0.52), rgba(12, 15, 24, 0.6));
+  backdrop-filter: blur(var(--glass-pill-blur)) saturate(125%);
+  -webkit-backdrop-filter: blur(var(--glass-pill-blur)) saturate(125%);
   border: 1px solid var(--console-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11);
 }
 
 /* Hidden scrollbars for living-room horizontal rails */
@@ -153,7 +157,7 @@ body,
   display: none;
 }
 
-/* Custom sleek vertical scrollbar */
+/* Subtle vertical scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -169,35 +173,141 @@ body,
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.42);
+  background: rgba(148, 163, 184, 0.4);
 }
 
-/* Gamepad & keyboard 10-foot spatial focus ring */
-[data-nav-item]:focus-visible,
-[data-nav-focused='true'] {
+/*
+ * Single, authoritative 10-foot focus treatment across ALL interactive controls.
+ * Layered modern console shading: crisp off-white specular rim + luminous outer halo + elevation shadow.
+ */
+[data-nav-item] {
   outline: none;
-  box-shadow:
-    0 0 0 2px rgba(241, 245, 249, 0.88),
-    0 0 0 4px var(--accent-primary),
-    0 12px 30px -6px var(--accent-glow);
-  border-color: var(--accent-primary) !important;
+  transition:
+    transform 140ms var(--ease-out),
+    border-color 140ms ease,
+    box-shadow 150ms var(--ease-out),
+    background-color 140ms ease,
+    color 120ms ease;
 }
 
-/* Subtle Z-axis scale lift for spatial rail tiles */
+[data-nav-item]:focus-visible,
+[data-nav-item][data-nav-focused='true'] {
+  outline: none !important;
+  border-color: rgba(248, 250, 252, 0.96) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.44),
+    0 0 0 2px var(--console-focus-ring),
+    0 0 0 6px var(--console-focus-halo),
+    0 0 28px -2px var(--console-focus-glow),
+    0 18px 36px -10px rgba(0, 0, 0, 0.86) !important;
+  position: relative;
+  z-index: 20;
+}
+
+/* Crisp 10-foot console button target sizing & tactile press/lift feedback */
+.console-btn {
+  min-height: 44px;
+}
+
+.console-btn:focus-visible,
+.console-btn[data-nav-focused='true'] {
+  transform: scale(1.02) translateY(-1px);
+}
+
+.console-btn:active {
+  transform: scale(0.98);
+}
+
+/* Subtle damped Z-axis lift for spatial rail tiles and covers */
 .console-tile {
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 180ms ease,
-    border-color 180ms ease;
+  transition:
+    transform 165ms var(--ease-out),
+    border-color 150ms ease,
+    box-shadow 165ms var(--ease-out);
   will-change: transform;
 }
 
 .console-tile:focus-visible,
 .console-tile[data-nav-focused='true'] {
-  transform: scale(var(--rail-focus-scale)) translateY(-2px);
-  z-index: 20;
+  transform: scale(var(--rail-focus-scale)) translateY(-3px);
 }
 
-[data-reduce-motion='true'] .console-tile {
-  transition: border-color 120ms ease;
+@media (hover: hover) and (pointer: fine) {
+  .console-tile:hover {
+    border-color: rgba(248, 250, 252, 0.34);
+  }
+}
+
+[data-reduce-motion='true'] [data-nav-item],
+[data-reduce-motion='true'] .console-tile,
+[data-reduce-motion='true'] .console-btn {
+  transition: border-color 100ms ease, background-color 100ms ease;
+  will-change: auto;
+}
+
+[data-reduce-motion='true'] .console-btn:focus-visible,
+[data-reduce-motion='true'] .console-btn[data-nav-focused='true'],
+[data-reduce-motion='true'] .console-btn:active,
+[data-reduce-motion='true'] .console-tile:focus-visible,
+[data-reduce-motion='true'] .console-tile[data-nav-focused='true'] {
+  transform: none;
+}
+
+/* GPU-composited PS5-style living-room light ribbon keyframes (transform-only) */
+@keyframes ps5-ribbon-a {
+  0% {
+    transform: translate3d(-6%, -3%, 0) rotate(-11deg) scale(1);
+  }
+  50% {
+    transform: translate3d(7%, 5%, 0) rotate(-6deg) scale(1.06);
+  }
+  100% {
+    transform: translate3d(-6%, -3%, 0) rotate(-11deg) scale(1);
+  }
+}
+
+@keyframes ps5-ribbon-b {
+  0% {
+    transform: translate3d(5%, 4%, 0) rotate(9deg) scale(1.04);
+  }
+  50% {
+    transform: translate3d(-7%, -4%, 0) rotate(14deg) scale(0.97);
+  }
+  100% {
+    transform: translate3d(5%, 4%, 0) rotate(9deg) scale(1.04);
+  }
+}
+
+@keyframes ps5-ribbon-c {
+  0% {
+    transform: translate3d(-4%, 6%, 0) rotate(-4deg) scale(1);
+  }
+  50% {
+    transform: translate3d(6%, -5%, 0) rotate(3deg) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-4%, 6%, 0) rotate(-4deg) scale(1);
+  }
+}
+
+.ps5-ribbon-motion-a {
+  animation: ps5-ribbon-a 28s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ps5-ribbon-motion-b {
+  animation: ps5-ribbon-b 34s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ps5-ribbon-motion-c {
+  animation: ps5-ribbon-c 42s ease-in-out infinite;
+  will-change: transform;
+}
+
+[data-reduce-motion='true'] .ps5-ribbon-motion-a,
+[data-reduce-motion='true'] .ps5-ribbon-motion-b,
+[data-reduce-motion='true'] .ps5-ribbon-motion-c {
+  animation: none !important;
   will-change: auto;
 }

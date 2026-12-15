@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   ArrowRight,
@@ -38,6 +38,7 @@ interface HomePageProps {
   onOpenMedia: (item: MediaFile) => void;
   onOpenStreamUrl: (url: string) => void;
   onNavigate: (tab: NavTab) => void;
+  onAmbientColorChange?: (color: string | null) => void;
 }
 
 const PLATFORM_META: Record<
@@ -156,6 +157,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenMedia,
   onOpenStreamUrl,
   onNavigate,
+  onAmbientColorChange,
 }) => {
   const skipMotion = classicUiMode || reduceMotion;
 
@@ -294,6 +296,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         artworkUrl: getCoverImageUrl(g.coverPath, g.title, g.platform),
         accentColor: pm.accent,
         footerRight: g.extension.replace('.', '').toUpperCase(),
+        isGameCover: true,
       });
     }
 
@@ -307,7 +310,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             subtitle: `${games.length} indexed across 5 consoles`,
             badge: 'RETRO VAULT',
             badgeTone: 'emerald',
-            glyph: <Gamepad2 className="h-5 w-5 text-emerald-300" />,
+            glyph: <Gamepad2 className="h-5 w-5 text-slate-200" />,
             accentColor: '#10b981',
           },
           hero: {
@@ -333,7 +336,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             subtitle: `${media.length} local video files`,
             badge: '4K MEDIA',
             badgeTone: 'cyan',
-            glyph: <Film className="h-5 w-5 text-cyan-300" />,
+            glyph: <Film className="h-5 w-5 text-slate-200" />,
             accentColor: '#22d3ee',
           },
           hero: {
@@ -357,7 +360,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             subtitle: `${installedEmulators} / ${emulators.length || 5} emulators ready`,
             badge: 'SYSTEM',
             badgeTone: 'amber',
-            glyph: <Wrench className="h-5 w-5 text-amber-300" />,
+            glyph: <Wrench className="h-5 w-5 text-slate-200" />,
             accentColor: '#f59e0b',
           },
           hero: {
@@ -399,6 +402,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         artworkUrl: getCoverImageUrl(g.coverPath, g.title, g.platform),
         accentColor: pm.accent,
         footerRight: g.extension.replace('.', '').toUpperCase(),
+        isGameCover: true,
       });
     }
 
@@ -489,7 +493,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           id: 'app:stream',
           title: 'Stream Portal',
           subtitle: 'Web & Ad Shield',
-          glyph: <Globe className="h-5 w-5 text-violet-300" />,
+          glyph: <Globe className="h-5 w-5 text-slate-200" />,
           accentColor: '#a855f7',
         },
         hero: {
@@ -511,7 +515,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           id: 'app:setup',
           title: 'Engine Setup',
           subtitle: `${installedEmulators}/${emulators.length || 5} Ready`,
-          glyph: <Wrench className="h-5 w-5 text-emerald-300" />,
+          glyph: <Wrench className="h-5 w-5 text-slate-200" />,
           accentColor: '#10b981',
         },
         hero: {
@@ -578,6 +582,10 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const [focusedHeroId, setFocusedHeroId] = useState<string | null>(null);
   const activeHero = (focusedHeroId ? heroMap.get(focusedHeroId) : null) ?? defaultHero;
+
+  useEffect(() => {
+    onAmbientColorChange?.(classicUiMode ? null : activeHero.accentColor ?? null);
+  }, [activeHero.accentColor, classicUiMode, onAmbientColorChange]);
 
   // Classic Dashboard Mode Revert Toggle (preserved cleanly)
   if (classicUiMode) {
@@ -694,7 +702,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         id="continue"
         title="Continue Playing & Watching"
         subtitle={recentMedia.length > 0 ? `${recentMedia.length} resumable videos` : undefined}
-        icon={<Clock className="h-4.5 w-4.5 text-cyan-400" />}
+        icon={<Clock className="h-4.5 w-4.5 text-slate-300" />}
         aspect="16:9"
         items={continueRailItems}
         activeId={activeHero.id}
@@ -707,7 +715,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         id="retro"
         title="Retro Consoles & Games"
         subtitle={`${games.length} titles · ${installedEmulators}/${emulators.length || 5} engines`}
-        icon={<Gamepad2 className="h-4.5 w-4.5 text-emerald-400" />}
+        icon={<Gamepad2 className="h-4.5 w-4.5 text-slate-300" />}
         aspect="2:3"
         actionLabel="Explore Vault"
         onAction={() => onNavigate('vault')}
@@ -722,7 +730,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         id="media"
         title="4K Local Media"
         subtitle={`${media.length} local files`}
-        icon={<Film className="h-4.5 w-4.5 text-violet-400" />}
+        icon={<Film className="h-4.5 w-4.5 text-slate-300" />}
         aspect="16:9"
         actionLabel="Open 4K Player"
         onAction={() => onNavigate('media')}
@@ -737,7 +745,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         id="portals"
         title="Streaming Portals & Hub Apps"
         subtitle="Ad-Shield & Smart TV Mode"
-        icon={<Tv className="h-4.5 w-4.5 text-rose-400" />}
+        icon={<Tv className="h-4.5 w-4.5 text-slate-300" />}
         aspect="1:1"
         actionLabel="Customize Tiles"
         onAction={() => onNavigate('settings')}

@@ -5,6 +5,7 @@ import { spawn } from 'child_process';
 import { BrowserWindow } from 'electron';
 import {
   ConsolePlatform,
+  FlushMissingRomsResult,
   GameLaunchResult,
   GameRom,
   MediaFile,
@@ -170,6 +171,25 @@ export class LibraryManager {
     );
     this.configStore.setGames(merged);
     return merged;
+  }
+
+  flushMissingRoms(): FlushMissingRomsResult {
+    const existing = this.configStore.getGames();
+    const kept = existing.filter((game) => Boolean(game.filePath && fs.existsSync(game.filePath)));
+    const removedCount = existing.length - kept.length;
+    if (removedCount > 0) {
+      this.configStore.setGames(kept);
+    }
+    return {
+      removedCount,
+      remainingCount: kept.length,
+      games: kept,
+    };
+  }
+
+  clearMediaLibrary(): MediaFile[] {
+    this.configStore.setMedia([]);
+    return [];
   }
 
   scanMedia(): MediaFile[] {

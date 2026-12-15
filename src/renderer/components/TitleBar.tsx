@@ -5,7 +5,7 @@ import {
   Minimize2,
   Minus,
   MousePointerClick,
-  Sparkles,
+  Play,
   X,
 } from 'lucide-react';
 
@@ -31,22 +31,16 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   }, []);
 
   return (
-    <header className="app-drag h-11 px-4 flex items-center justify-between border-b border-white/10 bg-[#070a14]/70 backdrop-blur-xl select-none z-40 shrink-0">
+    <header className="app-drag h-11 px-4 flex items-center justify-between border-b border-white/[0.08] bg-[#07090e]/62 backdrop-blur-xl select-none z-40 shrink-0">
       <div className="flex items-center gap-3">
-        <div
-          className="h-6 w-6 rounded-lg flex items-center justify-center shadow-glow"
-          style={{
-            background:
-              'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))',
-          }}
-        >
-          <Sparkles className="h-3.5 w-3.5 text-slate-950" />
+        <div className="h-6 w-6 rounded-lg bg-white/[0.11] border border-white/20 flex items-center justify-center">
+          <Play className="h-3 w-3 text-[#F4F7FB] fill-current ml-0.5" />
         </div>
         <div className="flex items-baseline gap-2">
-          <span className="text-sm font-bold tracking-wide text-slate-100">
+          <span className="text-sm font-bold tracking-wide text-[#F4F7FB]">
             REECE&apos;S PLAYER
           </span>
-          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/5 text-slate-400 border border-white/10">
+          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-400 border border-white/10">
             4K HUB v{appVersion}
           </span>
         </div>
@@ -58,20 +52,20 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             type="button"
             data-nav-item
             onClick={onToggleVirtualCursor}
-            title="Click or press R3 on controller to toggle Virtual Cursor"
+            title="Click or press Start + Select (or R3) on controller to toggle Virtual Cursor"
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition ${
               virtualCursorEnabled
-                ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
-                : 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
+                ? 'bg-[#F4F7FB] border-white text-slate-950 font-semibold'
+                : 'bg-white/[0.06] border-white/14 text-slate-200 hover:bg-white/[0.1]'
             }`}
           >
             {virtualCursorEnabled ? (
               <MousePointerClick className="h-3.5 w-3.5" />
             ) : (
-              <Gamepad2 className="h-3.5 w-3.5" />
+              <Gamepad2 className="h-3.5 w-3.5 text-emerald-400" />
             )}
             <span>
-              {virtualCursorEnabled ? 'Virtual Cursor Active (R3)' : 'XInput Ready'}
+              {virtualCursorEnabled ? 'Virtual Cursor Active' : 'XInput Ready'}
             </span>
           </button>
         ) : (

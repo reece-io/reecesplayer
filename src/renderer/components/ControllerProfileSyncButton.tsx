@@ -39,8 +39,8 @@ export const ControllerProfileSyncButton: React.FC<ControllerProfileSyncButtonPr
 
   const className =
     variant === 'primary'
-      ? 'px-3.5 py-2 rounded-xl bg-cyan-400 text-slate-950 text-xs font-bold shrink-0 hover:brightness-110 flex items-center gap-1.5 disabled:opacity-60'
-      : 'px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white flex items-center gap-1.5 disabled:opacity-60';
+      ? 'px-3.5 py-2 rounded-xl bg-[#F4F7FB] text-slate-950 text-xs font-extrabold shrink-0 hover:bg-white flex items-center gap-1.5 disabled:opacity-60 transition'
+      : 'px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-[#F4F7FB] flex items-center gap-1.5 disabled:opacity-60 transition';
 
   return (
     <button
@@ -52,11 +52,11 @@ export const ControllerProfileSyncButton: React.FC<ControllerProfileSyncButtonPr
     >
       {busy ? (
         <Loader2
-          className={`h-3.5 w-3.5 animate-spin ${variant === 'primary' ? 'text-slate-950' : 'text-cyan-300'}`}
+          className={`h-3.5 w-3.5 animate-spin ${variant === 'primary' ? 'text-slate-950' : 'text-slate-200'}`}
         />
       ) : (
         <RefreshCw
-          className={`h-3.5 w-3.5 ${variant === 'primary' ? 'text-slate-950' : 'text-cyan-300'}`}
+          className={`h-3.5 w-3.5 ${variant === 'primary' ? 'text-slate-950' : 'text-slate-200'}`}
         />
       )}
       <span>{label}</span>

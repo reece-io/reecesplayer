@@ -4,6 +4,7 @@ import { uiAudio } from '../utils/uiAudio';
 
 interface ConsoleActionBarProps {
   activeTab: NavTab;
+  virtualCursorEnabled?: boolean;
   onQuickSearch: () => void;
   onOpenControlCenter: () => void;
   onCycleTab: (delta: number) => void;
@@ -12,111 +13,114 @@ interface ConsoleActionBarProps {
 }
 
 const CONTEXT_ACTION_HINT: Record<NavTab, { keyLabel: string; text: string }> = {
-  home: { keyLabel: 'D-Pad', text: 'Browse Spatial Rails' },
-  vault: { keyLabel: 'Y', text: 'Filter Retro Library' },
+  home: { keyLabel: 'START + SELECT', text: 'Virtual Cursor' },
+  vault: { keyLabel: 'Y', text: 'Filter Library' },
   media: { keyLabel: 'Space / ← →', text: 'Play & Seek ±10s' },
-  stream: { keyLabel: 'R3', text: 'Toggle Virtual Cursor' },
-  setup: { keyLabel: 'A', text: 'Install & Configure Runtimes' },
-  settings: { keyLabel: '← →', text: 'Adjust Profiles & Sliders' },
+  stream: { keyLabel: 'START + SELECT', text: 'Virtual Cursor' },
+  setup: { keyLabel: 'A', text: 'Install Runtime' },
+  settings: { keyLabel: '← →', text: 'Adjust Sliders' },
 };
+
+const KEY_CAP =
+  'h-6 min-w-[24px] px-2 rounded-md bg-white/[0.12] border border-white/[0.18] font-mono text-[11px] font-bold text-[#F4F7FB] inline-flex items-center justify-center';
 
 export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
   activeTab,
+  virtualCursorEnabled = false,
   onQuickSearch,
   onOpenControlCenter,
   onCycleTab,
   onToggleFullscreen,
   onBack,
 }) => {
-  const contextHint = CONTEXT_ACTION_HINT[activeTab];
+  const contextHint = virtualCursorEnabled
+    ? { keyLabel: 'STICK + A', text: 'Aim & Click · B to Exit Cursor' }
+    : CONTEXT_ACTION_HINT[activeTab];
+
+  const backLabel = virtualCursorEnabled
+    ? 'Exit Cursor'
+    : activeTab === 'home'
+    ? 'Back'
+    : 'Exit to Home';
 
   return (
-    <footer className="console-safe-x h-11 flex items-center justify-between gap-4 border-t border-white/[0.08] bg-[#080a0f]/86 backdrop-blur-xl select-none z-30 shrink-0">
-      <div className="flex items-center gap-4 text-xs text-slate-300 overflow-x-auto console-rail-scroll">
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="h-5 min-w-[20px] px-1.5 rounded-full bg-emerald-400/20 border border-emerald-400/45 text-emerald-300 font-bold text-[10px] inline-flex items-center justify-center">
-            A
-          </span>
-          <span className="font-medium text-slate-200">Select</span>
+    <footer className="console-safe-x h-12 flex items-center justify-between gap-4 border-t border-white/[0.08] bg-[#07090e]/64 backdrop-blur-[var(--glass-blur)] select-none z-30 shrink-0">
+      <div className="flex items-center gap-3 text-xs lg:text-sm text-slate-200 overflow-x-auto console-rail-scroll py-1">
+        <div className="flex items-center gap-2 shrink-0 px-1">
+          <span className={KEY_CAP}>A</span>
+          <span className="font-semibold text-[#F4F7FB]">Select</span>
         </div>
 
         <button
           type="button"
+          data-nav-item
           onClick={() => {
             uiAudio.playBack();
             onBack();
           }}
-          className="flex items-center gap-1.5 shrink-0 hover:text-white transition"
+          className="flex items-center gap-2 shrink-0 px-2.5 py-1 rounded-lg hover:bg-white/[0.08] hover:text-white"
         >
-          <span className="h-5 min-w-[20px] px-1.5 rounded-full bg-rose-400/20 border border-rose-400/45 text-rose-300 font-bold text-[10px] inline-flex items-center justify-center">
-            B
-          </span>
-          <span className="font-medium">Back</span>
+          <span className={KEY_CAP}>B</span>
+          <span className="font-semibold">{backLabel}</span>
         </button>
 
         <button
           type="button"
+          data-nav-item
           onClick={() => {
             uiAudio.playConfirm();
             onQuickSearch();
           }}
-          className="flex items-center gap-1.5 shrink-0 hover:text-white transition"
+          className="flex items-center gap-2 shrink-0 px-2.5 py-1 rounded-lg hover:bg-white/[0.08] hover:text-white"
         >
-          <span className="h-5 min-w-[20px] px-1.5 rounded-full bg-amber-400/20 border border-amber-400/45 text-amber-300 font-bold text-[10px] inline-flex items-center justify-center">
-            Y
-          </span>
-          <span className="font-medium">Quick Search</span>
+          <span className={KEY_CAP}>Y</span>
+          <span className="font-semibold">Search</span>
         </button>
 
         <button
           type="button"
+          data-nav-item
           onClick={() => {
             uiAudio.playTabSwitch();
             onOpenControlCenter();
           }}
-          className="flex items-center gap-1.5 shrink-0 hover:text-white transition"
+          className="flex items-center gap-2 shrink-0 px-2.5 py-1 rounded-lg hover:bg-white/[0.08] hover:text-white"
         >
-          <span className="px-1.5 py-0.5 rounded-md bg-white/10 border border-white/15 font-mono text-[10px] font-bold text-slate-200">
-            START
-          </span>
-          <span className="font-medium">Control Center</span>
+          <span className={KEY_CAP}>START</span>
+          <span className="font-semibold">Control Center</span>
         </button>
 
         <button
           type="button"
+          data-nav-item
           onClick={() => {
             uiAudio.playTabSwitch();
             onCycleTab(1);
           }}
-          className="hidden md:flex items-center gap-1.5 shrink-0 hover:text-white transition"
+          className="hidden md:flex items-center gap-2 shrink-0 px-2.5 py-1 rounded-lg hover:bg-white/[0.08] hover:text-white"
         >
-          <span className="px-1.5 py-0.5 rounded-md bg-white/10 border border-white/15 font-mono text-[10px] font-bold text-cyan-300">
-            LB / RB
-          </span>
-          <span className="font-medium">Switch Hub</span>
+          <span className={KEY_CAP}>LB / RB</span>
+          <span className="font-semibold">Switch App</span>
         </button>
       </div>
 
-      <div className="hidden sm:flex items-center gap-3 text-xs text-slate-400 shrink-0">
-        <div className="flex items-center gap-1.5">
-          <span className="px-1.5 py-0.5 rounded-md bg-white/[0.07] border border-white/10 font-mono text-[10px] text-cyan-200">
-            {contextHint.keyLabel}
-          </span>
-          <span className="text-slate-300">{contextHint.text}</span>
+      <div className="hidden sm:flex items-center gap-3 text-xs lg:text-sm text-slate-200 shrink-0">
+        <div className="flex items-center gap-2">
+          <span className={KEY_CAP}>{contextHint.keyLabel}</span>
+          <span className="font-medium">{contextHint.text}</span>
         </div>
 
         <button
           type="button"
+          data-nav-item
           onClick={() => {
             uiAudio.playTabSwitch();
             onToggleFullscreen();
           }}
-          className="hidden lg:flex items-center gap-1.5 hover:text-white transition pl-3 border-l border-white/10"
+          className="hidden lg:flex items-center gap-2 px-2.5 py-1 rounded-lg hover:bg-white/[0.08] hover:text-white border-l border-white/10 pl-3"
         >
-          <span className="px-1.5 py-0.5 rounded-md bg-white/[0.07] border border-white/10 font-mono text-[10px] text-violet-300">
-            F11 / Select
-          </span>
-          <span>Fullscreen</span>
+          <span className={KEY_CAP}>F11</span>
+          <span className="font-semibold">Fullscreen</span>
         </button>
       </div>
     </footer>

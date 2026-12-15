@@ -534,6 +534,10 @@ function registerIpcHandlers(): void {
     return libraryManager.scanRoms(platform);
   });
 
+  ipcMain.handle('library:flushMissingRoms', () => {
+    return libraryManager.flushMissingRoms();
+  });
+
   ipcMain.handle(
     'library:launchGame',
     (_event, gameId: string, connectedControllerIds?: string[]) => {
@@ -615,6 +619,10 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('library:scanMedia', () => {
     return libraryManager.scanMedia();
+  });
+
+  ipcMain.handle('library:clearMedia', () => {
+    return libraryManager.clearMediaLibrary();
   });
 
   ipcMain.handle(

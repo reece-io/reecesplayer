@@ -3,6 +3,7 @@ import {
   ControllerMapping,
   HardwareProfileId,
   HardwareProfilePreset,
+  VirtualCursorSettings,
 } from './types';
 
 export const DEFAULT_HARDWARE_PROFILE: HardwareProfileId = 'balanced-1030';
@@ -59,8 +60,14 @@ export const DEFAULT_CONTROLLER_MAPPING: ControllerMapping = {
   nextTab: 'RB / R1',
   quickSearch: 'Y / Triangle',
   quickMenu: 'Start / Options',
-  virtualCursorToggle: 'RS Click / R3',
+  virtualCursorToggle: 'Start + Select / R3',
   deadzone: 0.25,
+};
+
+export const DEFAULT_VIRTUAL_CURSOR_SETTINGS: VirtualCursorSettings = {
+  size: 'large',
+  glow: 'balanced',
+  style: 'console-ring',
 };
 
 export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSettings {
@@ -101,6 +108,10 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     controllerMapping: {
       ...DEFAULT_CONTROLLER_MAPPING,
       ...(overrides?.controllerMapping ?? {}),
+    },
+    virtualCursor: {
+      ...DEFAULT_VIRTUAL_CURSOR_SETTINGS,
+      ...(overrides?.virtualCursor ?? {}),
     },
     xboxMcpxPath: overrides?.xboxMcpxPath ?? '',
     xboxBiosPath: overrides?.xboxBiosPath ?? '',

@@ -10,7 +10,6 @@ import {
   Loader2,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Wrench,
 } from 'lucide-react';
 import {
@@ -24,6 +23,7 @@ import {
   XboxSystemStatus,
 } from '@shared/types';
 import { XboxIcon } from '../components/XboxIcon';
+import { AnimatedHeading } from '../components/AnimatedHeading';
 import { XboxSystemFilesCard } from '../components/XboxSystemFilesCard';
 import { ControllerProfileSyncButton } from '../components/ControllerProfileSyncButton';
 
@@ -108,30 +108,35 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
   return (
     <div className="space-y-6 pb-10">
       {/* Header */}
-      <div className="glass-panel rounded-[26px] p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-300 mb-1">
-            <Wrench className="h-3.5 w-3.5" />
-            <span>Automated Portable Runtime &amp; Media Manager</span>
-          </div>
-          <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight text-[#F1F5F9]">
-            Engine Setup &amp; Dependencies
-          </h1>
-          <p className="text-xs lg:text-sm text-slate-400 mt-1">
-            Downloads, extracts, and configures portable emulators, FFmpeg/mpv media engines, and
-            SDL controller databases in{' '}
-            <code className="font-mono text-slate-300">{runtimesDir || './runtimes/'}</code>
-          </p>
-        </div>
+      <div className="glass-panel rounded-[26px] px-6 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <AnimatedHeading
+          as="h1"
+          size="app"
+          title="Engine Setup & Dependencies"
+          reduceMotion={reduceMotion}
+          eyebrow={
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">
+              <Wrench className="h-3.5 w-3.5 text-slate-300" />
+              <span>Portable Runtime &amp; Media Manager</span>
+            </div>
+          }
+          subtitle={
+            <>
+              Downloads, extracts, and configures portable emulators, FFmpeg/mpv media engines, and
+              SDL controller databases in{' '}
+              <code className="font-mono text-slate-300">{runtimesDir || './runtimes/'}</code>
+            </>
+          }
+        />
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             data-nav-item
             onClick={() => window.electronAPI.emulators.openRuntimesFolder()}
-            className="glass-pill px-4 py-2.5 rounded-2xl text-xs lg:text-sm font-semibold text-slate-200 hover:border-white/25 flex items-center gap-2 transition"
+            className="console-btn glass-pill px-4 py-2.5 rounded-2xl text-sm font-bold text-slate-200 hover:border-white/25 flex items-center gap-2"
           >
-            <FolderOpen className="h-4 w-4 text-amber-300" />
+            <FolderOpen className="h-4 w-4 text-slate-300" />
             <span>Open ./runtimes/</span>
           </button>
 
@@ -139,9 +144,9 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
             type="button"
             data-nav-item
             onClick={onRefreshStatuses}
-            className="glass-pill px-4 py-2.5 rounded-2xl text-xs lg:text-sm font-semibold text-slate-200 hover:border-white/25 flex items-center gap-2 transition"
+            className="console-btn glass-pill px-4 py-2.5 rounded-2xl text-sm font-bold text-slate-200 hover:border-white/25 flex items-center gap-2"
           >
-            <RefreshCw className="h-4 w-4 text-cyan-300" />
+            <RefreshCw className="h-4 w-4 text-slate-300" />
             <span>Recheck</span>
           </button>
 
@@ -150,12 +155,12 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
             data-nav-item
             disabled={busyTarget !== null}
             onClick={handleInstallAll}
-            className="px-5 py-2.5 rounded-2xl bg-[#F1F5F9] hover:bg-white text-sm font-extrabold text-slate-950 flex items-center gap-2 transition disabled:opacity-60"
+            className="console-btn px-6 py-2.5 rounded-2xl bg-[#F4F7FB] hover:bg-white text-sm lg:text-base font-extrabold text-slate-950 flex items-center gap-2 disabled:opacity-60"
           >
             {busyTarget === 'all' ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Sparkles className="h-4 w-4" />
+              <Download className="h-4 w-4" />
             )}
             <span>Install / Update All</span>
           </button>
@@ -165,14 +170,14 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
       {/* Active Progress Bar */}
       {busyTarget !== null && progress && (
         <motion.div
-          initial={reduceMotion ? false : { opacity: 0, y: -6 }}
+          initial={reduceMotion ? false : { opacity: 0, y: -4 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={reduceMotion ? { duration: 0 } : undefined}
-          className="glass-panel rounded-2xl p-4 border border-cyan-400/35 space-y-2.5"
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
+          className="glass-panel rounded-2xl p-4 border border-white/20 space-y-2.5"
         >
           <div className="flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2 font-semibold text-cyan-200">
-              <Loader2 className="h-4 w-4 animate-spin text-cyan-400" />
+            <div className="flex items-center gap-2 font-semibold text-[#F4F7FB]">
+              <Loader2 className="h-4 w-4 animate-spin text-slate-200" />
               <span>{progress.message}</span>
             </div>
             <div className="font-mono text-slate-300">
@@ -182,9 +187,9 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
               {progress.percent}%
             </div>
           </div>
-          <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+          <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-violet-500 transition-all duration-300"
+              className="h-full rounded-full bg-[#F4F7FB] transition-all duration-300"
               style={{ width: `${Math.max(4, progress.percent)}%` }}
             />
           </div>
@@ -255,16 +260,16 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
             <div
               className={`h-11 w-11 rounded-2xl flex items-center justify-center shrink-0 border ${
                 controllerDb?.installed
-                  ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
-                  : 'bg-cyan-500/15 border-cyan-400/30 text-cyan-300'
+                  ? 'bg-emerald-500/12 border-emerald-400/30 text-emerald-300'
+                  : 'bg-white/[0.06] border-white/14 text-slate-200'
               }`}
             >
               <Gamepad2 className="h-5 w-5" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-sm font-bold text-white">SDL GameControllerDB</h2>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-white/5 border-white/15 text-cyan-300">
+                <h2 className="text-sm font-bold text-[#F4F7FB]">SDL GameControllerDB</h2>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-white/[0.06] border-white/14 text-slate-200">
                   {controllerDb?.installed
                     ? `${controllerDb.mappingCount} Mappings`
                     : 'Not Synced'}
@@ -290,7 +295,7 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
       {/* Universal 4K Media Runtimes (FFmpeg + mpv) */}
       <div className="space-y-3">
         <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-          <Film className="h-4 w-4 text-violet-400" />
+          <Film className="h-4 w-4 text-slate-300" />
           <span>Universal Media Engines</span>
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -304,16 +309,16 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-[11px] font-mono uppercase text-violet-300">
+                      <div className="text-[11px] font-mono uppercase text-slate-400">
                         {rt.sourceRepo}
                       </div>
-                      <h3 className="text-base font-bold text-white">{rt.name}</h3>
+                      <h3 className="text-base font-bold text-[#F4F7FB]">{rt.name}</h3>
                     </div>
                     <span
                       className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
                         rt.installed
                           ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
-                          : 'bg-slate-800/80 border-white/10 text-slate-400'
+                          : 'bg-white/[0.06] border-white/12 text-slate-400'
                       }`}
                     >
                       {rt.installed ? rt.version || 'Installed' : 'Not Installed'}
@@ -330,8 +335,8 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
                     onClick={() => handleInstallMediaRuntime(rt.id)}
                     className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition disabled:opacity-50 ${
                       rt.installed
-                        ? 'bg-white/10 hover:bg-white/15 text-white border border-white/10'
-                        : 'bg-violet-400 hover:bg-violet-300 text-slate-950'
+                        ? 'bg-white/10 hover:bg-white/15 text-[#F4F7FB] border border-white/12'
+                        : 'bg-[#F4F7FB] hover:bg-white text-slate-950 font-extrabold'
                     }`}
                   >
                     {isBusy ? (
@@ -351,7 +356,7 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
       {/* Retro Emulator Cards */}
       <div className="space-y-3">
         <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-          <Gamepad2 className="h-4 w-4 text-cyan-400" />
+          <Gamepad2 className="h-4 w-4 text-slate-300" />
           <span>Retro Console Emulators</span>
         </h2>
 
@@ -360,10 +365,10 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
             type="button"
             data-nav-item
             onClick={() => setEngineFilter('all')}
-            className={`px-3.5 py-1.5 rounded-2xl text-xs font-semibold border transition ${
+            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition ${
               engineFilter === 'all'
-                ? 'text-white border-cyan-400/50 bg-cyan-500/20'
-                : 'text-slate-400 border-white/10 bg-white/5 hover:text-white'
+                ? 'text-[#F4F7FB] border-white/35 bg-white/[0.16]'
+                : 'glass-pill text-slate-300 hover:text-white'
             }`}
           >
             All Consoles
@@ -376,17 +381,13 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
                 type="button"
                 data-nav-item
                 onClick={() => setEngineFilter(emu.id)}
-                className={`px-3.5 py-1.5 rounded-2xl text-xs font-semibold border flex items-center gap-1.5 transition ${
-                  emu.id === 'xbox'
-                    ? isActive
-                      ? 'text-white border-emerald-400/60 bg-emerald-500/25 shadow-[0_0_16px_rgba(16,124,16,0.35)]'
-                      : 'text-emerald-200/80 border-emerald-400/25 bg-emerald-500/10 hover:text-white'
-                    : isActive
-                    ? 'text-white border-cyan-400/50 bg-cyan-500/20'
-                    : 'text-slate-400 border-white/10 bg-white/5 hover:text-white'
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-1.5 transition ${
+                  isActive
+                    ? 'text-[#F4F7FB] border-white/35 bg-white/[0.16]'
+                    : 'glass-pill text-slate-300 hover:text-white'
                 }`}
               >
-                {emu.id === 'xbox' && <XboxIcon className="h-3.5 w-3.5 text-emerald-300" />}
+                {emu.id === 'xbox' && <XboxIcon className="h-3.5 w-3.5 text-emerald-400" />}
                 <span>{emu.name}</span>
               </button>
             );
@@ -401,29 +402,21 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
             return (
               <div
                 key={emu.id}
-                className={`glass-panel rounded-3xl p-5 flex flex-col justify-between gap-4 border ${
-                  emu.id === 'xbox'
-                    ? 'border-emerald-400/30 shadow-[0_0_28px_rgba(16,124,16,0.18)]'
-                    : 'border-white/10'
-                }`}
+                className="glass-panel rounded-3xl p-5 flex flex-col justify-between gap-4 border border-white/10"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5">
                       {emu.id === 'xbox' && (
-                        <div className="h-9 w-9 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
+                        <div className="h-9 w-9 rounded-2xl bg-white/[0.07] border border-white/14 flex items-center justify-center text-emerald-400 shrink-0">
                           <XboxIcon className="h-5 w-5" />
                         </div>
                       )}
                       <div>
-                        <div
-                          className={`text-[11px] font-mono uppercase tracking-wider ${
-                            emu.id === 'xbox' ? 'text-emerald-300' : 'text-cyan-300'
-                          }`}
-                        >
+                        <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
                           {emu.name}
                         </div>
-                        <h3 className="text-lg font-bold text-white">{emu.emulatorName}</h3>
+                        <h3 className="text-lg font-bold text-[#F4F7FB]">{emu.emulatorName}</h3>
                       </div>
                     </div>
 
@@ -432,7 +425,7 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
                         className={`px-2.5 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1.5 ${
                           emu.installed
                             ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
-                            : 'bg-slate-800/80 border-white/10 text-slate-400'
+                            : 'bg-white/[0.06] border-white/12 text-slate-400'
                         }`}
                       >
                         {emu.installed ? (
@@ -445,7 +438,7 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
                         )}
                       </span>
                       {emu.installed && emu.controllerConfigured && (
-                        <span className="text-[10px] font-mono text-cyan-300">
+                        <span className="text-[10px] font-mono text-slate-300">
                           Pad Auto-Configured
                         </span>
                       )}
@@ -469,14 +462,14 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
                     />
                   )}
 
-                  <div className="rounded-xl bg-black/30 border border-white/5 p-3 space-y-1 text-[11px] font-mono">
+                  <div className="rounded-xl bg-black/30 border border-white/[0.07] p-3 space-y-1 text-[11px] font-mono">
                     <div className="flex justify-between gap-2">
                       <span className="text-slate-500">Version:</span>
                       <span className="text-slate-200">{emu.version || '—'}</span>
                     </div>
                     <div className="flex justify-between gap-2">
                       <span className="text-slate-500">Source:</span>
-                      <span className="text-cyan-300/90">{emu.sourceRepo}</span>
+                      <span className="text-slate-300">{emu.sourceRepo}</span>
                     </div>
                     <div className="flex justify-between gap-2">
                       <span className="text-slate-500">Formats:</span>
@@ -503,8 +496,8 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
                     onClick={() => handleInstallOne(emu.id)}
                     className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition disabled:opacity-50 ${
                       emu.installed
-                        ? 'bg-white/10 hover:bg-white/15 text-white border border-white/10'
-                        : 'bg-cyan-400 hover:bg-cyan-300 text-slate-950'
+                        ? 'bg-white/10 hover:bg-white/15 text-[#F4F7FB] border border-white/12'
+                        : 'bg-[#F4F7FB] hover:bg-white text-slate-950 font-extrabold'
                     }`}
                   >
                     {isThisBusy ? (

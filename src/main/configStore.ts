@@ -146,22 +146,15 @@ export class ConfigStore {
     this.data = this.load();
   }
 
-  private mergeBookmarks(existing: StreamBookmark[]): StreamBookmark[] {
-    const byId = new Map(existing.map((b) => [b.id, b]));
-    const merged: StreamBookmark[] = [];
-    for (const def of DEFAULT_BOOKMARKS) {
-      const prev = byId.get(def.id);
-      if (prev) {
-        merged.push({ ...def, ...prev });
-        byId.delete(def.id);
-      } else {
-        merged.push(def);
+  private normalizeBookmarks(existing: StreamBookmark[]): StreamBookmark[] {
+    const defaultsById = new Map(DEFAULT_BOOKMARKS.map((b) => [b.id, b]));
+    return existing.map((item) => {
+      const def = defaultsById.get(item.id);
+      if (def) {
+        return { ...def, ...item };
       }
-    }
-    for (const custom of byId.values()) {
-      merged.push({ showOnHome: true, iconKey: 'custom', ...custom });
-    }
-    return merged;
+      return { showOnHome: true, iconKey: 'custom', ...item };
+    });
   }
 
   private load(): AppDataSnapshot {
@@ -191,6 +184,30 @@ export class ConfigStore {
         if (mergedControllerMapping.quickMenu === 'Y / Triangle') {
           mergedControllerMapping.quickMenu = defaultSettings.controllerMapping.quickMenu;
         }
+        // Migrate earlier virtual cursor label to reflect Start + Select chord + R3 support.
+        if (mergedControllerMapping.virtualCursorToggle === 'RS Click / R3') {
+          mergedControllerMapping.virtualCursorToggle =
+            defaultSettings.controllerMapping.virtualCursorToggle;
+        }
+
+        const savedCursor = parsed.settings?.virtualCursor;
+        const validSizes = ['small', 'medium', 'large', 'tv-xl'];
+        const validGlows = ['subtle', 'balanced', 'vivid'];
+        const validStyles = ['console-ring', 'modern-pointer', 'precision-dot', 'luminous-halo'];
+        const mergedVirtualCursor = {
+          size:
+            savedCursor?.size && validSizes.includes(savedCursor.size)
+              ? savedCursor.size
+              : defaultSettings.virtualCursor.size,
+          glow:
+            savedCursor?.glow && validGlows.includes(savedCursor.glow)
+              ? savedCursor.glow
+              : defaultSettings.virtualCursor.glow,
+          style:
+            savedCursor?.style && validStyles.includes(savedCursor.style)
+              ? savedCursor.style
+              : defaultSettings.virtualCursor.style,
+        };
 
         return {
           settings: {
@@ -204,13 +221,13 @@ export class ConfigStore {
               ...(parsed.settings?.romDirectories ?? {}),
             },
             controllerMapping: mergedControllerMapping,
+            virtualCursor: mergedVirtualCursor,
           },
           games: Array.isArray(parsed.games) ? parsed.games : [],
           media: Array.isArray(parsed.media) ? parsed.media : [],
-          bookmarks:
-            Array.isArray(parsed.bookmarks) && parsed.bookmarks.length > 0
-              ? this.mergeBookmarks(parsed.bookmarks)
-              : DEFAULT_BOOKMARKS,
+          bookmarks: Array.isArray(parsed.bookmarks)
+            ? this.normalizeBookmarks(parsed.bookmarks)
+            : DEFAULT_BOOKMARKS,
         };
       }
     } catch (err) {
@@ -249,6 +266,10 @@ export class ConfigStore {
       controllerMapping: {
         ...current.controllerMapping,
         ...(partial.controllerMapping ?? {}),
+      },
+      virtualCursor: {
+        ...current.virtualCursor,
+        ...(partial.virtualCursor ?? {}),
       },
     };
     this.saveData(this.data);
