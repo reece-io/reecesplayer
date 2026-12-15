@@ -50,7 +50,7 @@ export const CONSOLE_APP_META: Record<Exclude<NavTab, 'home'>, ConsoleAppMeta> =
   },
   games: {
     id: 'games',
-    name: 'Browser Games (Beta)',
+    name: 'Browser Games',
     tagline: 'Poki · CrazyGames · itch.io · Armor · Coolmath',
     accent: '#f472b6',
     icon: Joystick,

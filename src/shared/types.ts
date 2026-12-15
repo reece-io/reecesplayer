@@ -89,6 +89,14 @@ export interface DetectedHardwareReport {
   };
 }
 
+export type CyberWallpaperId =
+  | 'cyber-neon-citadel'
+  | 'cyber-orbital-station'
+  | 'cyber-horizon'
+  | 'cyber-nebula-spire'
+  | 'cyber-holo-skyline'
+  | 'cyber-quantum-monolith';
+
 export type BackgroundPreset =
   | 'silk-ribbons'
   | 'space-starfield'
@@ -97,7 +105,32 @@ export type BackgroundPreset =
   | 'floating-bokeh'
   | 'constellations'
   | 'obsidian-minimal'
+  | CyberWallpaperId
   | 'custom';
+
+export type BuiltInMusicTrackId =
+  | 'morning-horizon'
+  | 'starlight-lounge'
+  | 'sunny-courtyard'
+  | 'pure-432-sanctuary';
+
+export type MusicSourceMode = 'built-in' | 'custom-library';
+
+export interface MusicTrackItem {
+  id: string;
+  title: string;
+  filePath: string;
+}
+
+export interface MusicLibrarySettings {
+  sourceMode: MusicSourceMode;
+  builtInTrack: BuiltInMusicTrackId;
+  folderPath: string | null;
+  tracks: MusicTrackItem[];
+  activeCustomTrackId: string | null;
+  shuffle: boolean;
+  loop: boolean;
+}
 
 export interface SystemTelemetry {
   cpuUsage: number;
@@ -254,6 +287,13 @@ export interface MediaWebSiteSettings {
   preferTvUserAgent: boolean;
 }
 
+export interface FullscreenSettings {
+  launchInFullscreen: boolean;
+  autoHideCursor: boolean;
+  hideBarsInFullscreen: boolean;
+  keepScreenAwake: boolean;
+}
+
 export interface ControllerMapping {
   confirm: string;
   back: string;
@@ -300,9 +340,36 @@ export interface AppSettings {
   controllerMapping: ControllerMapping;
   virtualCursor: VirtualCursorSettings;
   mediaWebSite: MediaWebSiteSettings;
+  fullscreenSettings: FullscreenSettings;
+  musicLibrary: MusicLibrarySettings;
   xboxMcpxPath: string;
   xboxBiosPath: string;
   xboxHddPath: string;
+}
+
+export type ProfileAvatarId =
+  | 'nebula-prism'
+  | 'emerald-crest'
+  | 'crimson-visor'
+  | 'amber-spark'
+  | 'violet-orbit'
+  | 'arctic-wave';
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  avatarId: ProfileAvatarId;
+  customAvatarPath?: string | null;
+  createdAt: string;
+  lastUsedAt: string;
+}
+
+export interface ProfilesSnapshot {
+  profiles: UserProfile[];
+  activeProfileId: string;
+  activePartition: string;
+  activeSavesDir: string;
+  maxProfiles: number;
 }
 
 export interface AppDataSnapshot {
@@ -371,6 +438,8 @@ export interface ElectronAPI {
     pickMediaFile: () => Promise<MediaFile | null>;
     pickSubtitleFile: () => Promise<{ fileName: string; content: string } | null>;
     pickWallpaperFile: () => Promise<{ path: string; type: 'image' | 'video' } | null>;
+    pickMusicFiles: () => Promise<MusicTrackItem[]>;
+    pickMusicFolder: () => Promise<{ folderPath: string; tracks: MusicTrackItem[] } | null>;
     scanMedia: () => Promise<MediaFile[]>;
     clearMedia: () => Promise<MediaFile[]>;
     updateMediaProgress: (mediaId: string, positionSeconds: number, durationSeconds: number) => Promise<void>;
@@ -395,7 +464,25 @@ export interface ElectronAPI {
   };
   app: {
     getVersion: () => Promise<string>;
-    getPaths: () => Promise<{ runtimesDir: string; userDataDir: string; appDir: string }>;
+    getPaths: () => Promise<{
+      runtimesDir: string;
+      userDataDir: string;
+      appDir: string;
+      activeProfileSavesDir?: string;
+    }>;
+  };
+  profiles: {
+    list: () => Promise<ProfilesSnapshot>;
+    select: (
+      profileId: string
+    ) => Promise<{ profiles: ProfilesSnapshot; snapshot: AppDataSnapshot }>;
+    create: (input: { name: string; avatarId: ProfileAvatarId }) => Promise<ProfilesSnapshot>;
+    update: (
+      profileId: string,
+      patch: { name?: string; avatarId?: ProfileAvatarId; customAvatarPath?: string | null }
+    ) => Promise<ProfilesSnapshot>;
+    delete: (profileId: string) => Promise<ProfilesSnapshot>;
+    pickAvatar: (profileId: string) => Promise<ProfilesSnapshot>;
   };
 }
 

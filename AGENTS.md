@@ -8,7 +8,7 @@ Reece's Player is a Windows 10/11 10-foot living-room console OS and 4K multimed
 
 Supported retro consoles: PlayStation 2 (PCSX2), PlayStation 1 (DuckStation), GameCube/Wii (Dolphin), Atari 2600 (Stella), and Original Xbox (xemu).
 
-- **Version:** 0.0.7
+- **Version:** 0.0.8
 - **Stack:** Electron 33, React 18, TypeScript 5, Vite 7, Tailwind CSS 3, Framer Motion 11, Lucide React, hls.js, systeminformation, 7zip-bin
 - **Main process:** Node/CommonJS, compiled by `tsc -p tsconfig.node.json` to `dist-electron/`
 - **Renderer:** React/ES modules, built by Vite to `dist/`
@@ -37,49 +37,54 @@ public/
   icon.png               256x256 favicon for renderer
 src/
   main/
-    main.ts              Electron lifecycle, BrowserWindow (with custom icon), IPC handlers, local-media protocol, ad block
+    main.ts              Electron lifecycle, BrowserWindow (with custom icon), powerSaveBlocker fullscreen, IPC handlers, local-media protocol, ad block, permission shields
     preload.ts           contextBridge API (window.electronAPI)
-    configStore.ts       JSON persistence, default settings, app root/runtimes/BIOS paths, bookmarks, mediaWebSite, ps3GlassMode
+    profileManager.ts    Netflix-style multi-profile manager (max 3 isolated profiles, partitions & saves dirs)
+    configStore.ts       JSON persistence, default settings, per-profile storage switch, fullscreenSettings, musicLibrary, ps3GlassMode
     emulatorManager.ts   Downloads, extracts, launches emulators; VC++, BIOS, controller profiles, dynamic hardware tier
     libraryManager.ts    ROM/media scanning, flushMissingRoms, clearMediaLibrary, emulator launch
-    mediaEngine.ts       FFmpeg stream server (NVENC/AMF/QSV + SW fallback), probe, subtitles, mpv
-    pathSecurity.ts      Authorized local media/stream path validation & traversal protection
+    mediaEngine.ts       FFmpeg stream server (loopback-hardened, NVENC/AMF/QSV + SW fallback), probe, subtitles, mpv
+    pathSecurity.ts      Authorized local media/audio/stream path validation & traversal protection
     systemMonitor.ts     Live CPU/RAM/GPU/VRAM/OS telemetry & dynamic hardware auto-optimization scoring + expectations
   shared/
-    types.ts             All shared types (NavTab incl. 'games', 11 ThemeAccent palettes, ps3GlassMode, MediaWebSiteSettings, VirtualCursorSettings)
-    defaults.ts          Consolidated createBaseAppSettings(), DEFAULT_CONTROLLER_MAPPING, HARDWARE_PROFILES, DEFAULT_MEDIA_WEB_SITE
+    types.ts             All shared types (NavTab, 11 ThemeAccent palettes, CyberWallpaperId, FullscreenSettings, MusicLibrarySettings, UserProfile)
+    defaults.ts          Consolidated createBaseAppSettings(), DEFAULT_FULLSCREEN_SETTINGS, DEFAULT_MUSIC_LIBRARY_SETTINGS, HARDWARE_PROFILES
   renderer/
-    App.tsx              Console shell, animated splash, Xbox Guide menu, persistent 6-tab top nav, 432Hz synth ducking, deep-link Settings routing
+    App.tsx              Console shell, 3-stage boot (Splash -> Profile Select -> Welcome -> Home), unified Xbox Guide Settings hub, music ducking, fullscreen auto-hide cursor/bars
     components/
-      SplashScreen.tsx               Animated vector startup splash (~2.2s, instant skip, reduceMotion 400ms fade)
+      AppLogo.tsx                    Sleek minimalist split-prism geometric console crest
+      SplashScreen.tsx               Upgraded flashy GPU-composited startup splash (~2.4s, instant skip, reduceMotion 400ms fade)
+      ProfileSelectScreen.tsx        Netflix-style "Who's Playing?" multi-profile picker (max 3 profiles, add/edit/avatar/delete)
+      ProfileAvatar.tsx              Profile avatar renderer (6 crisp presets + custom image)
+      WelcomeScreen.tsx              Sleek fade-in "Welcome back, <ProfileName>" greeting screen (~1.3s, skippable)
       XboxButtonGlyph.tsx            Global monochrome white Xbox button glyphs & XboxGlyphCombo (NO colored face buttons)
-      XboxGuideOverlay.tsx           Global Xbox Guide / Main Menu overlay (Button 16, Home, Shift+Tab)
-      ConsoleTopBar.tsx              Persistent 6-tab top bar (Home, Retro Vault, 4K Media, Stream Portal, Browser Games BETA, Settings) + non-interactive LB/RB glyphs
+      XboxGuideOverlay.tsx           Unified Xbox Guide & Settings hub (Button 16, Home, Shift+Tab) ordered most->least important + Fullscreen Options
+      ConsoleTopBar.tsx              Centered bumper-only 5-app ribbon (Home, Retro Vault, 4K Media, Stream Portal, Browser Games) + clickable LB/RB bumpers + isolated ConsoleClock
       ConsoleAppChrome.tsx           Standalone full-screen app chrome with consistent Home (B) exit
       ConsoleActionBar.tsx           Spacious 10-foot context-aware bottom action bar using XboxButtonGlyph (L3 + R3 Cursor)
       ConsoleSlider.tsx              Custom 10-foot range slider with live accent fill track, mouse/keyboard/D-Pad support
-      TileArtwork.tsx                Rich bespoke layered vector console cover art for all non-game tiles (Hubs, Consoles, Actions, Portals, Browser Games)
+      TileArtwork.tsx                High-res dark studio console cover art & iconic brand emblems (supports bannerMode for Home HeroStage)
       ControlCenterDrawer.tsx        PS5-style Start slide-over drawer (telemetry, audio, profile, exit)
       AnimatedHeading.tsx            Reusable GPU-composited heading reveal (hero/app/section)
-      HeroStage.tsx                  Full-bleed dynamic spotlight stage on Home
-      ContentRail.tsx                Dense horizontally-scrolling rails (2:3, 16:9, 1:1) using TileArtwork & modern covers
+      HeroStage.tsx                  Full-bleed dynamic editorial spotlight stage on Home (integrates TileArtwork bannerMode)
+      ContentRail.tsx                Dense horizontally-scrolling rails (2:3, 16:9, 1:1) with content-visibility: auto
       GameCard.tsx                   Full-bleed PS5/Xbox-style edge-to-edge console game cover
-      DynamicBackground.tsx          8 GPU-scaled background engines (Silk Ribbons, Starfield, Synthwave, Aurora, Bokeh, Mesh, Minimal, Custom)
-      VirtualCursorOverlay.tsx       GPU translate3d virtual cursor (4 styles, 4 sizes, 3 glow levels)
+      DynamicBackground.tsx          7 GPU-scaled engines + 6 offline 4K-crisp Cyber/Sci-Fi wallpapers + Custom Wallpaper (DPR capped at 1, auto-paused)
+      VirtualCursorOverlay.tsx       Zero-render GPU translate3d virtual cursor (4 styles, 4 sizes, 3 glow levels)
       XboxSystemFilesCard.tsx        Shared Xbox system-file status/import/apply card
       ControllerProfileSyncButton.tsx Shared SDL GameControllerDB + emulator profile sync button
       TitleBar.tsx, TopStatusBar.tsx, SidebarDock.tsx (preserved for classicUiMode)
     pages/
-      HomePage.tsx           Full-app animated hub (HeroStage + Quick Apps incl. Browser Games, Continue, Retro Consoles, 4K Cinema, Streaming Portals)
+      HomePage.tsx           Full-app animated hub (HeroStage with high-res banners + Quick Apps, Continue, Retro Consoles, 4K Cinema, Streaming Portals)
       RetroVaultPage.tsx     Retro vault with internal Engine & BIOS Setup button and unconfigured-console TileArtwork setup callouts
       MediaPlayerPage.tsx    4K Local Library (FFmpeg/mpv/subtitles/Clean) + Dedicated Web Media (zero browser chrome)
       StreamPortalPage.tsx   Centered maximized viewport + collapsible Sites & Controls overlay (Y), Smart TV Layout, Ad Shield, Widevine notice
-      BrowserGamesPage.tsx   Browser Games (Beta) portal with top 5 free web game sites (Poki, CrazyGames, itch.io, Armor Games, Coolmath) + collapsible Games menu
+      BrowserGamesPage.tsx   Full Browser Games portal (Top 5 free web game sites) with Native Gamepad, Arrows/WASD Controller Bridge, L3+R3 Cursor & fullscreen Y menu
       EngineSetupPage.tsx    Portable emulator/FFmpeg/mpv downloader, BIOS/Xbox setup, targeted console jump
-      SettingsPage.tsx       Sectioned 7-page Settings with isolated icon-badged panels, deep-link burst-glow highlight, Audio & Feedback, 11 accent themes, PS3 Full Glass
-    hooks/               useGamepadNavigation (L3+R3 cursor, Left Stick cursor, Right Stick scroll, 4-tier spatial solver, per-page focus persistence), useSystemStats, useWeather
-    utils/               uiAudio (Pure 432Hz-only generative ambient synth + classy PS5/Xbox Foley + multi-source auto-ducking), coverArt, srtToVtt (.srt/.vtt/.ass)
-    index.css            Obsidian/accent-tinted glass tokens, 8 static + 3 dynamic cycling palettes, PS3 Full Glass mode, custom sliders, burst-glow keyframes
+      SettingsPage.tsx       Sectioned 7-page Settings (embedded inside Xbox Guide in console mode, standalone in classicUiMode) with clear glass headers & burst-glow deep links
+    hooks/               useGamepadNavigation (L3+R3 cursor, Right Stick scroll, gamePassthrough, strict sequential vertical nav, 4-tier spatial solver), useSystemStats (useStaticHardwareStats), useWeather
+    utils/               uiAudio (432Hz-tuned multi-instrument songs + Open-Source/Local Music Library + classy Foley + multi-source ducking), cyberWallpapers (6 offline 4K Cyber/Sci-Fi scenes), coverArt, srtToVtt
+    index.css            Obsidian/accent-tinted glass tokens, 11 palettes, clear reflective PS3 Glass (no heavy blur), bold console icons, custom sliders, burst-glow keyframes
 scripts/
   package-drive.ps1      External-drive packager (auto-cleans stale Setup EXEs in release/ and stages release/external-drive/)
   generate-icon.mjs      Zero-dependency generator for build/icon.ico, build/icon.png & public/icon.png
@@ -180,7 +185,7 @@ Follow the principles in `.agents/skills/` (`UI-UX Pro Max`, `Animate by Emile K
 
 ## Release & Version-Bumping Checklist
 
-Whenever Reece's Player bumps to a new version (e.g. `0.0.7` -> `0.0.8`), **always update all of the following together in the same change** before packaging or committing:
+Whenever Reece's Player bumps to a new version (e.g. `0.0.8` -> `0.0.9`), **always update all of the following together in the same change** before packaging or committing:
 
 1. `package.json` — `"version"`
 2. `package-lock.json` — root `"version"` AND `"packages": { "": { "version": ... } }`

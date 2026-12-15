@@ -6,6 +6,7 @@ import {
   NavTab,
 } from '@shared/types';
 import { HARDWARE_PROFILES } from '@shared/defaults';
+import { getCyberWallpaper } from '../utils/cyberWallpapers';
 
 interface DynamicBackgroundProps {
   preset: BackgroundPreset;
@@ -18,6 +19,7 @@ interface DynamicBackgroundProps {
   hardwareTier: HardwareTierId;
   activeTab: NavTab;
   ambientColor?: string | null;
+  paused?: boolean;
 }
 
 const TAB_PARALLAX: Record<NavTab, { shift: string; tint: string; secondary: string }> = {
@@ -58,9 +60,11 @@ const CanvasBackgroundEngine: React.FC<{
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const dpr = Math.min(lowSpec ? 1 : 1.5, window.devicePixelRatio || 1);
+    // Cap canvas DPR strictly to 1 for locked 60 FPS on 4K TVs & entry GPUs
+    const dpr = 1;
     let width = window.innerWidth;
     let height = window.innerHeight;
+    let docHidden = typeof document !== 'undefined' && document.hidden;
 
     const resize = () => {
       width = window.innerWidth;
@@ -119,6 +123,10 @@ const CanvasBackgroundEngine: React.FC<{
     const minFrameMs = lowSpec ? 33 : 16; // Cap 30 FPS on low-spec, 60 FPS on Balanced/High-End
 
     const drawFrame = (now: number, stepMotion: boolean) => {
+      if (docHidden && stepMotion) {
+        rafId = 0;
+        return;
+      }
       const elapsedMs = now - lastTime;
       if (stepMotion && elapsedMs < minFrameMs) {
         rafId = requestAnimationFrame((t) => drawFrame(t, true));
@@ -216,12 +224,27 @@ const CanvasBackgroundEngine: React.FC<{
       }
     };
 
-    // Always paint at least one crisp frame (frozen neatly in reduceMotion)
-    drawFrame(performance.now(), animate);
+    // Always paint at least one crisp frame (frozen neatly in reduceMotion or when paused)
+    drawFrame(performance.now(), animate && !docHidden);
+
+    const onVisibilityChange = () => {
+      docHidden = document.hidden;
+      if (docHidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (animate && !rafId) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame((t) => drawFrame(t, true));
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [animate, glowFactor, lowSpec, mode, particleBudget, primaryTint, secondaryTint]);
 
@@ -234,7 +257,7 @@ const CanvasBackgroundEngine: React.FC<{
   );
 };
 
-export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
+const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
   preset,
   customWallpaperPath,
   customWallpaperType,
@@ -245,6 +268,7 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
   hardwareTier,
   activeTab,
   ambientColor,
+  paused = false,
 }) => {
   if (classicUiMode) {
     return (
@@ -264,7 +288,7 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
   const tierPreset = HARDWARE_PROFILES[hardwareTier] ?? HARDWARE_PROFILES['balanced-1030'];
   const isLowSpec = hardwareTier === 'low-spec';
   const isHighEnd = hardwareTier === 'high-end' || hardwareTier === 'mid-range';
-  const shouldAnimate = animationIntensity === 'full';
+  const shouldAnimate = animationIntensity === 'full' && !paused;
   const glowFactor = Math.max(0.14, Math.min(0.9, glow / 100));
 
   const ribbonBlurPx = isLowSpec
@@ -280,9 +304,31 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
   const ribbonAClass = shouldAnimate ? 'ps5-ribbon-motion-a' : '';
   const ribbonBClass = shouldAnimate ? 'ps5-ribbon-motion-b' : '';
   const ribbonCClass = shouldAnimate ? 'ps5-ribbon-motion-c' : '';
+  const cyberWallpaper = getCyberWallpaper(preset);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#07090e]">
+    <div
+      data-bg-paused={paused ? 'true' : 'false'}
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#07090e]"
+    >
+      {/* Cyber & Sci-Fi 4K Crisp Architectural Wallpapers */}
+      {cyberWallpaper && (
+        <div className="absolute inset-0 overflow-hidden">
+          <img
+            src={cyberWallpaper.imageUri}
+            alt=""
+            aria-hidden="true"
+            className={`w-full h-full object-cover ${
+              shouldAnimate ? 'cyber-wallpaper-motion' : ''
+            }`}
+            style={{
+              opacity: Math.min(0.96, 0.72 + glowFactor * 0.28),
+            }}
+          />
+          <div className="absolute inset-0 bg-[#050811]/24" />
+        </div>
+      )}
+
       {/* Mode 8: Custom Image or Video Wallpaper */}
       {preset === 'custom' && customWallpaperPath && (
         <div
@@ -314,7 +360,7 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
       )}
 
       {/* GPU-Friendly Built-In Background Engines */}
-      {preset !== 'custom' && (
+      {preset !== 'custom' && !cyberWallpaper && (
         <div
           className="absolute -inset-8"
           style={{
@@ -537,3 +583,5 @@ export const DynamicBackground: React.FC<DynamicBackgroundProps> = ({
     </div>
   );
 };
+
+export const DynamicBackground = React.memo(DynamicBackgroundInner);

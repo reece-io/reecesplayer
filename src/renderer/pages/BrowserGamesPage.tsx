@@ -5,6 +5,7 @@ import {
   Gamepad2,
   Grid2x2,
   Joystick,
+  Keyboard,
   Maximize2,
   Menu,
   Minimize2,
@@ -29,6 +30,8 @@ export interface BrowserGamePortal {
   accentColor: string;
   artworkVariant: TileArtworkVariant;
 }
+
+export type BrowserGameControlMode = 'native' | 'keyboard-arrows' | 'keyboard-wasd';
 
 export const BROWSER_GAME_PORTALS: BrowserGamePortal[] = [
   {
@@ -81,25 +84,36 @@ export const BROWSER_GAME_PORTALS: BrowserGamePortal[] = [
 const DESKTOP_GAMING_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 
+interface WebviewInputEvent {
+  type: 'keyDown' | 'keyUp';
+  keyCode: string;
+}
+
 interface WebviewElement extends HTMLElement {
   src: string;
   loadURL: (url: string) => void;
   goBack: () => void;
   reload: () => void;
   canGoBack: () => boolean;
+  focus: () => void;
+  sendInputEvent?: (event: WebviewInputEvent) => void;
   executeJavaScript: (code: string) => Promise<unknown>;
 }
 
 interface BrowserGamesPageProps {
+  webviewPartition?: string;
   adBlockEnabled: boolean;
   blockedAdsCount: number;
   virtualCursorEnabled: boolean;
   isFullscreen: boolean;
+  overlayBlocked?: boolean;
+  deadzone?: number;
   reduceMotion?: boolean;
   onToggleAdBlock: (enabled: boolean) => Promise<void>;
   onToggleVirtualCursor: () => void;
   onToggleFullscreen: (force?: boolean) => Promise<void>;
   onOverlayChange?: (open: boolean) => void;
+  onGameSessionChange?: (active: boolean) => void;
   registerBackHandler?: (handler: (() => boolean) | null) => void;
   registerQuickActionHandler?: (handler: (() => boolean) | null) => void;
   registerWebviewActions: (actions: {
@@ -108,16 +122,86 @@ interface BrowserGamesPageProps {
   } | null) => void;
 }
 
+interface BridgedKeySpec {
+  electronKey: string;
+  domKey: string;
+  domCode: string;
+  keyCodeNum: number;
+}
+
+const KEY_SPECS: Record<string, BridgedKeySpec> = {
+  Up: { electronKey: 'Up', domKey: 'ArrowUp', domCode: 'ArrowUp', keyCodeNum: 38 },
+  Down: { electronKey: 'Down', domKey: 'ArrowDown', domCode: 'ArrowDown', keyCodeNum: 40 },
+  Left: { electronKey: 'Left', domKey: 'ArrowLeft', domCode: 'ArrowLeft', keyCodeNum: 37 },
+  Right: { electronKey: 'Right', domKey: 'ArrowRight', domCode: 'ArrowRight', keyCodeNum: 39 },
+  W: { electronKey: 'W', domKey: 'w', domCode: 'KeyW', keyCodeNum: 87 },
+  S: { electronKey: 'S', domKey: 's', domCode: 'KeyS', keyCodeNum: 83 },
+  A: { electronKey: 'A', domKey: 'a', domCode: 'KeyA', keyCodeNum: 65 },
+  D: { electronKey: 'D', domKey: 'd', domCode: 'KeyD', keyCodeNum: 68 },
+  Space: { electronKey: 'Space', domKey: ' ', domCode: 'Space', keyCodeNum: 32 },
+  Return: { electronKey: 'Return', domKey: 'Enter', domCode: 'Enter', keyCodeNum: 13 },
+  Z: { electronKey: 'Z', domKey: 'z', domCode: 'KeyZ', keyCodeNum: 90 },
+  E: { electronKey: 'E', domKey: 'e', domCode: 'KeyE', keyCodeNum: 69 },
+  X: { electronKey: 'X', domKey: 'x', domCode: 'KeyX', keyCodeNum: 88 },
+  Escape: { electronKey: 'Escape', domKey: 'Escape', domCode: 'Escape', keyCodeNum: 27 },
+  Shift: { electronKey: 'Shift', domKey: 'Shift', domCode: 'ShiftLeft', keyCodeNum: 16 },
+};
+
+function dispatchBridgedKey(
+  wv: WebviewElement | null,
+  spec: BridgedKeySpec,
+  down: boolean
+): void {
+  if (!wv) return;
+  try {
+    if (typeof wv.sendInputEvent === 'function') {
+      wv.sendInputEvent({
+        type: down ? 'keyDown' : 'keyUp',
+        keyCode: spec.electronKey,
+      });
+      return;
+    }
+  } catch {
+    // Fall back to DOM KeyboardEvent injection below
+  }
+
+  const evtType = down ? 'keydown' : 'keyup';
+  const payload = JSON.stringify({
+    key: spec.domKey,
+    code: spec.domCode,
+    keyCode: spec.keyCodeNum,
+  });
+  wv.executeJavaScript(
+    `(() => {
+      const p = ${payload};
+      const target = document.activeElement || document.body || window;
+      const ev = new KeyboardEvent('${evtType}', { key: p.key, code: p.code, keyCode: p.keyCode, which: p.keyCode, bubbles: true, cancelable: true });
+      target.dispatchEvent(ev);
+      window.dispatchEvent(ev);
+    })();`
+  ).catch(() => undefined);
+}
+
+const CONTROL_MODE_LABELS: Record<BrowserGameControlMode, string> = {
+  native: 'Native Gamepad',
+  'keyboard-arrows': 'Arrows Bridge',
+  'keyboard-wasd': 'WASD Bridge',
+};
+
 export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
+  webviewPartition = 'persist:streamportal',
   adBlockEnabled,
   blockedAdsCount,
   virtualCursorEnabled,
   isFullscreen,
+  overlayBlocked = false,
+  deadzone = 0.25,
   reduceMotion = false,
   onToggleAdBlock,
   onToggleVirtualCursor,
   onToggleFullscreen,
   onOverlayChange,
+  onGameSessionChange,
   registerBackHandler,
   registerQuickActionHandler,
   registerWebviewActions,
@@ -128,13 +212,21 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
   const [activeSite, setActiveSite] = useState<BrowserGamePortal | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [fsHudVisible, setFsHudVisible] = useState(true);
+  const [controlMode, setControlMode] = useState<BrowserGameControlMode>('keyboard-arrows');
+
+  // Report active browser game session to App.tsx so DynamicBackground pauses & UI navigation yields cleanly
+  useEffect(() => {
+    const active = Boolean(activeSite);
+    onGameSessionChange?.(active);
+    return () => onGameSessionChange?.(false);
+  }, [activeSite, onGameSessionChange]);
 
   const pingFsHud = useCallback(() => {
     setFsHudVisible(true);
     if (hudTimerRef.current) window.clearTimeout(hudTimerRef.current);
     hudTimerRef.current = window.setTimeout(() => {
       setFsHudVisible(false);
-    }, 3200);
+    }, 3000);
   }, []);
 
   useEffect(() => {
@@ -157,6 +249,114 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
     return () => onOverlayChange?.(false);
   }, [menuOpen, onOverlayChange]);
 
+  // Focus the <webview> cleanly whenever the user returns to playing
+  useEffect(() => {
+    if (!activeSite || menuOpen || overlayBlocked || virtualCursorEnabled) return;
+    const t = window.setTimeout(() => {
+      webviewRef.current?.focus?.();
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [activeSite, menuOpen, overlayBlocked, virtualCursorEnabled, isFullscreen]);
+
+  // =========================================================================
+  // CONTROLLER-TO-KEYBOARD GAMEPAD BRIDGE (ARROWS OR WASD)
+  // Translates Xbox controller inputs into crisp, edge-triggered keyDown/keyUp
+  // events inside <webview> so keyboard-driven browser games work from the couch.
+  // =========================================================================
+  useEffect(() => {
+    const bridgeActive =
+      Boolean(activeSite) &&
+      !menuOpen &&
+      !overlayBlocked &&
+      !virtualCursorEnabled &&
+      (controlMode === 'keyboard-arrows' || controlMode === 'keyboard-wasd');
+
+    if (!bridgeActive) return;
+
+    const heldKeys = new Set<string>();
+    let rafId = 0;
+
+    const releaseAll = () => {
+      const wv = webviewRef.current;
+      heldKeys.forEach((k) => {
+        const spec = KEY_SPECS[k];
+        if (spec) dispatchBridgedKey(wv, spec, false);
+      });
+      heldKeys.clear();
+    };
+
+    const syncKey = (keyName: string, pressed: boolean) => {
+      const spec = KEY_SPECS[keyName];
+      if (!spec) return;
+      const wasHeld = heldKeys.has(keyName);
+      if (pressed && !wasHeld) {
+        heldKeys.add(keyName);
+        dispatchBridgedKey(webviewRef.current, spec, true);
+      } else if (!pressed && wasHeld) {
+        heldKeys.delete(keyName);
+        dispatchBridgedKey(webviewRef.current, spec, false);
+      }
+    };
+
+    const pollBridge = () => {
+      const pads = navigator.getGamepads
+        ? (Array.from(navigator.getGamepads()).filter(Boolean) as Gamepad[])
+        : [];
+      const pad =
+        pads.find((p) => p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > deadzone)) ||
+        pads[0];
+
+      if (pad) {
+        const lx = pad.axes[0] || 0;
+        const ly = pad.axes[1] || 0;
+        const stickThresh = Math.max(0.32, deadzone + 0.12);
+
+        const up = Boolean(pad.buttons[12]?.pressed) || ly < -stickThresh;
+        const down = Boolean(pad.buttons[13]?.pressed) || ly > stickThresh;
+        const left = Boolean(pad.buttons[14]?.pressed) || lx < -stickThresh;
+        const right = Boolean(pad.buttons[15]?.pressed) || lx > stickThresh;
+
+        const btnA = Boolean(pad.buttons[0]?.pressed);
+        const btnB = Boolean(pad.buttons[1]?.pressed);
+        const btnX = Boolean(pad.buttons[2]?.pressed);
+        const btnLT = Boolean(pad.buttons[6]?.pressed || (pad.buttons[6]?.value || 0) > 0.45);
+        const btnRT = Boolean(pad.buttons[7]?.pressed || (pad.buttons[7]?.value || 0) > 0.45);
+
+        if (controlMode === 'keyboard-wasd') {
+          syncKey('W', up);
+          syncKey('S', down);
+          syncKey('A', left);
+          syncKey('D', right);
+          syncKey('E', btnX);
+          syncKey('Shift', btnLT);
+        } else {
+          syncKey('Up', up);
+          syncKey('Down', down);
+          syncKey('Left', left);
+          syncKey('Right', right);
+          syncKey('Z', btnX);
+          syncKey('X', btnLT);
+        }
+
+        syncKey('Space', btnA);
+        syncKey('Escape', btnB);
+        syncKey('Return', btnRT);
+      } else if (heldKeys.size > 0) {
+        releaseAll();
+      }
+
+      rafId = requestAnimationFrame(pollBridge);
+    };
+
+    rafId = requestAnimationFrame(pollBridge);
+    window.addEventListener('blur', releaseAll);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('blur', releaseAll);
+      releaseAll();
+    };
+  }, [activeSite, controlMode, deadzone, menuOpen, overlayBlocked, virtualCursorEnabled]);
+
   useEffect(() => {
     if (!registerBackHandler) return;
     registerBackHandler(() => {
@@ -173,17 +373,17 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
     return () => registerBackHandler(null);
   }, [activeSite, isFullscreen, menuOpen, registerBackHandler]);
 
-  // Controller Y button toggles the collapsible Games & Controls drawer when playing
+  // Controller Y button toggles the collapsible Games & Controls drawer (works in windowed & fullscreen!)
   useEffect(() => {
     if (!registerQuickActionHandler) return;
     registerQuickActionHandler(() => {
-      if (!activeSite || isFullscreen) return false;
+      if (!activeSite) return false;
       uiAudio.playMenuOpen();
       setMenuOpen((prev) => !prev);
       return true;
     });
     return () => registerQuickActionHandler(null);
-  }, [activeSite, isFullscreen, registerQuickActionHandler]);
+  }, [activeSite, registerQuickActionHandler]);
 
   // Register virtual cursor click & scroll injection for the game <webview>
   useEffect(() => {
@@ -238,23 +438,25 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
         <div className="glass-panel p-6 lg:p-8 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-2 max-w-3xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.1] border border-white/20 text-[11px] font-mono uppercase tracking-[0.14em] text-[#F8FAFC]">
-              <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-              <span>Beta Portal · Instant Play</span>
+              <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
+              <span>Instant Play · Full Controller Support</span>
             </div>
             <AnimatedHeading
               as="h1"
               size="app"
               title="Browser Games"
               icon={<Joystick className="h-6 w-6 text-slate-200" />}
-              subtitle="Jump straight into thousands of free instant-play web games—protected by Ad Shield with saved progress and Virtual Cursor support."
+              subtitle="Play thousands of free arcade, 3D WebGL, indie, and puzzle web games from the couch with Native Gamepad, Controller-to-Keyboard Bridge, Virtual Cursor, and Ad Shield."
               reduceMotion={reduceMotion}
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="glass-pill px-4 py-2.5 rounded-2xl text-xs lg:text-sm text-slate-200 flex items-center gap-2.5">
+              <Gamepad2 className="h-4 w-4 text-emerald-300 shrink-0" />
+              <span>Arrows / WASD Bridge +</span>
               <XboxGlyphCombo buttons={['L3', 'R3']} size="xs" />
-              <span>Mouse Cursor for Web Games</span>
+              <span>Cursor</span>
             </div>
 
             <button
@@ -280,7 +482,7 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
           </div>
         </div>
 
-        {/* Top 5 Free Browser Game Sites Grid with Rich Bespoke TileArtwork */}
+        {/* Top 5 Free Browser Game Sites Grid with High-Res Console Artwork */}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {BROWSER_GAME_PORTALS.map((portal, index) => (
             <button
@@ -300,7 +502,7 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
               <div className="absolute inset-0 bg-gradient-to-t from-[#05070c]/95 via-[#05070c]/42 to-transparent" />
 
               <div className="relative z-10 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/50 backdrop-blur-md border border-white/18 text-[11px] font-mono uppercase tracking-wider text-slate-100">
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/55 border border-white/18 text-[11px] font-mono uppercase tracking-wider text-slate-100">
                   <span
                     className="h-2 w-2 rounded-full"
                     style={{ backgroundColor: portal.accentColor }}
@@ -331,6 +533,10 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
     );
   }
 
+  const activeModeBadge = virtualCursorEnabled
+    ? 'Virtual Cursor'
+    : CONTROL_MODE_LABELS[controlMode];
+
   // =========================================================================
   // ACTIVE CENTERED GAME VIEWPORT + COLLAPSIBLE GAMES & CONTROLS MENU
   // =========================================================================
@@ -349,7 +555,7 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
             : 'relative w-full max-w-[1680px] flex-1 min-h-[500px] glass-panel rounded-[26px] overflow-hidden border border-white/14 bg-black shadow-[0_24px_70px_rgba(0,0,0,0.75)]'
         }
       >
-        {/* Minimal Floating Top Controls (Collapsible Menu + Cursor Hint + Fullscreen) */}
+        {/* Minimal Floating Top Controls (Collapsible Menu + Controller Mode Badge + Fullscreen) */}
         {!isFullscreen && (
           <div className="absolute top-3.5 left-3.5 right-3.5 z-20 flex items-center justify-between gap-3 pointer-events-none">
             <button
@@ -359,15 +565,15 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
                 uiAudio.playMenuOpen();
                 setMenuOpen(true);
               }}
-              title="Open Browser Games Menu & Switch Site (Y)"
+              title="Open Browser Games Menu & Controller Mode (Y)"
               className="pointer-events-auto console-btn glass-pill rounded-full px-4 py-2 flex items-center gap-2.5 border border-white/24 text-[#F8FAFC] hover:border-white/45 shadow-2xl"
             >
               <Menu className="h-4 w-4 text-slate-100 shrink-0" />
               <span className="text-xs lg:text-sm font-extrabold tracking-tight">
                 {activeSite.name}
               </span>
-              <span className="text-[11px] text-slate-300 hidden sm:inline">
-                · Games &amp; Controls
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 hidden sm:inline">
+                {activeModeBadge}
               </span>
               <span className="hidden md:inline-flex items-center ml-0.5">
                 <XboxButtonGlyph button="Y" size="xs" />
@@ -403,7 +609,7 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
                   uiAudio.playTabSwitch();
                   void onToggleFullscreen(true);
                 }}
-                title="Enter Borderless Fullscreen (View / F11)"
+                title="Enter Optimized Game Fullscreen (View / F11)"
                 className="console-btn glass-pill rounded-full px-3.5 py-2 text-xs font-extrabold text-[#F8FAFC] border border-white/20 hover:border-white/40 flex items-center gap-2 shadow-2xl"
               >
                 <Maximize2 className="h-3.5 w-3.5" />
@@ -414,20 +620,20 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
         )}
 
         <webview
-          key={activeSite.id}
+          key={`${webviewPartition}:${activeSite.id}`}
           ref={(el) => {
             webviewRef.current = el as WebviewElement | null;
           }}
           src={activeSite.url}
           useragent={DESKTOP_GAMING_UA}
-          partition="persist:streamportal"
+          partition={webviewPartition}
           allowpopups={true}
           className="w-full h-full"
         />
       </div>
 
       {/* Floating Auto-Hiding Fullscreen Control Pill */}
-      {isFullscreen && (
+      {isFullscreen && !menuOpen && (
         <div
           onMouseEnter={() => setFsHudVisible(true)}
           className={`fixed top-3 right-4 z-50 transition-opacity duration-300 ${
@@ -435,6 +641,20 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
           }`}
         >
           <div className="glass-panel rounded-full px-3.5 py-2 flex items-center gap-2 border border-white/20 shadow-2xl">
+            <button
+              type="button"
+              data-nav-item
+              onClick={() => {
+                uiAudio.playMenuOpen();
+                setMenuOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-100 text-xs font-bold flex items-center gap-1.5"
+              title="Open Games & Controller Menu (Y)"
+            >
+              <Gamepad2 className="h-3.5 w-3.5" />
+              <span>{activeModeBadge}</span>
+              <XboxButtonGlyph button="Y" size="xs" />
+            </button>
             <button
               type="button"
               data-nav-item
@@ -471,15 +691,15 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
               className="px-3.5 py-1.5 rounded-full bg-rose-500/85 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5"
             >
               <Minimize2 className="h-3.5 w-3.5" />
-              <span>Exit Fullscreen (Esc)</span>
+              <span>Exit Fullscreen</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Collapsible Games & Controls Drawer */}
+      {/* Collapsible Games & Controller Controls Drawer (Available in Windowed & Fullscreen via Y) */}
       <AnimatePresence>
-        {menuOpen && !isFullscreen && (
+        {menuOpen && (
           <motion.div
             data-nav-overlay="true"
             initial={reduceMotion ? false : { opacity: 0 }}
@@ -490,7 +710,7 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
               uiAudio.playBack();
               setMenuOpen(false);
             }}
-            className="fixed inset-0 z-[75] flex justify-start bg-[#04060b]/76 backdrop-blur-md"
+            className="fixed inset-0 z-[75] flex justify-start bg-[#04060b]/76 backdrop-blur-[8px]"
           >
             <motion.aside
               initial={
@@ -504,6 +724,7 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
                 reduceMotion ? { duration: 0 } : { duration: 0.21, ease: [0.32, 0.72, 0, 1] }
               }
               onClick={(e) => e.stopPropagation()}
+              data-nav-sequential="true"
               className="glass-panel h-full w-full max-w-xl border-r border-white/16 rounded-r-[28px] p-6 lg:p-7 flex flex-col justify-between gap-5 overflow-y-auto shadow-[24px_0_80px_rgba(0,0,0,0.88)]"
             >
               <div className="space-y-5">
@@ -511,8 +732,8 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
                   <AnimatedHeading
                     as="h2"
                     size="section"
-                    title="Browser Games (Beta)"
-                    subtitle="Switch free web game portals or toggle mouse-cursor and fullscreen controls."
+                    title="Browser Games"
+                    subtitle="Switch controller input mode, toggle fullscreen, or jump to another free web game portal."
                     icon={<Gamepad2 className="h-5 w-5 text-slate-200" />}
                     reduceMotion={reduceMotion}
                   />
@@ -530,6 +751,91 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
                   </button>
                 </div>
 
+                {/* Controller Input Mode Selector (Native / Arrows Bridge / WASD Bridge / Virtual Cursor) */}
+                <div className="rounded-2xl bg-[#07090e]/65 border border-white/12 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono uppercase tracking-[0.14em] text-slate-300 flex items-center gap-2">
+                      <Keyboard className="h-3.5 w-3.5 text-emerald-300" />
+                      <span>Controller Input Mode</span>
+                    </span>
+                    <span className="text-[11px] font-mono text-emerald-300">
+                      {activeModeBadge}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {(
+                      [
+                        {
+                          id: 'keyboard-arrows',
+                          label: 'Arrows Bridge',
+                          hint: 'D-Pad → Arrows · A → Space',
+                        },
+                        {
+                          id: 'keyboard-wasd',
+                          label: 'WASD Bridge',
+                          hint: 'D-Pad → WASD · X → E',
+                        },
+                        {
+                          id: 'native',
+                          label: 'Native Gamepad',
+                          hint: 'Direct HTML5 WebGL Pad',
+                        },
+                      ] as Array<{ id: BrowserGameControlMode; label: string; hint: string }>
+                    ).map((opt) => {
+                      const active = !virtualCursorEnabled && controlMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playConfirm();
+                            if (virtualCursorEnabled) onToggleVirtualCursor();
+                            setControlMode(opt.id);
+                          }}
+                          className={`console-btn px-3 py-2.5 rounded-xl border text-left ${
+                            active
+                              ? 'bg-[#F8FAFC] border-white text-slate-950'
+                              : 'bg-white/[0.05] border-white/12 text-[#F8FAFC] hover:border-white/30'
+                          }`}
+                        >
+                          <div className="text-xs font-extrabold">{opt.label}</div>
+                          <div className="text-[10px] opacity-80 mt-0.5">{opt.hint}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Compact Controller Bridge Mapping Legend */}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2 border-t border-white/10 text-[11px] text-slate-300">
+                    <span className="inline-flex items-center gap-1.5">
+                      <XboxButtonGlyph button="DPAD" size="xs" />
+                      <span>{controlMode === 'keyboard-wasd' ? 'WASD' : 'Arrows'}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <XboxButtonGlyph button="A" size="xs" />
+                      <span>Space</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <XboxButtonGlyph button="X" size="xs" />
+                      <span>{controlMode === 'keyboard-wasd' ? 'E' : 'Z'}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <XboxButtonGlyph button="B" size="xs" />
+                      <span>Esc</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <XboxButtonGlyph button="RT" size="xs" />
+                      <span>Enter</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <XboxButtonGlyph button="Y" size="xs" />
+                      <span>This Menu</span>
+                    </span>
+                  </div>
+                </div>
+
                 {/* Controls */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   <button
@@ -538,6 +844,7 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
                     onClick={() => {
                       uiAudio.playBack();
                       setMenuOpen(false);
+                      if (isFullscreen) void onToggleFullscreen(false);
                       setActiveSite(null);
                     }}
                     className="console-btn glass-pill px-3.5 py-2.5 rounded-xl text-xs lg:text-sm font-bold text-[#F8FAFC] flex items-center gap-2"
@@ -613,7 +920,7 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
                   >
                     <MousePointerClick className="h-4 w-4 shrink-0" />
                     <span className="truncate">
-                      {virtualCursorEnabled ? 'Cursor ON' : 'Cursor'}
+                      {virtualCursorEnabled ? 'Cursor ON' : 'Virtual Cursor'}
                     </span>
                   </button>
 
@@ -623,12 +930,16 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
                     onClick={() => {
                       uiAudio.playTabSwitch();
                       setMenuOpen(false);
-                      void onToggleFullscreen(true);
+                      void onToggleFullscreen(!isFullscreen);
                     }}
                     className="console-btn px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] hover:bg-white text-slate-950 text-xs lg:text-sm font-extrabold flex items-center gap-2"
                   >
-                    <Maximize2 className="h-4 w-4 shrink-0" />
-                    <span>Fullscreen</span>
+                    {isFullscreen ? (
+                      <Minimize2 className="h-4 w-4 shrink-0" />
+                    ) : (
+                      <Maximize2 className="h-4 w-4 shrink-0" />
+                    )}
+                    <span>{isFullscreen ? 'Exit FS' : 'Fullscreen'}</span>
                   </button>
                 </div>
 
@@ -683,7 +994,7 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
               <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
                 <span className="inline-flex items-center gap-2 text-xs text-slate-300">
                   <XboxGlyphCombo buttons={['L3', 'R3']} size="xs" />
-                  <span>Use Left Stick as mouse for web games</span>
+                  <span>Toggle mouse cursor anytime</span>
                 </span>
                 <button
                   type="button"

@@ -107,6 +107,7 @@ export interface WebviewElement extends HTMLElement {
 
 interface StreamPortalPageProps {
   bookmarks: StreamBookmark[];
+  webviewPartition?: string;
   initialUrl: string | null;
   onConsumeInitialUrl?: () => void;
   adBlockEnabled: boolean;
@@ -130,6 +131,7 @@ interface StreamPortalPageProps {
 
 export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   bookmarks,
+  webviewPartition = 'persist:streamportal',
   initialUrl,
   onConsumeInitialUrl,
   adBlockEnabled,
@@ -405,13 +407,13 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
         )}
 
         <webview
-          key={webviewMode}
+          key={`${webviewPartition}:${webviewMode}`}
           ref={(el) => {
             webviewRef.current = el as WebviewElement | null;
           }}
           src={webviewInitialSrc}
           useragent={webviewMode === 'tv' ? SMART_TV_USER_AGENT : DESKTOP_USER_AGENT}
-          partition="persist:streamportal"
+          partition={webviewPartition}
           allowpopups={true}
           className="w-full h-full"
         />

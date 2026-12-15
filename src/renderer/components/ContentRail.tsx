@@ -306,7 +306,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
 
   if (reduceMotion) {
     return (
-      <section aria-labelledby={`rail-${id}`} className="space-y-2.5">
+      <section aria-labelledby={`rail-${id}`} className="console-rail-section space-y-2.5">
         {sectionContent}
       </section>
     );
@@ -322,7 +322,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
         delay: Math.min(0.24, staggerIndex * 0.045),
         ease: EASE_OUT,
       }}
-      className="space-y-2.5"
+      className="console-rail-section space-y-2.5"
     >
       {sectionContent}
     </motion.section>

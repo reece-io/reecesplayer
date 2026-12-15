@@ -1,11 +1,55 @@
-import type { NavTab } from '@shared/types';
+import type {
+  BuiltInMusicTrackId,
+  MusicLibrarySettings,
+  MusicTrackItem,
+  NavTab,
+} from '@shared/types';
+import { DEFAULT_MUSIC_LIBRARY_SETTINGS } from '@shared/defaults';
 
 export type AmbientMood = 'home' | 'vault' | 'media' | 'stream' | 'settings';
 
+export interface BuiltInTrackMeta {
+  id: BuiltInMusicTrackId;
+  title: string;
+  subtitle: string;
+  instruments: string;
+  bpm: number;
+}
+
+export const BUILT_IN_MUSIC_TRACKS: BuiltInTrackMeta[] = [
+  {
+    id: 'morning-horizon',
+    title: 'Morning Horizon',
+    subtitle: 'Uplifting, peaceful console theme with warm Rhodes piano & sparkling harp',
+    instruments: 'Rhodes Piano · Acoustic Harp · Soft Strings · Bell Melody',
+    bpm: 76,
+  },
+  {
+    id: 'starlight-lounge',
+    title: 'Starlight Lounge',
+    subtitle: 'Cozy, cheerful living-room groove with electric piano & thumb-piano kalimba',
+    instruments: 'Electric Piano · Kalimba · Warm Marimba Bass · Silk Pad',
+    bpm: 82,
+  },
+  {
+    id: 'sunny-courtyard',
+    title: 'Sunny Courtyard',
+    subtitle: 'Bright, tranquil daytime melody with fingerpicked guitar & gentle strings',
+    instruments: 'Acoustic Guitar · Legato Strings · Soft Marimba · Warm Cello',
+    bpm: 72,
+  },
+  {
+    id: 'pure-432-sanctuary',
+    title: '432Hz Pure Sanctuary',
+    subtitle: 'Calm evolving pure 432Hz harmonic pads & crystalline shimmers',
+    instruments: 'Pure 432Hz Harmonic Pads · Sub Foundation · Glass Shimmer',
+    bpm: 0,
+  },
+];
+
 /**
  * Pure A4 = 432Hz equal-temperament frequency converter.
- * Every single pitch in the ambient synthesizer is derived strictly from this function
- * (and exact integer octaves/harmonics thereof) — zero 440Hz or off-432Hz detuning.
+ * Every single pitch in all built-in songs and Foley cues is derived strictly from this function.
  */
 const A4_REFERENCE_HZ = 432;
 
@@ -15,65 +59,253 @@ export function midiTo432Hz(midi: number): number {
 
 interface MoodConfig {
   filterHz: number;
-  /** 4-note chord voicings as MIDI note numbers, rendered strictly via midiTo432Hz() */
   chordsMidi: number[][];
-  /** High crystalline overtone candidates as MIDI note numbers, rendered strictly via midiTo432Hz() */
   shimmerMidiPool: number[];
 }
 
 const MOOD_PRESETS: Record<AmbientMood, MoodConfig> = {
-  // Luminous PS5-inspired Lydian / Maj9 progression (Pure 432Hz)
   home: {
     filterHz: 540,
     chordsMidi: [
-      [48, 55, 62, 64], // Cmaj9 (432Hz)
-      [53, 57, 64, 67], // Fmaj9 (432Hz)
-      [45, 55, 59, 64], // Amin9 (432Hz)
-      [50, 55, 62, 67], // Gsus4/9 (432Hz)
+      [48, 55, 62, 64],
+      [53, 57, 64, 67],
+      [45, 55, 59, 64],
+      [50, 55, 62, 67],
     ],
     shimmerMidiPool: [74, 76, 79, 83, 86],
   },
-  // Warm nostalgic retro vault fifths & minor-9ths (Pure 432Hz)
   vault: {
     filterHz: 460,
     chordsMidi: [
-      [50, 57, 60, 64], // Dmin9 (432Hz)
-      [46, 53, 60, 64], // Bbmaj9 (432Hz)
-      [43, 53, 57, 62], // Gmin9 (432Hz)
-      [45, 52, 59, 62], // Asus4 (432Hz)
+      [50, 57, 60, 64],
+      [46, 53, 60, 64],
+      [43, 53, 57, 62],
+      [45, 52, 59, 62],
     ],
     shimmerMidiPool: [72, 74, 76, 81, 84],
   },
-  // Deep cinema obsidian pads (Pure 432Hz)
   media: {
     filterHz: 380,
     chordsMidi: [
-      [47, 52, 59, 62], // Emin9 (432Hz)
-      [48, 55, 59, 64], // Cmaj9 (432Hz)
-      [45, 52, 57, 62], // Amin11 (432Hz)
-      [47, 54, 59, 64], // Bsus4 (432Hz)
+      [47, 52, 59, 62],
+      [48, 55, 59, 64],
+      [45, 52, 57, 62],
+      [47, 54, 59, 64],
     ],
     shimmerMidiPool: [71, 74, 76, 79],
   },
-  // Soft low-profile haze (Pure 432Hz; auto-ducked during active Stream Portal viewing)
   stream: {
     filterHz: 330,
     chordsMidi: [
-      [45, 52, 59, 64], // Amin9 (432Hz)
-      [48, 55, 59, 64], // Cmaj9 (432Hz)
+      [45, 52, 59, 64],
+      [48, 55, 59, 64],
     ],
     shimmerMidiPool: [72, 76, 79],
   },
-  // Calm, crystalline precision for Settings / Setup (Pure 432Hz)
   settings: {
     filterHz: 495,
     chordsMidi: [
-      [50, 55, 59, 66], // Gmaj9 (432Hz)
-      [50, 57, 62, 66], // Dmaj7 (432Hz)
-      [47, 55, 59, 64], // Emin9 (432Hz)
-      [48, 55, 62, 67], // Cadd9 (432Hz)
+      [50, 55, 59, 66],
+      [50, 57, 62, 66],
+      [47, 55, 59, 64],
+      [48, 55, 62, 67],
     ],
     shimmerMidiPool: [74, 78, 79, 83, 86],
+  },
+};
+
+interface SongBar {
+  bass: number;
+  chord: number[];
+  arp: Array<number | null>; // 8 eighth-note steps per bar
+  melody: Array<number | null>; // 8 eighth-note steps per bar
+}
+
+interface MultiInstrumentSongDef {
+  bpm: number;
+  leadInstrument: 'bell' | 'kalimba' | 'strings';
+  pluckInstrument: 'harp' | 'marimba' | 'guitar';
+  chordInstrument: 'rhodes' | 'guitar';
+  bars: SongBar[];
+}
+
+// 8-bar calm, happy, peaceful looping multi-instrument compositions (all tuned via midiTo432Hz)
+const MULTI_INSTRUMENT_SONGS: Record<
+  Exclude<BuiltInMusicTrackId, 'pure-432-sanctuary'>,
+  MultiInstrumentSongDef
+> = {
+  // Morning Horizon: Warm C Major / Lydian uplift (Cmaj9 -> Am9 -> Fmaj9 -> G6/9, with joyful B-section turnaround)
+  'morning-horizon': {
+    bpm: 76,
+    leadInstrument: 'bell',
+    pluckInstrument: 'harp',
+    chordInstrument: 'rhodes',
+    bars: [
+      {
+        bass: 48,
+        chord: [60, 64, 67, 71, 74],
+        arp: [60, 67, 71, 74, 76, 74, 71, 67],
+        melody: [76, null, 79, null, 83, null, 79, 76],
+      },
+      {
+        bass: 45,
+        chord: [57, 64, 67, 71, 72],
+        arp: [57, 64, 67, 72, 76, 72, 67, 64],
+        melody: [74, null, 72, null, 76, null, null, null],
+      },
+      {
+        bass: 41,
+        chord: [57, 60, 64, 67, 72],
+        arp: [53, 60, 64, 69, 72, 69, 64, 60],
+        melody: [72, null, 74, 76, 79, null, 76, null],
+      },
+      {
+        bass: 43,
+        chord: [59, 62, 67, 69, 74],
+        arp: [55, 62, 67, 71, 74, 71, 67, 62],
+        melody: [74, null, 76, null, 74, null, 71, null],
+      },
+      {
+        bass: 48,
+        chord: [60, 64, 67, 71, 76],
+        arp: [60, 67, 72, 76, 79, 76, 72, 67],
+        melody: [79, null, 83, null, 84, null, 83, 79],
+      },
+      {
+        bass: 52,
+        chord: [59, 64, 67, 71, 74],
+        arp: [59, 64, 67, 74, 76, 74, 67, 64],
+        melody: [76, null, 74, null, 71, null, 74, null],
+      },
+      {
+        bass: 41,
+        chord: [57, 60, 64, 69, 72],
+        arp: [53, 60, 65, 69, 72, 76, 72, 69],
+        melody: [76, null, 79, null, 76, 74, 72, null],
+      },
+      {
+        bass: 43,
+        chord: [59, 62, 67, 71, 74],
+        arp: [55, 62, 67, 71, 74, 79, 74, 71],
+        melody: [74, null, 71, null, 72, null, null, null],
+      },
+    ],
+  },
+
+  // Starlight Lounge: Cheerful cozy F Major lounge (Fmaj9 -> Dm9 -> Bbmaj9 -> C9sus4)
+  'starlight-lounge': {
+    bpm: 82,
+    leadInstrument: 'kalimba',
+    pluckInstrument: 'marimba',
+    chordInstrument: 'rhodes',
+    bars: [
+      {
+        bass: 41,
+        chord: [57, 60, 64, 67, 69],
+        arp: [53, null, 60, 64, null, 69, 67, null],
+        melody: [72, null, 74, 77, null, 76, 72, null],
+      },
+      {
+        bass: 50,
+        chord: [57, 60, 64, 69, 72],
+        arp: [50, null, 57, 60, null, 64, 69, null],
+        melody: [74, null, 72, 69, null, 72, null, null],
+      },
+      {
+        bass: 46,
+        chord: [58, 62, 65, 69, 72],
+        arp: [58, null, 62, 65, null, 69, 72, null],
+        melody: [77, null, 76, 74, null, 72, 74, null],
+      },
+      {
+        bass: 48,
+        chord: [58, 62, 65, 67, 72],
+        arp: [55, null, 60, 65, null, 67, 70, null],
+        melody: [76, null, 74, null, 72, null, 69, null],
+      },
+      {
+        bass: 41,
+        chord: [57, 60, 64, 69, 72],
+        arp: [53, null, 60, 65, null, 69, 72, null],
+        melody: [81, null, 79, 77, null, 76, 74, null],
+      },
+      {
+        bass: 45,
+        chord: [57, 60, 64, 67, 72],
+        arp: [57, null, 60, 64, null, 67, 72, null],
+        melody: [72, null, 74, 76, null, 79, null, null],
+      },
+      {
+        bass: 46,
+        chord: [58, 62, 65, 69, 74],
+        arp: [58, null, 62, 65, null, 69, 74, null],
+        melody: [77, null, 74, 72, null, 69, 72, null],
+      },
+      {
+        bass: 48,
+        chord: [60, 64, 67, 70, 74],
+        arp: [55, null, 60, 64, null, 67, 72, null],
+        melody: [74, null, 76, null, 72, null, null, null],
+      },
+    ],
+  },
+
+  // Sunny Courtyard: Peaceful bright G Major acoustic + soaring strings (Gmaj9 -> Em9 -> Cmaj9 -> D6/9)
+  'sunny-courtyard': {
+    bpm: 72,
+    leadInstrument: 'strings',
+    pluckInstrument: 'guitar',
+    chordInstrument: 'guitar',
+    bars: [
+      {
+        bass: 43,
+        chord: [55, 59, 62, 66, 69],
+        arp: [55, 62, 66, 71, 69, 66, 62, 59],
+        melody: [74, null, null, 76, 78, null, 74, null],
+      },
+      {
+        bass: 40,
+        chord: [55, 59, 62, 66, 67],
+        arp: [52, 59, 64, 67, 71, 67, 64, 59],
+        melody: [71, null, null, 74, 76, null, null, null],
+      },
+      {
+        bass: 48,
+        chord: [55, 60, 64, 67, 71],
+        arp: [48, 55, 60, 64, 67, 71, 67, 64],
+        melody: [76, null, 74, 71, 74, null, 71, null],
+      },
+      {
+        bass: 50,
+        chord: [57, 62, 66, 69, 71],
+        arp: [50, 57, 62, 66, 69, 66, 62, 57],
+        melody: [69, null, null, 71, 74, null, null, null],
+      },
+      {
+        bass: 43,
+        chord: [55, 59, 62, 66, 71],
+        arp: [55, 62, 67, 71, 74, 71, 67, 62],
+        melody: [79, null, null, 78, 76, null, 74, null],
+      },
+      {
+        bass: 47,
+        chord: [54, 59, 62, 66, 69],
+        arp: [54, 59, 62, 66, 71, 66, 62, 59],
+        melody: [74, null, 71, null, 74, null, null, null],
+      },
+      {
+        bass: 48,
+        chord: [55, 60, 64, 67, 71],
+        arp: [48, 55, 60, 64, 67, 71, 74, 71],
+        melody: [76, null, 79, null, 78, null, 74, null],
+      },
+      {
+        bass: 50,
+        chord: [57, 62, 66, 69, 74],
+        arp: [50, 57, 62, 66, 69, 74, 69, 66],
+        melody: [74, null, 71, null, 71, null, null, null],
+      },
+    ],
   },
 };
 
@@ -90,20 +322,36 @@ class UiAudioEngine {
   private masterGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
 
-  // Pure 432Hz generative ambient synth graph
-  private ambientGain: GainNode | null = null;
+  // Shared music bus (used by both multi-instrument songs & 432Hz sanctuary synth)
+  private musicBusGain: GainNode | null = null;
+  private delayLeft: DelayNode | null = null;
+  private musicFxNodes: AudioNode[] = [];
+
+  // Multi-instrument song sequencer state
+  private songRunning = false;
+  private songStepTimer: number | null = null;
+  private songBarIdx = 0;
+  private songStepIdx = 0;
+
+  // Pure 432Hz sanctuary synth graph
   private padFilter: BiquadFilterNode | null = null;
   private subOsc: OscillatorNode | null = null;
   private lfoOsc: OscillatorNode | null = null;
   private padVoices: PadVoice[] = [];
-  private delayLeft: DelayNode | null = null;
-  private ambientNodes: AudioNode[] = [];
-
-  private ambientRunning = false;
+  private sanctuaryNodes: AudioNode[] = [];
+  private sanctuaryRunning = false;
   private chordTimer: number | null = null;
   private shimmerTimer: number | null = null;
   private chordIndex = 0;
   private mood: AmbientMood = 'home';
+
+  // Open-Source / Custom Music Library (<audio> via local-media://)
+  private customAudioEl: HTMLAudioElement | null = null;
+  private customFadeRaf: number | null = null;
+  private customCurrentGain = 0;
+  private customLoadedTrackId: string | null = null;
+  private musicLibrary: MusicLibrarySettings = { ...DEFAULT_MUSIC_LIBRARY_SETTINGS };
+  private customTrackListeners = new Set<(trackId: string | null) => void>();
 
   private uiSoundsEnabled = true;
   private ambientEnabled = false;
@@ -112,7 +360,8 @@ class UiAudioEngine {
   private duckReasons = new Set<string>();
   private unlockListenersBound = false;
 
-  private readonly AMBIENT_TARGET_GAIN = 0.115;
+  private readonly SONG_TARGET_GAIN = 0.24;
+  private readonly SANCTUARY_TARGET_GAIN = 0.125;
 
   private isDucked(): boolean {
     return this.duckReasons.size > 0;
@@ -128,15 +377,13 @@ class UiAudioEngine {
     window.addEventListener('keydown', handleUnlock, { passive: true });
   }
 
-  /** Safely resumes Web Audio on any pointer, keyboard, or gamepad interaction. */
+  /** Safely resumes Web Audio / custom music on any pointer, keyboard, or gamepad interaction. */
   unlock(): void {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => undefined);
     }
-    if (this.ambientEnabled && !this.ambientRunning) {
-      this.startAmbient();
-    } else if (this.ambientRunning) {
-      this.syncAmbientGain();
+    if (this.ambientEnabled) {
+      this.syncMusicPlayback();
     }
   }
 
@@ -159,6 +406,75 @@ class UiAudioEngine {
     return this.ctx;
   }
 
+  private ensureMusicBus(): { ctx: AudioContext; bus: GainNode; delayLeft: DelayNode } | null {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return null;
+    if (this.musicBusGain && this.delayLeft) {
+      return { ctx, bus: this.musicBusGain, delayLeft: this.delayLeft };
+    }
+
+    const now = ctx.currentTime;
+    const bus = ctx.createGain();
+    bus.gain.setValueAtTime(0.0001, now);
+    bus.connect(this.masterGain);
+
+    // Warm subtle stereo studio room delay for lush musical depth
+    const delayLeft = ctx.createDelay(1.2);
+    const delayRight = ctx.createDelay(1.2);
+    delayLeft.delayTime.value = 0.34;
+    delayRight.delayTime.value = 0.51;
+
+    const delayFilter = ctx.createBiquadFilter();
+    delayFilter.type = 'lowpass';
+    delayFilter.frequency.value = 1450;
+
+    const fbL = ctx.createGain();
+    const fbR = ctx.createGain();
+    fbL.gain.value = 0.24;
+    fbR.gain.value = 0.22;
+
+    const wetGain = ctx.createGain();
+    wetGain.gain.value = 0.22;
+
+    const panL = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+    const panR = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+    if (panL) panL.pan.value = -0.45;
+    if (panR) panR.pan.value = 0.45;
+
+    delayLeft.connect(delayFilter);
+    delayFilter.connect(delayRight);
+    delayLeft.connect(fbL);
+    fbL.connect(delayRight);
+    delayRight.connect(fbR);
+    fbR.connect(delayLeft);
+
+    if (panL && panR) {
+      delayLeft.connect(panL);
+      delayRight.connect(panR);
+      panL.connect(wetGain);
+      panR.connect(wetGain);
+    } else {
+      delayLeft.connect(wetGain);
+      delayRight.connect(wetGain);
+    }
+    wetGain.connect(bus);
+
+    this.musicBusGain = bus;
+    this.delayLeft = delayLeft;
+    this.musicFxNodes = [
+      bus,
+      delayLeft,
+      delayRight,
+      delayFilter,
+      fbL,
+      fbR,
+      wetGain,
+      ...(panL ? [panL] : []),
+      ...(panR ? [panR] : []),
+    ];
+    return { ctx, bus, delayLeft };
+  }
+
   private getNoiseBuffer(ctx: AudioContext): AudioBuffer {
     if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
       return this.noiseBuffer;
@@ -166,7 +482,6 @@ class UiAudioEngine {
     const length = Math.floor(ctx.sampleRate * 0.22);
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    // Soft pink-ish filtered noise for refined woody/glassy Foley transients
     let b0 = 0;
     let b1 = 0;
     let b2 = 0;
@@ -181,40 +496,67 @@ class UiAudioEngine {
     return buffer;
   }
 
+  subscribeCustomTrackChange(listener: (trackId: string | null) => void): () => void {
+    this.customTrackListeners.add(listener);
+    return () => {
+      this.customTrackListeners.delete(listener);
+    };
+  }
+
+  private notifyCustomTrackChange(trackId: string | null): void {
+    this.customTrackListeners.forEach((fn) => fn(trackId));
+  }
+
   configure(opts: {
     uiSoundsEnabled: boolean;
     ambientAudioEnabled: boolean;
     audioVolume: number;
     classicUiMode: boolean;
+    musicLibrary?: MusicLibrarySettings;
   }): void {
+    const prevLib = this.musicLibrary;
     this.classicUiMode = Boolean(opts.classicUiMode);
     this.uiSoundsEnabled = this.classicUiMode ? false : Boolean(opts.uiSoundsEnabled);
     this.ambientEnabled = this.classicUiMode ? false : Boolean(opts.ambientAudioEnabled);
-    this.volume = Math.max(0, Math.min(1, Number.isFinite(opts.audioVolume) ? opts.audioVolume : 0.45));
+    this.volume = Math.max(
+      0,
+      Math.min(1, Number.isFinite(opts.audioVolume) ? opts.audioVolume : 0.45)
+    );
+
+    if (opts.musicLibrary) {
+      this.musicLibrary = {
+        ...DEFAULT_MUSIC_LIBRARY_SETTINGS,
+        ...opts.musicLibrary,
+        tracks: Array.isArray(opts.musicLibrary.tracks) ? opts.musicLibrary.tracks : [],
+      };
+    }
 
     if (this.masterGain && this.ctx) {
       const targetVol = this.volume <= 0.001 ? 0.0001 : this.volume;
       this.masterGain.gain.setTargetAtTime(targetVol, this.ctx.currentTime, 0.025);
     }
 
-    if (this.ambientEnabled) {
-      const ctx = this.ensureContext();
-      if (ctx && this.masterGain) {
-        const targetVol = this.volume <= 0.001 ? 0.0001 : this.volume;
-        this.masterGain.gain.setTargetAtTime(targetVol, ctx.currentTime, 0.025);
+    const trackChanged =
+      prevLib.sourceMode !== this.musicLibrary.sourceMode ||
+      prevLib.builtInTrack !== this.musicLibrary.builtInTrack ||
+      prevLib.activeCustomTrackId !== this.musicLibrary.activeCustomTrackId;
+
+    if (trackChanged && this.ambientEnabled) {
+      this.stopBuiltInMusic();
+      if (this.musicLibrary.sourceMode !== 'custom-library') {
+        this.stopCustomAudio(true);
       }
-      if (!this.ambientRunning) {
-        this.startAmbient();
-      } else {
-        this.syncAmbientGain();
-      }
-    } else {
-      this.stopAmbient();
     }
+
+    this.syncMusicPlayback();
   }
 
   getActiveMood(): AmbientMood {
     return this.mood;
+  }
+
+  getActiveCustomTrackId(): string | null {
+    return this.customLoadedTrackId ?? this.musicLibrary.activeCustomTrackId;
   }
 
   getStatus(): {
@@ -225,19 +567,26 @@ class UiAudioEngine {
     classicUiMuted: boolean;
     mood: AmbientMood;
     volume: number;
+    sourceMode: MusicLibrarySettings['sourceMode'];
+    builtInTrack: BuiltInMusicTrackId;
   } {
     return {
-      ambientRunning: this.ambientRunning,
+      ambientRunning:
+        this.songRunning ||
+        this.sanctuaryRunning ||
+        Boolean(this.customAudioEl && !this.customAudioEl.paused),
       ambientEnabled: this.ambientEnabled,
       uiSoundsEnabled: this.uiSoundsEnabled,
       ducked: this.isDucked(),
       classicUiMuted: this.classicUiMode,
       mood: this.mood,
       volume: this.volume,
+      sourceMode: this.musicLibrary.sourceMode,
+      builtInTrack: this.musicLibrary.builtInTrack,
     };
   }
 
-  /** Context-aware mood shift tied to active console screen. */
+  /** Context-aware mood shift tied to active console screen (applies to 432Hz Sanctuary mode). */
   setMood(tab: NavTab): void {
     const nextMood: AmbientMood =
       tab === 'setup' ? 'settings' : tab === 'games' ? 'vault' : (tab as AmbientMood);
@@ -245,22 +594,18 @@ class UiAudioEngine {
     this.mood = nextMood;
     this.chordIndex = 0;
 
-    if (this.ambientRunning && this.ctx) {
+    if (this.sanctuaryRunning && this.ctx) {
       this.applyCurrentChord(1.25);
       this.pulseAmbientSwell(110);
     }
   }
 
-  /**
-   * Immediately auditions a 432Hz synth mood in Settings (always audible even if the same mood
-   * was already selected, advancing its harmonic voicing cleanly).
-   */
+  /** Auditions a 432Hz sanctuary mood in Settings. */
   previewMood(tab: NavTab): AmbientMood {
     const nextMood: AmbientMood =
       tab === 'setup' ? 'settings' : tab === 'games' ? 'vault' : (tab as AmbientMood);
     const sameMood = this.mood === nextMood;
     this.mood = nextMood;
-
     if (sameMood) {
       const count = MOOD_PRESETS[this.mood].chordsMidi.length;
       this.chordIndex = (this.chordIndex + 1) % count;
@@ -270,12 +615,15 @@ class UiAudioEngine {
 
     if (!this.classicUiMode) {
       this.ambientEnabled = true;
-      const ctx = this.ensureContext();
-      if (ctx && ctx.state === 'suspended') {
-        ctx.resume().catch(() => undefined);
-      }
-      if (!this.ambientRunning) {
-        this.startAmbient();
+      this.musicLibrary = {
+        ...this.musicLibrary,
+        sourceMode: 'built-in',
+        builtInTrack: 'pure-432-sanctuary',
+      };
+      this.stopMultiInstrumentSong();
+      this.stopCustomAudio(true);
+      if (!this.sanctuaryRunning) {
+        this.startSanctuarySynth();
       } else {
         this.syncAmbientGain();
         this.applyCurrentChord(0.95);
@@ -283,13 +631,56 @@ class UiAudioEngine {
         this.triggerCrystallineShimmer();
       }
     }
-
     return this.mood;
   }
 
+  /** Immediately auditions one of the built-in multi-instrument songs. */
+  previewBuiltInTrack(trackId: BuiltInMusicTrackId): void {
+    if (this.classicUiMode) return;
+    this.ambientEnabled = true;
+    this.musicLibrary = {
+      ...this.musicLibrary,
+      sourceMode: 'built-in',
+      builtInTrack: trackId,
+    };
+    this.stopCustomAudio(true);
+    this.stopBuiltInMusic();
+    this.syncMusicPlayback();
+  }
+
+  /** Advances or rewinds inside the Open-Source / Custom Music Library. */
+  stepCustomTrack(delta: 1 | -1): MusicTrackItem | null {
+    const tracks = this.musicLibrary.tracks;
+    if (tracks.length === 0) return null;
+    const currentId = this.customLoadedTrackId ?? this.musicLibrary.activeCustomTrackId;
+    const curIdx = Math.max(
+      0,
+      tracks.findIndex((t) => t.id === currentId)
+    );
+    let nextIdx: number;
+    if (this.musicLibrary.shuffle && tracks.length > 1) {
+      do {
+        nextIdx = Math.floor(Math.random() * tracks.length);
+      } while (nextIdx === curIdx);
+    } else {
+      nextIdx = (curIdx + delta + tracks.length) % tracks.length;
+    }
+    const next = tracks[nextIdx];
+    this.musicLibrary = {
+      ...this.musicLibrary,
+      sourceMode: 'custom-library',
+      activeCustomTrackId: next.id,
+    };
+    this.notifyCustomTrackChange(next.id);
+    if (this.ambientEnabled) {
+      this.playCustomTrack(next);
+    }
+    return next;
+  }
+
   /**
-   * Multi-source automatic ducking (e.g. 'media', 'media-web', 'game', 'stream').
-   * Synth smoothly fades to 0% whenever any playback reason is active, and fades back in once all clear.
+   * Multi-source automatic ducking (e.g. 'media', 'media-web', 'game', 'stream', 'browser-games').
+   * Music smoothly fades to 0% whenever any playback reason is active, and fades back in once all clear.
    */
   setDuckReason(reason: string, active: boolean): void {
     if (active) {
@@ -298,32 +689,550 @@ class UiAudioEngine {
       this.duckReasons.delete(reason);
     }
     this.syncAmbientGain();
+    this.syncCustomAudioGain();
   }
 
-  /** Backwards-compatible single ducking toggle (maps to 'default' reason). */
   setDucked(ducked: boolean): void {
     this.setDuckReason('default', ducked);
   }
 
-  private syncAmbientGain(): void {
-    if (!this.ambientEnabled) return;
-    if (!this.ambientRunning) {
-      if (!this.isDucked()) {
-        this.startAmbient();
+  private syncMusicPlayback(): void {
+    if (!this.ambientEnabled || this.classicUiMode) {
+      this.stopBuiltInMusic();
+      this.stopCustomAudio(false);
+      return;
+    }
+
+    const useCustom =
+      this.musicLibrary.sourceMode === 'custom-library' && this.musicLibrary.tracks.length > 0;
+
+    if (useCustom) {
+      this.stopBuiltInMusic();
+      const tracks = this.musicLibrary.tracks;
+      const target =
+        tracks.find((t) => t.id === this.musicLibrary.activeCustomTrackId) ?? tracks[0];
+      if (target) {
+        if (!this.customAudioEl || this.customLoadedTrackId !== target.id) {
+          this.playCustomTrack(target);
+        } else {
+          if (this.customAudioEl.paused && !this.isDucked()) {
+            this.customAudioEl.play().catch(() => undefined);
+          }
+          this.syncCustomAudioGain();
+        }
       }
       return;
     }
-    if (!this.ctx || !this.ambientGain) return;
-    const now = this.ctx.currentTime;
-    if (this.isDucked()) {
-      this.ambientGain.gain.setTargetAtTime(0.0001, now, 0.24);
+
+    this.stopCustomAudio(true);
+
+    if (this.musicLibrary.builtInTrack === 'pure-432-sanctuary') {
+      this.stopMultiInstrumentSong();
+      if (!this.sanctuaryRunning) {
+        this.startSanctuarySynth();
+      } else {
+        this.syncAmbientGain();
+      }
     } else {
-      this.ambientGain.gain.setTargetAtTime(this.AMBIENT_TARGET_GAIN, now, 0.58);
+      this.stopSanctuarySynth();
+      if (!this.songRunning) {
+        this.startMultiInstrumentSong(this.musicLibrary.builtInTrack);
+      } else {
+        this.syncAmbientGain();
+      }
     }
   }
 
+  private syncAmbientGain(): void {
+    if (!this.ambientEnabled) return;
+    if (!this.ctx || !this.musicBusGain) return;
+    const now = this.ctx.currentTime;
+    const activeTarget = this.sanctuaryRunning
+      ? this.SANCTUARY_TARGET_GAIN
+      : this.SONG_TARGET_GAIN;
+    if (this.isDucked()) {
+      this.musicBusGain.gain.setTargetAtTime(0.0001, now, 0.24);
+    } else {
+      this.musicBusGain.gain.setTargetAtTime(activeTarget, now, 0.45);
+    }
+  }
+
+  // =========================================================================
+  // OPEN-SOURCE / CUSTOM MUSIC LIBRARY (<audio> via local-media:// + DUCKING)
+  // =========================================================================
+
+  private playCustomTrack(track: MusicTrackItem): void {
+    if (typeof window === 'undefined') return;
+    if (!this.customAudioEl) {
+      const el = new Audio();
+      el.preload = 'auto';
+      el.addEventListener('ended', () => {
+        if (!this.ambientEnabled || this.musicLibrary.sourceMode !== 'custom-library') return;
+        if (this.musicLibrary.tracks.length === 1) {
+          if (this.musicLibrary.loop) {
+            el.currentTime = 0;
+            el.play().catch(() => undefined);
+          }
+          return;
+        }
+        const tracks = this.musicLibrary.tracks;
+        const curIdx = tracks.findIndex((t) => t.id === this.customLoadedTrackId);
+        if (!this.musicLibrary.loop && !this.musicLibrary.shuffle && curIdx === tracks.length - 1) {
+          return;
+        }
+        this.stepCustomTrack(1);
+      });
+      this.customAudioEl = el;
+    }
+
+    const url = `local-media://file?path=${encodeURIComponent(track.filePath)}`;
+    if (this.customLoadedTrackId !== track.id || this.customAudioEl.src !== url) {
+      this.customAudioEl.src = url;
+      this.customLoadedTrackId = track.id;
+      this.customCurrentGain = 0;
+      this.customAudioEl.volume = 0;
+      this.notifyCustomTrackChange(track.id);
+    }
+
+    this.customAudioEl.play().catch(() => undefined);
+    this.syncCustomAudioGain();
+  }
+
+  private syncCustomAudioGain(): void {
+    const el = this.customAudioEl;
+    if (!el) return;
+    const target =
+      !this.ambientEnabled || this.classicUiMode || this.isDucked()
+        ? 0
+        : Math.max(0, Math.min(1, this.volume * 0.52));
+
+    if (this.customFadeRaf !== null) {
+      cancelAnimationFrame(this.customFadeRaf);
+      this.customFadeRaf = null;
+    }
+
+    const stepFade = () => {
+      if (!this.customAudioEl) return;
+      const diff = target - this.customCurrentGain;
+      if (Math.abs(diff) < 0.008) {
+        this.customCurrentGain = target;
+        this.customAudioEl.volume = target;
+        if (target === 0 && !this.ambientEnabled) {
+          this.customAudioEl.pause();
+        }
+        this.customFadeRaf = null;
+        return;
+      }
+      this.customCurrentGain += diff * 0.14;
+      this.customAudioEl.volume = Math.max(0, Math.min(1, this.customCurrentGain));
+      this.customFadeRaf = requestAnimationFrame(stepFade);
+    };
+
+    if (target > 0 && el.paused && this.ambientEnabled) {
+      el.play().catch(() => undefined);
+    }
+    this.customFadeRaf = requestAnimationFrame(stepFade);
+  }
+
+  private stopCustomAudio(immediate: boolean): void {
+    if (!this.customAudioEl) return;
+    if (immediate) {
+      if (this.customFadeRaf !== null) {
+        cancelAnimationFrame(this.customFadeRaf);
+        this.customFadeRaf = null;
+      }
+      this.customCurrentGain = 0;
+      this.customAudioEl.volume = 0;
+      this.customAudioEl.pause();
+      return;
+    }
+    this.syncCustomAudioGain();
+  }
+
+  // =========================================================================
+  // CALM, HAPPY, PEACEFUL MULTI-INSTRUMENT SONG ENGINE (ALL 432Hz TUNED)
+  // =========================================================================
+
+  private playRhodesNote(
+    ctx: AudioContext,
+    dest: AudioNode,
+    delay: DelayNode,
+    midi: number,
+    time: number,
+    durationSec: number,
+    peakGain: number,
+    panVal: number
+  ): void {
+    const freq = midiTo432Hz(midi);
+    const osc1 = ctx.createOscillator();
+    const oscTine = ctx.createOscillator();
+    const tineGain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const env = ctx.createGain();
+    const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, time);
+    oscTine.type = 'triangle';
+    oscTine.frequency.setValueAtTime(freq * 2, time); // Gentle Rhodes bell tine 2x harmonic
+
+    tineGain.gain.setValueAtTime(0.24, time);
+    tineGain.gain.exponentialRampToValueAtTime(0.015, time + Math.min(0.45, durationSec * 0.4));
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1950, time);
+    filter.frequency.exponentialRampToValueAtTime(680, time + durationSec);
+
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(peakGain, time + 0.018);
+    env.gain.exponentialRampToValueAtTime(peakGain * 0.42, time + durationSec * 0.35);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + durationSec);
+
+    osc1.connect(filter);
+    oscTine.connect(tineGain);
+    tineGain.connect(filter);
+    filter.connect(env);
+
+    if (pan) {
+      pan.pan.value = panVal;
+      env.connect(pan);
+      pan.connect(dest);
+      pan.connect(delay);
+    } else {
+      env.connect(dest);
+      env.connect(delay);
+    }
+
+    osc1.start(time);
+    oscTine.start(time);
+    osc1.stop(time + durationSec + 0.04);
+    oscTine.stop(time + durationSec + 0.04);
+  }
+
+  private playPluckNote(
+    ctx: AudioContext,
+    dest: AudioNode,
+    delay: DelayNode,
+    midi: number,
+    time: number,
+    style: 'harp' | 'marimba' | 'guitar',
+    peakGain: number,
+    panVal: number
+  ): void {
+    const freq = midiTo432Hz(midi);
+    const osc = ctx.createOscillator();
+    const harm = ctx.createOscillator();
+    const harmGain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const env = ctx.createGain();
+    const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+
+    const dur = style === 'harp' ? 1.45 : style === 'guitar' ? 1.1 : 0.48;
+    osc.type = style === 'guitar' ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(freq, time);
+    harm.type = 'sine';
+    harm.frequency.setValueAtTime(style === 'marimba' ? freq * 4 : freq * 2, time);
+
+    harmGain.gain.setValueAtTime(style === 'marimba' ? 0.14 : 0.22, time);
+    harmGain.gain.exponentialRampToValueAtTime(0.004, time + (style === 'marimba' ? 0.09 : 0.32));
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(style === 'harp' ? 2800 : style === 'guitar' ? 2200 : 1650, time);
+    filter.frequency.exponentialRampToValueAtTime(640, time + dur);
+
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(peakGain, time + 0.009);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+    osc.connect(filter);
+    harm.connect(harmGain);
+    harmGain.connect(filter);
+    filter.connect(env);
+
+    if (pan) {
+      pan.pan.value = panVal;
+      env.connect(pan);
+      pan.connect(dest);
+      pan.connect(delay);
+    } else {
+      env.connect(dest);
+      env.connect(delay);
+    }
+
+    osc.start(time);
+    harm.start(time);
+    osc.stop(time + dur + 0.04);
+    harm.stop(time + dur + 0.04);
+  }
+
+  private playLeadNote(
+    ctx: AudioContext,
+    dest: AudioNode,
+    delay: DelayNode,
+    midi: number,
+    time: number,
+    style: 'bell' | 'kalimba' | 'strings',
+    peakGain: number,
+    panVal: number
+  ): void {
+    const freq = midiTo432Hz(midi);
+    const osc = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const osc2Gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const env = ctx.createGain();
+    const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+
+    if (style === 'strings') {
+      const dur = 1.65;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, time);
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(freq * 2, time);
+      osc2Gain.gain.value = 0.14;
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1250, time);
+      filter.frequency.linearRampToValueAtTime(1700, time + 0.45);
+      filter.frequency.exponentialRampToValueAtTime(900, time + dur);
+
+      env.gain.setValueAtTime(0.0001, time);
+      env.gain.linearRampToValueAtTime(peakGain, time + 0.28);
+      env.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+      osc.connect(filter);
+      osc2.connect(osc2Gain);
+      osc2Gain.connect(filter);
+      filter.connect(env);
+      if (pan) {
+        pan.pan.value = panVal;
+        env.connect(pan);
+        pan.connect(dest);
+        pan.connect(delay);
+      } else {
+        env.connect(dest);
+        env.connect(delay);
+      }
+      osc.start(time);
+      osc2.start(time);
+      osc.stop(time + dur + 0.05);
+      osc2.stop(time + dur + 0.05);
+      return;
+    }
+
+    // Bell or Kalimba
+    const dur = style === 'kalimba' ? 0.68 : 1.18;
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, time);
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(style === 'kalimba' ? freq * 3 : freq * 2, time);
+    osc2Gain.gain.setValueAtTime(style === 'kalimba' ? 0.16 : 0.2, time);
+    osc2Gain.gain.exponentialRampToValueAtTime(0.004, time + 0.14);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2400, time);
+    filter.frequency.exponentialRampToValueAtTime(880, time + dur);
+
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(peakGain, time + 0.01);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+    osc.connect(filter);
+    osc2.connect(osc2Gain);
+    osc2Gain.connect(filter);
+    filter.connect(env);
+    if (pan) {
+      pan.pan.value = panVal;
+      env.connect(pan);
+      pan.connect(dest);
+      pan.connect(delay);
+    } else {
+      env.connect(dest);
+      env.connect(delay);
+    }
+    osc.start(time);
+    osc2.start(time);
+    osc.stop(time + dur + 0.04);
+    osc2.stop(time + dur + 0.04);
+  }
+
+  private playWarmPadSwell(
+    ctx: AudioContext,
+    dest: AudioNode,
+    chordMidi: number[],
+    bassMidi: number,
+    time: number,
+    barDurationSec: number
+  ): void {
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(620, time);
+    filter.connect(dest);
+
+    const notes = [bassMidi, ...chordMidi.slice(0, 3)];
+    notes.forEach((midi, idx) => {
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(midiTo432Hz(midi), time);
+
+      const peak = idx === 0 ? 0.14 : 0.055;
+      env.gain.setValueAtTime(0.0001, time);
+      env.gain.linearRampToValueAtTime(peak, time + barDurationSec * 0.28);
+      env.gain.exponentialRampToValueAtTime(0.0001, time + barDurationSec * 1.06);
+
+      osc.connect(env);
+      env.connect(filter);
+      osc.start(time);
+      osc.stop(time + barDurationSec * 1.1);
+    });
+  }
+
+  private startMultiInstrumentSong(
+    trackId: Exclude<BuiltInMusicTrackId, 'pure-432-sanctuary'>
+  ): void {
+    if (this.songRunning) return;
+    const audioBus = this.ensureMusicBus();
+    if (!audioBus) return;
+    const { ctx, bus, delayLeft } = audioBus;
+
+    const song = MULTI_INSTRUMENT_SONGS[trackId] ?? MULTI_INSTRUMENT_SONGS['morning-horizon'];
+    this.songRunning = true;
+    this.songBarIdx = 0;
+    this.songStepIdx = 0;
+
+    const now = ctx.currentTime;
+    bus.gain.setTargetAtTime(
+      this.isDucked() ? 0.0001 : this.SONG_TARGET_GAIN,
+      now,
+      0.42
+    );
+
+    const eighthNoteSec = 60 / song.bpm / 2;
+    const barDurationSec = eighthNoteSec * 8;
+
+    const playStep = () => {
+      if (!this.songRunning || !this.ctx || !this.musicBusGain || !this.delayLeft) return;
+      if (this.ctx.state !== 'running' || this.isDucked()) {
+        // Keep advancing musical bar position silently while ducked so fade-in feels seamless
+        this.songStepIdx = (this.songStepIdx + 1) % 8;
+        if (this.songStepIdx === 0) {
+          this.songBarIdx = (this.songBarIdx + 1) % song.bars.length;
+        }
+        return;
+      }
+
+      const t = this.ctx.currentTime + 0.025;
+      const bar = song.bars[this.songBarIdx % song.bars.length];
+      const step = this.songStepIdx;
+
+      // Downbeat warm string/bass pad + Rhodes/Guitar chord voicing
+      if (step === 0) {
+        this.playWarmPadSwell(this.ctx, this.musicBusGain, bar.chord, bar.bass, t, barDurationSec);
+        bar.chord.slice(0, 4).forEach((m, i) => {
+          const strum = i * 0.028;
+          const pan = -0.35 + i * 0.22;
+          if (song.chordInstrument === 'rhodes') {
+            this.playRhodesNote(
+              this.ctx!,
+              this.musicBusGain!,
+              this.delayLeft!,
+              m,
+              t + strum,
+              barDurationSec * 0.72,
+              0.088,
+              pan
+            );
+          } else {
+            this.playPluckNote(
+              this.ctx!,
+              this.musicBusGain!,
+              this.delayLeft!,
+              m,
+              t + strum,
+              'guitar',
+              0.095,
+              pan
+            );
+          }
+        });
+      }
+
+      // Gentle mid-bar Rhodes comp on beat 3 (step 4) for warm breathing momentum
+      if (step === 4 && song.chordInstrument === 'rhodes') {
+        bar.chord.slice(1, 4).forEach((m, i) => {
+          this.playRhodesNote(
+            this.ctx!,
+            this.musicBusGain!,
+            this.delayLeft!,
+            m,
+            t + i * 0.022,
+            barDurationSec * 0.48,
+            0.056,
+            -0.18 + i * 0.2
+          );
+        });
+      }
+
+      // Plucked accompaniment (Harp / Marimba / Fingerpicked Guitar)
+      const arpNote = bar.arp[step];
+      if (arpNote !== null && arpNote !== undefined) {
+        const pan = ((step % 4) - 1.5) * 0.24;
+        this.playPluckNote(
+          this.ctx,
+          this.musicBusGain,
+          delayLeft,
+          arpNote,
+          t,
+          song.pluckInstrument,
+          0.082,
+          pan
+        );
+      }
+
+      // Uplifting calm melody voice (Soft Bell / Kalimba / Legato Strings)
+      const melNote = bar.melody[step];
+      if (melNote !== null && melNote !== undefined) {
+        this.playLeadNote(
+          this.ctx,
+          this.musicBusGain,
+          delayLeft,
+          melNote,
+          t,
+          song.leadInstrument,
+          song.leadInstrument === 'strings' ? 0.095 : 0.11,
+          0.16
+        );
+      }
+
+      this.songStepIdx = (this.songStepIdx + 1) % 8;
+      if (this.songStepIdx === 0) {
+        this.songBarIdx = (this.songBarIdx + 1) % song.bars.length;
+      }
+    };
+
+    playStep();
+    this.songStepTimer = window.setInterval(playStep, Math.round(eighthNoteSec * 1000));
+  }
+
+  private stopMultiInstrumentSong(): void {
+    if (!this.songRunning) return;
+    this.songRunning = false;
+    if (this.songStepTimer !== null) {
+      window.clearInterval(this.songStepTimer);
+      this.songStepTimer = null;
+    }
+    if (this.ctx && this.musicBusGain && !this.sanctuaryRunning) {
+      this.musicBusGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.18);
+    }
+  }
+
+  // =========================================================================
+  // PURE 432Hz SANCTUARY AMBIENT SYNTH (OPTION 4)
+  // =========================================================================
+
   private pulseAmbientSwell(boostHz = 140): void {
-    if (!this.ambientRunning || this.isDucked() || !this.ctx || !this.padFilter) return;
+    if (!this.sanctuaryRunning || this.isDucked() || !this.ctx || !this.padFilter) return;
     const preset = MOOD_PRESETS[this.mood];
     const now = this.ctx.currentTime;
     try {
@@ -336,7 +1245,7 @@ class UiAudioEngine {
   }
 
   private applyCurrentChord(glideSec = 1.6): void {
-    if (!this.ctx || !this.ambientRunning) return;
+    if (!this.ctx || !this.sanctuaryRunning) return;
     const preset = MOOD_PRESETS[this.mood];
     const chordMidi = preset.chordsMidi[this.chordIndex % preset.chordsMidi.length];
     const now = this.ctx.currentTime;
@@ -344,34 +1253,26 @@ class UiAudioEngine {
     if (this.padFilter) {
       this.padFilter.frequency.setTargetAtTime(preset.filterHz, now, 0.8);
     }
-
     if (this.subOsc && chordMidi[0] !== undefined) {
-      // Exact octave below root in pure 432Hz tuning
       this.subOsc.frequency.setTargetAtTime(midiTo432Hz(chordMidi[0] - 12), now, glideSec);
     }
-
     this.padVoices.forEach((voice, i) => {
       const midi = chordMidi[i % chordMidi.length];
       if (midi === undefined) return;
-      const fundamentalHz = midiTo432Hz(midi);
-      const octaveHz = midiTo432Hz(midi + 12); // Pure 2x harmonic in 432Hz series
-      voice.oscFundamental.frequency.setTargetAtTime(fundamentalHz, now, glideSec);
-      voice.oscOctave.frequency.setTargetAtTime(octaveHz, now, glideSec);
+      voice.oscFundamental.frequency.setTargetAtTime(midiTo432Hz(midi), now, glideSec);
+      voice.oscOctave.frequency.setTargetAtTime(midiTo432Hz(midi + 12), now, glideSec);
     });
   }
 
   private triggerCrystallineShimmer(): void {
-    if (!this.ambientRunning || this.isDucked() || !this.ambientEnabled) return;
+    if (!this.sanctuaryRunning || this.isDucked() || !this.ambientEnabled) return;
     const ctx = this.ctx;
-    if (!ctx || !this.ambientGain || ctx.state !== 'running') return;
+    if (!ctx || !this.musicBusGain || ctx.state !== 'running') return;
 
     const preset = MOOD_PRESETS[this.mood];
     const pool = preset.shimmerMidiPool;
     const midi = pool[Math.floor(Math.random() * pool.length)];
     if (midi === undefined) return;
-
-    const freq = midiTo432Hz(midi);
-    const octaveFreq = midiTo432Hz(midi + 12); // Exact 2x harmonic — zero detune
 
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -381,9 +1282,9 @@ class UiAudioEngine {
     const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
 
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.setValueAtTime(midiTo432Hz(midi), now);
     harmonic.type = 'sine';
-    harmonic.frequency.setValueAtTime(octaveFreq, now);
+    harmonic.frequency.setValueAtTime(midiTo432Hz(midi + 12), now);
 
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(1850, now);
@@ -404,10 +1305,10 @@ class UiAudioEngine {
     if (pan) {
       pan.pan.value = (Math.random() - 0.5) * 0.68;
       gain.connect(pan);
-      pan.connect(this.ambientGain);
+      pan.connect(this.musicBusGain);
       if (this.delayLeft) pan.connect(this.delayLeft);
     } else {
-      gain.connect(this.ambientGain);
+      gain.connect(this.musicBusGain);
       if (this.delayLeft) gain.connect(this.delayLeft);
     }
 
@@ -422,89 +1323,40 @@ class UiAudioEngine {
       window.clearTimeout(this.shimmerTimer);
       this.shimmerTimer = null;
     }
-    if (!this.ambientRunning) return;
+    if (!this.sanctuaryRunning) return;
     const delayMs = 4400 + Math.round(Math.random() * 4400);
     this.shimmerTimer = window.setTimeout(() => {
-      if (!this.ambientRunning) return;
+      if (!this.sanctuaryRunning) return;
       this.triggerCrystallineShimmer();
       this.scheduleNextShimmer();
     }, delayMs);
   }
 
-  private startAmbient(): void {
-    if (this.ambientRunning) return;
-    const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
+  private startSanctuarySynth(): void {
+    if (this.sanctuaryRunning) return;
+    const audioBus = this.ensureMusicBus();
+    if (!audioBus) return;
+    const { ctx, bus, delayLeft } = audioBus;
 
-    this.ambientRunning = true;
+    this.sanctuaryRunning = true;
     const now = ctx.currentTime;
     const preset = MOOD_PRESETS[this.mood];
     const initialChordMidi = preset.chordsMidi[this.chordIndex % preset.chordsMidi.length];
 
-    // Main ambient bus (fades smoothly in/out & ducks cleanly to 0%)
-    const ambientGain = ctx.createGain();
-    ambientGain.gain.setValueAtTime(0.0001, now);
-    ambientGain.gain.setTargetAtTime(
-      this.isDucked() ? 0.0001 : this.AMBIENT_TARGET_GAIN,
+    bus.gain.setTargetAtTime(
+      this.isDucked() ? 0.0001 : this.SANCTUARY_TARGET_GAIN,
       now,
       0.65
     );
-    ambientGain.connect(this.masterGain);
-    this.ambientGain = ambientGain;
 
-    // Shared warm low-pass filter with slow LFO breathing
     const padFilter = ctx.createBiquadFilter();
     padFilter.type = 'lowpass';
     padFilter.frequency.setValueAtTime(preset.filterHz, now);
     padFilter.Q.value = 0.7;
-    padFilter.connect(ambientGain);
+    padFilter.connect(bus);
+    padFilter.connect(delayLeft);
     this.padFilter = padFilter;
 
-    // Gentle stereo delay space network (lush room width without pitch detuning)
-    const delayLeft = ctx.createDelay(1.2);
-    const delayRight = ctx.createDelay(1.2);
-    delayLeft.delayTime.value = 0.37;
-    delayRight.delayTime.value = 0.53;
-
-    const delayFilter = ctx.createBiquadFilter();
-    delayFilter.type = 'lowpass';
-    delayFilter.frequency.value = 900;
-
-    const fbL = ctx.createGain();
-    const fbR = ctx.createGain();
-    fbL.gain.value = 0.28;
-    fbR.gain.value = 0.25;
-
-    const wetGain = ctx.createGain();
-    wetGain.gain.value = 0.27;
-
-    const panL = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
-    const panR = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
-    if (panL) panL.pan.value = -0.45;
-    if (panR) panR.pan.value = 0.45;
-
-    padFilter.connect(delayLeft);
-    delayLeft.connect(delayFilter);
-    delayFilter.connect(delayRight);
-    delayLeft.connect(fbL);
-    fbL.connect(delayRight);
-    delayRight.connect(fbR);
-    fbR.connect(delayLeft);
-
-    if (panL && panR) {
-      delayLeft.connect(panL);
-      delayRight.connect(panR);
-      panL.connect(wetGain);
-      panR.connect(wetGain);
-    } else {
-      delayLeft.connect(wetGain);
-      delayRight.connect(wetGain);
-    }
-    wetGain.connect(ambientGain);
-
-    this.delayLeft = delayLeft;
-
-    // Slow LFO modulating padFilter cutoff frequency (+/- 90 Hz over ~16s cycle) — filter only, never pitch
     const lfoOsc = ctx.createOscillator();
     const lfoGain = ctx.createGain();
     lfoOsc.type = 'sine';
@@ -515,7 +1367,6 @@ class UiAudioEngine {
     lfoOsc.start(now);
     this.lfoOsc = lfoOsc;
 
-    // Pure 432Hz sub-bass warm foundation (exact octave below root)
     const subOsc = ctx.createOscillator();
     const subFilter = ctx.createBiquadFilter();
     const subGain = ctx.createGain();
@@ -526,11 +1377,10 @@ class UiAudioEngine {
     subGain.gain.value = 0.34;
     subOsc.connect(subFilter);
     subFilter.connect(subGain);
-    subGain.connect(ambientGain);
+    subGain.connect(bus);
     subOsc.start(now);
     this.subOsc = subOsc;
 
-    // 4 stereo-spread pure 432Hz harmonic voices (fundamental sine + gentle 2nd harmonic octave sine, ZERO detune)
     const panPositions = [-0.44, 0.38, -0.24, 0.46];
     this.padVoices = initialChordMidi.map((midi, idx) => {
       const oscFundamental = ctx.createOscillator();
@@ -565,37 +1415,21 @@ class UiAudioEngine {
       return { oscFundamental, oscOctave, octaveGain, gain: voiceGain, panner };
     });
 
-    this.ambientNodes = [
-      ambientGain,
-      padFilter,
-      delayLeft,
-      delayRight,
-      delayFilter,
-      fbL,
-      fbR,
-      wetGain,
-      lfoGain,
-      subFilter,
-      subGain,
-      ...(panL ? [panL] : []),
-      ...(panR ? [panR] : []),
-    ];
+    this.sanctuaryNodes = [padFilter, lfoGain, subFilter, subGain];
 
-    // Evolve chord progression every 7.8 seconds
     this.chordTimer = window.setInterval(() => {
-      if (!this.ambientRunning) return;
+      if (!this.sanctuaryRunning) return;
       const count = MOOD_PRESETS[this.mood].chordsMidi.length;
       this.chordIndex = (this.chordIndex + 1) % count;
       this.applyCurrentChord(1.8);
     }, 7800);
 
-    // Begin soft 432Hz crystalline shimmer overtones
     this.scheduleNextShimmer();
   }
 
-  private stopAmbient(): void {
-    if (!this.ambientRunning) return;
-    this.ambientRunning = false;
+  private stopSanctuarySynth(): void {
+    if (!this.sanctuaryRunning) return;
+    this.sanctuaryRunning = false;
 
     if (this.chordTimer) {
       window.clearInterval(this.chordTimer);
@@ -607,61 +1441,65 @@ class UiAudioEngine {
     }
 
     const ctx = this.ctx;
-    const gain = this.ambientGain;
     const voices = this.padVoices;
     const subOsc = this.subOsc;
     const lfoOsc = this.lfoOsc;
-    const nodes = this.ambientNodes;
+    const nodes = this.sanctuaryNodes;
 
-    this.ambientGain = null;
     this.padFilter = null;
     this.padVoices = [];
     this.subOsc = null;
     this.lfoOsc = null;
-    this.delayLeft = null;
-    this.ambientNodes = [];
+    this.sanctuaryNodes = [];
 
-    if (ctx && gain) {
+    if (ctx && this.musicBusGain && !this.songRunning) {
+      this.musicBusGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.18);
+    }
+
+    window.setTimeout(() => {
+      voices.forEach((v) => {
+        try {
+          v.oscFundamental.stop();
+          v.oscOctave.stop();
+          v.oscFundamental.disconnect();
+          v.oscOctave.disconnect();
+          v.octaveGain.disconnect();
+          v.gain.disconnect();
+          v.panner?.disconnect();
+        } catch {
+          // ignore
+        }
+      });
       try {
-        gain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.18);
-        window.setTimeout(() => {
-          voices.forEach((v) => {
-            try {
-              v.oscFundamental.stop();
-              v.oscOctave.stop();
-              v.oscFundamental.disconnect();
-              v.oscOctave.disconnect();
-              v.octaveGain.disconnect();
-              v.gain.disconnect();
-              v.panner?.disconnect();
-            } catch {
-              // ignore
-            }
-          });
-          try {
-            subOsc?.stop();
-            subOsc?.disconnect();
-          } catch {
-            // ignore
-          }
-          try {
-            lfoOsc?.stop();
-            lfoOsc?.disconnect();
-          } catch {
-            // ignore
-          }
-          nodes.forEach((n) => {
-            try {
-              n.disconnect();
-            } catch {
-              // ignore
-            }
-          });
-        }, 480);
+        subOsc?.stop();
+        subOsc?.disconnect();
       } catch {
         // ignore
       }
-    }
+      try {
+        lfoOsc?.stop();
+        lfoOsc?.disconnect();
+      } catch {
+        // ignore
+      }
+      nodes.forEach((n) => {
+        try {
+          n.disconnect();
+        } catch {
+          // ignore
+        }
+      });
+    }, 360);
+  }
+
+  private stopBuiltInMusic(): void {
+    this.stopMultiInstrumentSong();
+    this.stopSanctuarySynth();
+  }
+
+  // Keep lint happy if musicFxNodes is inspected
+  getFxNodeCount(): number {
+    return this.musicFxNodes.length;
   }
 
   // =========================================================================
@@ -675,14 +1513,12 @@ class UiAudioEngine {
     if (!ctx || !this.masterGain) return;
 
     const now = ctx.currentTime;
-
-    // Resonant woody-glass core impulse (fast pitch drop, pure sine — zero harshness)
     const body = ctx.createOscillator();
     const bodyFilter = ctx.createBiquadFilter();
     const bodyGain = ctx.createGain();
 
     body.type = 'sine';
-    body.frequency.setValueAtTime(midiTo432Hz(84), now); // C6 (432Hz)
+    body.frequency.setValueAtTime(midiTo432Hz(84), now);
     body.frequency.exponentialRampToValueAtTime(midiTo432Hz(76), now + 0.022);
 
     bodyFilter.type = 'lowpass';
@@ -698,7 +1534,6 @@ class UiAudioEngine {
     body.start(now);
     body.stop(now + 0.048);
 
-    // Whisper-soft tactile glass click transient
     const noise = ctx.createBufferSource();
     noise.buffer = this.getNoiseBuffer(ctx);
     const nFilter = ctx.createBiquadFilter();
@@ -723,14 +1558,12 @@ class UiAudioEngine {
     if (!ctx || !this.masterGain) return;
 
     const now = ctx.currentTime;
-
-    // Warm woody resonant pop
     const wood = ctx.createOscillator();
     const woodFilter = ctx.createBiquadFilter();
     const woodGain = ctx.createGain();
 
     wood.type = 'sine';
-    wood.frequency.setValueAtTime(midiTo432Hz(74), now); // D5 (432Hz)
+    wood.frequency.setValueAtTime(midiTo432Hz(74), now);
     wood.frequency.exponentialRampToValueAtTime(midiTo432Hz(64), now + 0.032);
 
     woodFilter.type = 'lowpass';
@@ -746,11 +1579,10 @@ class UiAudioEngine {
     wood.start(now);
     wood.stop(now + 0.062);
 
-    // Cushioned low-mid warmth
     const sub = ctx.createOscillator();
     const subGain = ctx.createGain();
     sub.type = 'sine';
-    sub.frequency.setValueAtTime(midiTo432Hz(57), now); // A3 (216Hz)
+    sub.frequency.setValueAtTime(midiTo432Hz(57), now);
     sub.frequency.exponentialRampToValueAtTime(midiTo432Hz(50), now + 0.045);
 
     subGain.gain.setValueAtTime(0.0008, now);
@@ -763,7 +1595,7 @@ class UiAudioEngine {
     sub.stop(now + 0.074);
   }
 
-  /** Warm, velvety two-tone harmonic confirm/select chime (PS5/Xbox Series X feel). */
+  /** Warm, velvety two-tone harmonic confirm/select chime. */
   playConfirm(): void {
     if (!this.uiSoundsEnabled) return;
     const ctx = this.ensureContext();
@@ -776,11 +1608,10 @@ class UiAudioEngine {
     filter.frequency.exponentialRampToValueAtTime(1150, now + 0.28);
     filter.connect(this.masterGain);
 
-    // Two-step velvety rising fifth + delicate octave sheen in pure 432Hz
     const tones: Array<{ midi: number; offset: number; peak: number; dur: number }> = [
-      { midi: 69, offset: 0, peak: 0.072, dur: 0.21 }, // A4 = 432Hz
-      { midi: 76, offset: 0.032, peak: 0.064, dur: 0.28 }, // E5 (432Hz)
-      { midi: 81, offset: 0.042, peak: 0.028, dur: 0.31 }, // A5 = 864Hz subtle velvet sheen
+      { midi: 69, offset: 0, peak: 0.072, dur: 0.21 },
+      { midi: 76, offset: 0.032, peak: 0.064, dur: 0.28 },
+      { midi: 81, offset: 0.042, peak: 0.028, dur: 0.31 },
     ];
 
     tones.forEach(({ midi, offset, peak, dur }) => {
@@ -809,15 +1640,13 @@ class UiAudioEngine {
     if (!ctx || !this.masterGain) return;
 
     const now = ctx.currentTime;
-
-    // Gentle downward sine glide
     const osc = ctx.createOscillator();
     const filter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
 
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(midiTo432Hz(71), now); // B4 (432Hz)
-    osc.frequency.exponentialRampToValueAtTime(midiTo432Hz(64), now + 0.105); // E4 (432Hz)
+    osc.frequency.setValueAtTime(midiTo432Hz(71), now);
+    osc.frequency.exponentialRampToValueAtTime(midiTo432Hz(64), now + 0.105);
 
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(1150, now);
@@ -833,7 +1662,6 @@ class UiAudioEngine {
     osc.start(now);
     osc.stop(now + 0.175);
 
-    // Subtle descending airy glass whoosh
     const noise = ctx.createBufferSource();
     noise.buffer = this.getNoiseBuffer(ctx);
     const nFilter = ctx.createBiquadFilter();
@@ -861,18 +1689,15 @@ class UiAudioEngine {
     if (!ctx || !this.masterGain) return;
 
     const now = ctx.currentTime;
-
     [62, 69].forEach((midi, i) => {
       const osc = ctx.createOscillator();
       const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
       const t = now + i * 0.018;
-      const startHz = midiTo432Hz(midi);
-      const endHz = midiTo432Hz(midi + 5); // Smooth rising fourth in 432Hz
 
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(startHz, t);
-      osc.frequency.exponentialRampToValueAtTime(endHz, t + 0.13);
+      osc.frequency.setValueAtTime(midiTo432Hz(midi), t);
+      osc.frequency.exponentialRampToValueAtTime(midiTo432Hz(midi + 5), t + 0.13);
 
       filter.type = 'lowpass';
       filter.frequency.setValueAtTime(1450, t);
@@ -922,7 +1747,6 @@ class UiAudioEngine {
     filter.frequency.exponentialRampToValueAtTime(1100, now + 0.34);
     filter.connect(this.masterGain);
 
-    // Lush ascending 3-voice 432Hz bloom (D4 - A4 - D5)
     [62, 69, 74].forEach((midi, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();

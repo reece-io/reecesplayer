@@ -269,6 +269,20 @@ export class MediaEngine {
     }
 
     this.server = http.createServer((req, res) => {
+      // Strictly enforce loopback client IP & Host header (prevents DNS rebinding / LAN snooping)
+      const remoteAddr = req.socket.remoteAddress || '';
+      const isLoopback =
+        remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1';
+      const hostHeader = (req.headers.host || '').toLowerCase();
+      const expectedPort = this.serverPort ? `:${this.serverPort}` : '';
+      const validHost =
+        hostHeader === `127.0.0.1${expectedPort}` || hostHeader === `localhost${expectedPort}`;
+      if (!isLoopback || !validHost) {
+        res.writeHead(403, { 'X-Content-Type-Options': 'nosniff' });
+        res.end('Forbidden host');
+        return;
+      }
+
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { 'X-Content-Type-Options': 'nosniff' });
         res.end('Method not allowed');

@@ -48,6 +48,7 @@ interface MediaPlayerPageProps {
   media: MediaFile[];
   activeMedia: MediaFile | null;
   mediaWebSite: MediaWebSiteSettings;
+  webviewPartition?: string;
   isFullscreen: boolean;
   preferExternalMpv: boolean;
   virtualCursorEnabled: boolean;
@@ -82,6 +83,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
   media,
   activeMedia,
   mediaWebSite,
+  webviewPartition = 'persist:streamportal',
   isFullscreen,
   preferExternalMpv,
   virtualCursorEnabled,
@@ -844,7 +846,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
             )}
 
             <webview
-              key={`${normalizedWebUrl}:${mediaWebSite.preferTvUserAgent ? 'tv' : 'desktop'}`}
+              key={`${webviewPartition}:${normalizedWebUrl}:${mediaWebSite.preferTvUserAgent ? 'tv' : 'desktop'}`}
               ref={(el) => {
                 webviewRef.current = el as WebviewElement | null;
               }}
@@ -852,7 +854,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
               useragent={
                 mediaWebSite.preferTvUserAgent ? SMART_TV_USER_AGENT : DESKTOP_USER_AGENT
               }
-              partition="persist:streamportal"
+              partition={webviewPartition}
               allowpopups={true}
               className="w-full h-full"
             />

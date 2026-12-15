@@ -25,17 +25,24 @@ import {
   LayoutGrid,
   Loader2,
   Maximize2,
+  Minus,
   Monitor,
   MousePointerClick,
   Music,
   Palette,
   Pencil,
   Pin,
+  Play,
   Plus,
+  Power,
+  Repeat,
   RotateCcw,
   Settings,
   Shield,
   ShieldOff,
+  Shuffle,
+  SkipBack,
+  SkipForward,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -49,7 +56,7 @@ import {
 import {
   AnimationIntensity,
   AppSettings,
-  BackgroundPreset,
+  BuiltInMusicTrackId,
   ClockFormat,
   ConsolePlatform,
   FlushMissingRomsResult,
@@ -57,9 +64,9 @@ import {
   GlassSurfaceStyle,
   HardwareProfileId,
   HardwareTierId,
+  MusicLibrarySettings,
   NavTab,
   StreamBookmark,
-  SystemTelemetry,
   ThemeAccent,
   TileCornerStyle,
   UiScaleMode,
@@ -70,11 +77,14 @@ import {
 } from '@shared/types';
 import {
   DEFAULT_APPEARANCE_SETTINGS,
+  DEFAULT_MUSIC_LIBRARY_SETTINGS,
   HARDWARE_PROFILES,
   HARDWARE_TIER_ORDER,
 } from '@shared/defaults';
 import { GamepadLiveState } from '../hooks/useGamepadNavigation';
-import { AmbientMood, uiAudio } from '../utils/uiAudio';
+import { useSystemStats } from '../hooks/useSystemStats';
+import { AmbientMood, BUILT_IN_MUSIC_TRACKS, uiAudio } from '../utils/uiAudio';
+import { CYBER_WALLPAPERS } from '../utils/cyberWallpapers';
 import { AnimatedHeading } from '../components/AnimatedHeading';
 import { ConsoleSlider } from '../components/ConsoleSlider';
 import { XboxButtonGlyph, XboxGlyphCombo, XboxGlyphType } from '../components/XboxButtonGlyph';
@@ -93,6 +103,7 @@ export type SettingsSectionId =
 export type SettingsTargetId =
   | 'accent-theme'
   | 'background-engine'
+  | 'cyber-wallpapers'
   | 'ps3-glass'
   | 'glass-surface'
   | 'focus-glow'
@@ -104,6 +115,8 @@ export type SettingsTargetId =
   | 'hardware-profile'
   | 'performance-expectations'
   | 'ambient-synth'
+  | 'music-soundtracks'
+  | 'open-source-music'
   | 'ui-feedback-sounds'
   | 'master-volume'
   | 'synth-mood-preview'
@@ -122,12 +135,12 @@ export type SettingsTargetId =
   | 'classic-ui'
   | 'external-mpv'
   | 'weather-location'
-  | 'about-app';
+  | 'about-app'
+  | 'power-window';
 
 interface SettingsPageProps {
   settings: AppSettings;
   bookmarks: StreamBookmark[];
-  telemetry: SystemTelemetry;
   effectiveHardwareTier: HardwareTierId;
   gamepadState: GamepadLiveState;
   xboxStatus: XboxSystemStatus | null;
@@ -136,6 +149,7 @@ interface SettingsPageProps {
   reduceMotion?: boolean;
   initialSection?: SettingsSectionId | null;
   targetSettingId?: SettingsTargetId | null;
+  embeddedSection?: SettingsSectionId | null;
   onConsumeInitialSection?: () => void;
   onConsumeTargetSetting?: () => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => Promise<void>;
@@ -144,6 +158,8 @@ interface SettingsPageProps {
   onFlushMissingRoms: () => Promise<FlushMissingRomsResult>;
   onRefreshStatuses: () => Promise<void>;
   registerBackHandler?: (handler: (() => boolean) | null) => void;
+  onMinimizeWindow?: () => void;
+  onExitApp?: () => void;
 }
 
 const STATIC_ACCENTS: Array<{ id: ThemeAccent; label: string; color: string; secondary: string }> =
@@ -185,7 +201,14 @@ const DYNAMIC_ACCENTS: Array<{
 ];
 
 const BG_PRESETS: Array<{
-  id: Exclude<BackgroundPreset, 'custom'>;
+  id:
+    | 'silk-ribbons'
+    | 'space-starfield'
+    | 'synthwave-grid'
+    | 'aurora-borealis'
+    | 'floating-bokeh'
+    | 'constellations'
+    | 'obsidian-minimal';
   label: string;
   desc: string;
   preview: string;
@@ -358,9 +381,9 @@ const SectionPanel: React.FC<SectionPanelProps> = ({
       data-setting-id={settingId}
       className={`glass-panel p-6 space-y-4 ${isHighlighted ? 'settings-deep-link-burst' : ''}`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="settings-panel-header flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3.5 min-w-0">
-          <div className="settings-icon-badge h-10 w-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+          <div className="settings-icon-badge h-11 w-11 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
             {icon}
           </div>
           <div className="min-w-0">
@@ -368,7 +391,7 @@ const SectionPanel: React.FC<SectionPanelProps> = ({
               {title}
             </h3>
             {subtitle && (
-              <p className="text-xs lg:text-sm text-slate-300/85 mt-0.5 leading-relaxed">
+              <p className="text-xs lg:text-sm text-slate-300/90 mt-0.5 leading-relaxed">
                 {subtitle}
               </p>
             )}
@@ -384,7 +407,6 @@ const SectionPanel: React.FC<SectionPanelProps> = ({
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   settings,
   bookmarks,
-  telemetry,
   effectiveHardwareTier,
   gamepadState,
   xboxStatus,
@@ -393,6 +415,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   reduceMotion = false,
   initialSection,
   targetSettingId,
+  embeddedSection = null,
   onConsumeInitialSection,
   onConsumeTargetSetting,
   onUpdateSettings,
@@ -401,10 +424,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onFlushMissingRoms,
   onRefreshStatuses,
   registerBackHandler,
+  onMinimizeWindow,
+  onExitApp,
 }) => {
-  const [activeSection, setActiveSection] = useState<SettingsSectionId>(
-    initialSection ?? 'appearance'
+  const telemetry = useSystemStats(true);
+  const [internalSection, setInternalSection] = useState<SettingsSectionId>(
+    embeddedSection ?? initialSection ?? 'appearance'
   );
+  const activeSection: SettingsSectionId = embeddedSection ?? internalSection;
+  const setActiveSection = setInternalSection;
   const [highlightedSettingId, setHighlightedSettingId] = useState<SettingsTargetId | null>(null);
   const categoryListRef = useRef<HTMLDivElement | null>(null);
   const contentPaneRef = useRef<HTMLDivElement | null>(null);
@@ -459,6 +487,85 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [activeMoodPreview, setActiveMoodPreview] = useState<AmbientMood>(() =>
     uiAudio.getActiveMood()
   );
+  const [playingCustomTrackId, setPlayingCustomTrackId] = useState<string | null>(() =>
+    uiAudio.getActiveCustomTrackId()
+  );
+
+  useEffect(() => {
+    return uiAudio.subscribeCustomTrackChange(setPlayingCustomTrackId);
+  }, []);
+
+  const musicLib: MusicLibrarySettings = {
+    ...DEFAULT_MUSIC_LIBRARY_SETTINGS,
+    ...(settings.musicLibrary ?? {}),
+    tracks: Array.isArray(settings.musicLibrary?.tracks) ? settings.musicLibrary.tracks : [],
+  };
+
+  const updateMusicLibrary = async (
+    patch: Partial<MusicLibrarySettings>,
+    alsoEnableMusic = false
+  ) => {
+    await onUpdateSettings({
+      ...(alsoEnableMusic ? { ambientAudioEnabled: true } : {}),
+      musicLibrary: {
+        ...musicLib,
+        ...patch,
+      },
+    });
+  };
+
+  const handleSelectBuiltInSong = async (trackId: BuiltInMusicTrackId) => {
+    uiAudio.previewBuiltInTrack(trackId);
+    await updateMusicLibrary({ sourceMode: 'built-in', builtInTrack: trackId }, true);
+  };
+
+  const handlePickMusicFiles = async () => {
+    const picked = await window.electronAPI.library.pickMusicFiles();
+    if (!picked || picked.length === 0) return;
+    const existingPaths = new Set(musicLib.tracks.map((t) => t.filePath.toLowerCase()));
+    const merged = [
+      ...musicLib.tracks,
+      ...picked.filter((t) => !existingPaths.has(t.filePath.toLowerCase())),
+    ];
+    const firstId = musicLib.activeCustomTrackId ?? picked[0].id;
+    uiAudio.playConfirm();
+    await updateMusicLibrary(
+      {
+        sourceMode: 'custom-library',
+        tracks: merged,
+        activeCustomTrackId: firstId,
+      },
+      true
+    );
+  };
+
+  const handlePickMusicFolder = async () => {
+    const res = await window.electronAPI.library.pickMusicFolder();
+    if (!res) return;
+    uiAudio.playConfirm();
+    await updateMusicLibrary(
+      {
+        sourceMode: res.tracks.length > 0 ? 'custom-library' : musicLib.sourceMode,
+        folderPath: res.folderPath,
+        tracks: res.tracks,
+        activeCustomTrackId: res.tracks[0]?.id ?? null,
+      },
+      res.tracks.length > 0
+    );
+  };
+
+  const handleRemoveMusicTrack = async (trackId: string) => {
+    const remaining = musicLib.tracks.filter((t) => t.id !== trackId);
+    const nextActive =
+      musicLib.activeCustomTrackId === trackId
+        ? remaining[0]?.id ?? null
+        : musicLib.activeCustomTrackId;
+    await updateMusicLibrary({
+      tracks: remaining,
+      activeCustomTrackId: nextActive,
+      sourceMode: remaining.length === 0 ? 'built-in' : musicLib.sourceMode,
+    });
+  };
 
   // Connected Streaming Sites manager state
   const [showAddSiteForm, setShowAddSiteForm] = useState(false);
@@ -482,7 +589,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   // Console-native B navigation: if inside right sub-page pane, B steps cleanly back to category list
   useEffect(() => {
-    if (!registerBackHandler) return;
+    if (!registerBackHandler || embeddedSection) return;
     registerBackHandler(() => {
       const activeEl = document.activeElement as HTMLElement | null;
       if (activeEl && contentPaneRef.current?.contains(activeEl)) {
@@ -497,7 +604,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       return false;
     });
     return () => registerBackHandler(null);
-  }, [activeSection, registerBackHandler]);
+  }, [activeSection, embeddedSection, registerBackHandler]);
 
   const effectivePreset =
     HARDWARE_PROFILES[effectiveHardwareTier] ?? HARDWARE_PROFILES['balanced-1030'];
@@ -512,7 +619,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     {
       id: 'appearance',
       label: 'Appearance & Themes',
-      subtitle: `${settings.ps3GlassMode ? 'PS3 Glass' : BG_PRESETS.find((b) => b.id === settings.backgroundPreset)?.label ?? 'Custom'} · ${settings.uiScale === 'tv-xl' ? 'Extra Large' : settings.uiScale === 'compact' ? 'Compact' : '10-Foot'}`,
+      subtitle: `${
+        settings.ps3GlassMode
+          ? 'Clear PS3 Glass'
+          : CYBER_WALLPAPERS.find((w) => w.id === settings.backgroundPreset)?.label ??
+            BG_PRESETS.find((b) => b.id === settings.backgroundPreset)?.label ??
+            'Custom'
+      } · ${settings.uiScale === 'tv-xl' ? 'Extra Large' : settings.uiScale === 'compact' ? 'Compact' : '10-Foot'}`,
       icon: Palette,
     },
     {
@@ -529,7 +642,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       label: 'Audio & Feedback',
       subtitle: settings.classicUiMode
         ? 'Muted in Classic Mode'
-        : `${settings.ambientAudioEnabled ? '432Hz ON' : '432Hz OFF'} · ${Math.round(settings.audioVolume * 100)}%`,
+        : `${settings.ambientAudioEnabled ? 'Music ON' : 'Music OFF'} · ${Math.round(settings.audioVolume * 100)}%`,
       icon: Volume2,
     },
     {
@@ -733,25 +846,32 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     : 'Checking...';
 
   return (
-    <div className="flex flex-col lg:flex-row gap-6 pb-10 min-h-full">
-      {/* Left Console Category Navigation Rail */}
-      <aside
-        ref={categoryListRef}
-        aria-label="Settings Categories"
-        className="lg:w-72 xl:w-80 shrink-0 space-y-4"
-      >
-        <div className="glass-panel p-5">
-          <AnimatedHeading
-            as="h1"
-            size="section"
-            title="Settings"
-            icon={<Settings className="h-5 w-5 text-slate-200" />}
-            subtitle="Choose a category to customize"
-            reduceMotion={reduceMotion}
-          />
-        </div>
+    <div
+      className={
+        embeddedSection
+          ? 'min-h-full pb-6'
+          : 'flex flex-col lg:flex-row gap-6 pb-10 min-h-full'
+      }
+    >
+      {/* Left Console Category Navigation Rail (hidden when embedded inside Xbox Guide Menu) */}
+      {!embeddedSection && (
+        <aside
+          ref={categoryListRef}
+          aria-label="Settings Categories"
+          className="lg:w-72 xl:w-80 shrink-0 space-y-4"
+        >
+          <div className="glass-panel p-5">
+            <AnimatedHeading
+              as="h1"
+              size="section"
+              title="Settings"
+              icon={<Settings className="h-5 w-5 text-slate-200" />}
+              subtitle="Choose a category to customize"
+              reduceMotion={reduceMotion}
+            />
+          </div>
 
-        <nav className="space-y-2">
+          <nav data-nav-sequential="strict" className="space-y-2">
           {categories.map((cat) => {
             const Icon = cat.icon;
             const isActive = activeSection === cat.id;
@@ -796,20 +916,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           })}
         </nav>
 
-        <div className="hidden lg:flex items-center justify-between px-3 py-2 text-xs text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            <XboxButtonGlyph button="DPAD" size="xs" />
-            <span>Switch Category</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <XboxButtonGlyph button="B" size="xs" />
-            <span>Back</span>
-          </span>
-        </div>
-      </aside>
+          <div className="hidden lg:flex items-center justify-between px-3 py-2 text-xs text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <XboxButtonGlyph button="DPAD" size="xs" />
+              <span>Switch Category</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <XboxButtonGlyph button="B" size="xs" />
+              <span>Back</span>
+            </span>
+          </div>
+        </aside>
+      )}
 
       {/* Right Dedicated Sub-Page Pane — Every Heading Isolated in Its Own Glass Panel */}
-      <div ref={contentPaneRef} className="flex-1 min-w-0">
+      <div ref={contentPaneRef} data-nav-sequential="true" className="flex-1 min-w-0">
         <AnimatePresence mode="wait">
           <motion.div
             key={activeSection}
@@ -942,8 +1063,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 {/* 2. PS3 Full Glass & Reflections */}
                 <SectionPanel
                   settingId="ps3-glass"
-                  title="PS3 Full Glass & Reflections"
-                  subtitle="Crystal-clear liquid glass panels with diagonal sheen reflections and bright bevel edges so your animated background shines through."
+                  title="PS3 Clear Reflective Glass"
+                  subtitle="Crystal-clear dark-tinted architectural glass (zero frosted blur) with crisp specular top edges, diagonal reflections, and sharp etched header bars."
                   icon={<Gem className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
                   action={
@@ -962,15 +1083,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           : 'glass-pill text-[#F8FAFC] hover:border-white/30'
                       }`}
                     >
-                      {settings.ps3GlassMode ? 'PS3 Glass ON' : 'Enable PS3 Glass'}
+                      {settings.ps3GlassMode ? 'Clear Glass ON' : 'Enable Clear Glass'}
                     </button>
                   }
                 >
-                  <div className="rounded-2xl bg-[#07090e]/45 border border-white/10 px-4 py-3 text-xs lg:text-sm text-slate-300 flex items-center justify-between gap-3">
+                  <div className="rounded-2xl bg-[#07090e]/45 border border-white/12 px-4 py-3 text-xs lg:text-sm text-slate-200 flex items-center justify-between gap-3">
                     <span>
                       {settings.ps3GlassMode
-                        ? 'Liquid crystal glass reflections and top-edge bevel highlights are active across all panels and bars.'
-                        : 'Standard smoked glass is active. Turn on PS3 Full Glass for brighter liquid transparency and diagonal sheen.'}
+                        ? 'Clear architectural glass reflections, razor-thin white rims, and glass panel header bars are active so wallpapers shine through sharply.'
+                        : 'Standard studio panels are active. Turn on PS3 Clear Glass for sharp crystal transparency and crisp angled reflections without blur.'}
                     </span>
                     <span
                       className={`px-2.5 py-1 rounded-full text-[11px] font-mono uppercase shrink-0 ${
@@ -981,6 +1102,65 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     >
                       {settings.ps3GlassMode ? 'Active' : 'Off'}
                     </span>
+                  </div>
+                </SectionPanel>
+
+                {/* 2b. Free Cyber & Sci-Fi Wallpapers (4K Crisp Offline Scenes) */}
+                <SectionPanel
+                  settingId="cyber-wallpapers"
+                  title="Cyber & Sci-Fi Wallpapers"
+                  subtitle="Curated high-resolution cyber and sci-fi scenes rendered razor-sharp at 4K — instant offline loading and stunning behind Clear Glass."
+                  icon={<Sparkles className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                    {CYBER_WALLPAPERS.map((wp) => {
+                      const active = settings.backgroundPreset === wp.id;
+                      return (
+                        <button
+                          key={wp.id}
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playConfirm();
+                            void onUpdateSettings({ backgroundPreset: wp.id });
+                          }}
+                          className={`console-tile text-left rounded-2xl overflow-hidden border ${
+                            active
+                              ? 'bg-white/[0.16] border-white/45 text-[#F8FAFC]'
+                              : 'bg-[#07090e]/60 border-white/12 text-slate-300 hover:border-white/30'
+                          }`}
+                        >
+                          <div className="h-28 w-full relative overflow-hidden border-b border-white/12 bg-[#050811]">
+                            <img
+                              src={wp.imageUri}
+                              alt={wp.label}
+                              className="w-full h-full object-cover"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-[#050811]/65 via-transparent to-transparent" />
+                            {active && (
+                              <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-[#F8FAFC] text-slate-950 text-[10px] font-extrabold uppercase shadow-lg">
+                                Active
+                              </span>
+                            )}
+                          </div>
+                          <div className="p-3.5">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="h-2.5 w-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: wp.accent }}
+                              />
+                              <span className="text-sm font-extrabold text-[#F8FAFC] truncate">
+                                {wp.label}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-400 mt-1 line-clamp-2">
+                              {wp.tagline}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </SectionPanel>
 
@@ -1663,11 +1843,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 )}
 
-                {/* 1. Pure 432Hz Ambient Synth */}
+                {/* 1. Background Console Music Toggle */}
                 <SectionPanel
                   settingId="ambient-synth"
-                  title="Pure 432Hz Ambient Synth"
-                  subtitle="Gentle evolving background chords tuned strictly to 432Hz. Automatically fades out when movies, streams, or games start."
+                  title="Calm Console Soundtrack"
+                  subtitle="Play uplifting, peaceful multi-instrument songs or your own open-source music while browsing. Automatically fades to 0% whenever games, movies, or streams start."
                   icon={<Music className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
                   action={
@@ -1686,15 +1866,267 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           : 'glass-pill text-[#F8FAFC] hover:border-white/30'
                       }`}
                     >
-                      {settings.ambientAudioEnabled ? 'Synth ON' : 'Turn Synth ON'}
+                      {settings.ambientAudioEnabled ? 'Music ON' : 'Turn Music ON'}
                     </button>
                   }
                 >
                   <div className="text-xs lg:text-sm text-slate-300">
                     {settings.ambientAudioEnabled
-                      ? 'Playing gentle 432Hz living-room ambiance in the background whenever you browse menus.'
-                      : 'Background ambiance is off. Turn it on for subtle, relaxing 432Hz menu music.'}
+                      ? musicLib.sourceMode === 'custom-library' && musicLib.tracks.length > 0
+                        ? `Playing your open-source / local music library (${musicLib.tracks.length} track${musicLib.tracks.length === 1 ? '' : 's'}).`
+                        : `Playing built-in soundtrack: ${
+                            BUILT_IN_MUSIC_TRACKS.find((t) => t.id === musicLib.builtInTrack)
+                              ?.title ?? 'Morning Horizon'
+                          }.`
+                      : 'Background console music is currently off. Turn it on to enjoy calm, cheerful multi-instrument songs or custom open-source tracks.'}
                   </div>
+                </SectionPanel>
+
+                {/* 1b. Built-In Calm & Happy Multi-Instrument Songs */}
+                <SectionPanel
+                  settingId="music-soundtracks"
+                  title="Built-In Console Soundtracks"
+                  subtitle="Structured, peaceful, uplifting multi-instrument compositions tuned warmly to 432Hz — pick any song to listen right away."
+                  icon={<Sparkles className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {BUILT_IN_MUSIC_TRACKS.map((track) => {
+                      const isSelected =
+                        musicLib.sourceMode === 'built-in' && musicLib.builtInTrack === track.id;
+                      const isPlaying =
+                        isSelected && settings.ambientAudioEnabled && !settings.classicUiMode;
+                      return (
+                        <button
+                          key={track.id}
+                          type="button"
+                          data-nav-item
+                          onClick={() => void handleSelectBuiltInSong(track.id)}
+                          className={`console-tile text-left rounded-2xl p-4 border space-y-1.5 ${
+                            isSelected
+                              ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                              : 'bg-[#07090e]/55 border-white/10 text-slate-200 hover:border-white/28'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2 text-sm lg:text-[15px] font-extrabold text-[#F8FAFC]">
+                              <Play className="h-3.5 w-3.5 fill-current shrink-0" />
+                              <span>{track.title}</span>
+                            </span>
+                            <span
+                              className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded-full ${
+                                isPlaying
+                                  ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/35'
+                                  : isSelected
+                                  ? 'bg-white/15 text-slate-100'
+                                  : 'bg-white/[0.06] text-slate-400'
+                              }`}
+                            >
+                              {isPlaying ? 'Playing' : track.bpm > 0 ? `${track.bpm} BPM` : 'Ambient'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-300/90 leading-relaxed">
+                            {track.subtitle}
+                          </p>
+                          <div className="text-[11px] font-mono text-slate-400 pt-1">
+                            {track.instruments}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </SectionPanel>
+
+                {/* 1c. Open-Source / Custom Music Library */}
+                <SectionPanel
+                  settingId="open-source-music"
+                  title="Open-Source & Local Music Library"
+                  subtitle="Load royalty-free, Creative Commons, or local MP3, OGG, WAV, or FLAC songs to play as your living-room console soundtrack with automatic ducking."
+                  icon={<FolderOpen className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                  action={
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => void handlePickMusicFiles()}
+                        className="console-btn glass-pill px-3.5 py-2 rounded-xl text-xs font-bold text-[#F8FAFC] flex items-center gap-1.5"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Add Tracks</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => void handlePickMusicFolder()}
+                        className="console-btn glass-pill px-3.5 py-2 rounded-xl text-xs font-bold text-[#F8FAFC] flex items-center gap-1.5"
+                      >
+                        <FolderOpen className="h-3.5 w-3.5" />
+                        <span>Choose Folder</span>
+                      </button>
+                    </div>
+                  }
+                >
+                  {musicLib.folderPath && (
+                    <div className="text-xs font-mono text-slate-400 truncate">
+                      Folder: {musicLib.folderPath}
+                    </div>
+                  )}
+
+                  {musicLib.tracks.length > 0 ? (
+                    <div className="space-y-3">
+                      {/* Playback Transport & Shuffle/Loop Controls */}
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-2xl bg-[#07090e]/55 border border-white/10">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              const prev = uiAudio.stepCustomTrack(-1);
+                              if (prev) {
+                                void updateMusicLibrary(
+                                  { sourceMode: 'custom-library', activeCustomTrackId: prev.id },
+                                  true
+                                );
+                              }
+                            }}
+                            aria-label="Previous Track"
+                            className="console-btn glass-pill h-10 w-10 rounded-xl flex items-center justify-center text-[#F8FAFC]"
+                          >
+                            <SkipBack className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              const next = uiAudio.stepCustomTrack(1);
+                              if (next) {
+                                void updateMusicLibrary(
+                                  { sourceMode: 'custom-library', activeCustomTrackId: next.id },
+                                  true
+                                );
+                              }
+                            }}
+                            aria-label="Next Track"
+                            className="console-btn glass-pill h-10 w-10 rounded-xl flex items-center justify-center text-[#F8FAFC]"
+                          >
+                            <SkipForward className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playConfirm();
+                              void updateMusicLibrary({ shuffle: !musicLib.shuffle });
+                            }}
+                            className={`console-btn px-3.5 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
+                              musicLib.shuffle
+                                ? 'bg-[#F8FAFC] text-slate-950 border-white'
+                                : 'glass-pill text-slate-200 border-white/15'
+                            }`}
+                          >
+                            <Shuffle className="h-3.5 w-3.5" />
+                            <span>Shuffle {musicLib.shuffle ? 'ON' : 'OFF'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playConfirm();
+                              void updateMusicLibrary({ loop: !musicLib.loop });
+                            }}
+                            className={`console-btn px-3.5 py-2 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
+                              musicLib.loop
+                                ? 'bg-[#F8FAFC] text-slate-950 border-white'
+                                : 'glass-pill text-slate-200 border-white/15'
+                            }`}
+                          >
+                            <Repeat className="h-3.5 w-3.5" />
+                            <span>Loop {musicLib.loop ? 'ON' : 'OFF'}</span>
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playBack();
+                            void updateMusicLibrary({
+                              sourceMode: 'built-in',
+                              folderPath: null,
+                              tracks: [],
+                              activeCustomTrackId: null,
+                            });
+                          }}
+                          className="console-btn px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/30 hover:bg-rose-500/25 text-rose-200 text-xs font-bold flex items-center gap-1.5"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Clear Library</span>
+                        </button>
+                      </div>
+
+                      {/* Selectable Track List */}
+                      <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                        {musicLib.tracks.map((track) => {
+                          const activeId = playingCustomTrackId ?? musicLib.activeCustomTrackId;
+                          const isCurrent =
+                            musicLib.sourceMode === 'custom-library' && activeId === track.id;
+                          return (
+                            <div
+                              key={track.id}
+                              className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 ${
+                                isCurrent
+                                  ? 'bg-white/[0.14] border-white/35 text-[#F8FAFC]'
+                                  : 'bg-[#07090e]/50 border-white/10 text-slate-300'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                data-nav-item
+                                onClick={() => {
+                                  uiAudio.playConfirm();
+                                  void updateMusicLibrary(
+                                    {
+                                      sourceMode: 'custom-library',
+                                      activeCustomTrackId: track.id,
+                                    },
+                                    true
+                                  );
+                                }}
+                                className="flex-1 min-w-0 text-left flex items-center gap-2.5 py-1"
+                              >
+                                <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
+                                <span className="text-xs lg:text-sm font-bold truncate">
+                                  {track.title}
+                                </span>
+                                {isCurrent && settings.ambientAudioEnabled && (
+                                  <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/35 shrink-0">
+                                    Now Playing
+                                  </span>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                data-nav-item
+                                aria-label={`Remove ${track.title}`}
+                                onClick={() => void handleRemoveMusicTrack(track.id)}
+                                className="h-8 w-8 rounded-lg bg-white/[0.06] hover:bg-rose-500/25 text-slate-300 hover:text-rose-200 flex items-center justify-center shrink-0"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl bg-[#07090e]/45 border border-white/10 p-4 text-xs lg:text-sm text-slate-300">
+                      No local tracks added yet. Use <strong>Add Tracks</strong> or{' '}
+                      <strong>Choose Folder</strong> above to load royalty-free or open-source
+                      music (MP3, OGG, WAV, FLAC, M4A) — or enjoy the 4 built-in multi-instrument
+                      songs above.
+                    </div>
+                  )}
                 </SectionPanel>
 
                 {/* 2. Console Click & Navigation Sounds */}
@@ -3065,6 +3497,42 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     </div>
                   </div>
                 </SectionPanel>
+
+                {/* 5. Power & Window Controls */}
+                {(onMinimizeWindow || onExitApp) && (
+                  <SectionPanel
+                    settingId="power-window"
+                    title="Power & Window"
+                    subtitle="Minimize Reece's Player to the Windows desktop or close the app cleanly."
+                    icon={<Power className="h-5 w-5" />}
+                    highlightedId={highlightedSettingId}
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {onMinimizeWindow && (
+                        <button
+                          type="button"
+                          data-nav-item
+                          onClick={onMinimizeWindow}
+                          className="console-btn px-4 py-3 rounded-2xl bg-white/[0.06] border border-white/14 hover:bg-white/[0.12] text-[#F8FAFC] text-sm font-bold flex items-center justify-center gap-2"
+                        >
+                          <Minus className="h-4 w-4 text-slate-200" />
+                          <span>Minimize Window</span>
+                        </button>
+                      )}
+                      {onExitApp && (
+                        <button
+                          type="button"
+                          data-nav-item
+                          onClick={onExitApp}
+                          className="console-btn px-4 py-3 rounded-2xl bg-rose-500/18 border border-rose-400/35 hover:bg-rose-500/30 text-rose-100 text-sm font-extrabold flex items-center justify-center gap-2"
+                        >
+                          <Power className="h-4 w-4 text-rose-300" />
+                          <span>Exit Reece&apos;s Player</span>
+                        </button>
+                      )}
+                    </div>
+                  </SectionPanel>
+                )}
               </>
             )}
           </motion.div>

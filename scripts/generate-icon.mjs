@@ -78,36 +78,24 @@ function sdRoundedBox(px, py, bx, by, r) {
   );
 }
 
-// Signed distance to triangle (CCW vertices)
-function sdTriangle(px, py, ax, ay, bx, by, cx, cy) {
-  const e0x = bx - ax, e0y = by - ay;
-  const e1x = cx - bx, e1y = cy - by;
-  const e2x = ax - cx, e2y = ay - cy;
-  const v0x = px - ax, v0y = py - ay;
-  const v1x = px - bx, v1y = py - by;
-  const v2x = px - cx, v2y = py - cy;
-
-  const pq0x = v0x - e0x * clamp((v0x * e0x + v0y * e0y) / (e0x * e0x + e0y * e0y), 0, 1);
-  const pq0y = v0y - e0y * clamp((v0x * e0x + v0y * e0y) / (e0x * e0x + e0y * e0y), 0, 1);
-
-  const pq1x = v1x - e1x * clamp((v1x * e1x + v1y * e1y) / (e1x * e1x + e1y * e1y), 0, 1);
-  const pq1y = v1y - e1y * clamp((v1x * e1x + v1y * e1y) / (e1x * e1x + e1y * e1y), 0, 1);
-
-  const pq2x = v2x - e2x * clamp((v2x * e2x + v2y * e2y) / (e2x * e2x + e2y * e2y), 0, 1);
-  const pq2y = v2y - e2y * clamp((v2x * e2x + v2y * e2y) / (e2x * e2x + e2y * e2y), 0, 1);
-
-  const s = Math.sign(e0x * e2y - e0y * e2x);
-  const d0 = pq0x * pq0x + pq0y * pq0y;
-  const d1 = pq1x * pq1x + pq1y * pq1y;
-  const d2 = pq2x * pq2x + pq2y * pq2y;
-
-  const s0 = s * (v0x * e0y - v0y * e0x);
-  const s1 = s * (v1x * e1y - v1y * e1x);
-  const s2 = s * (v2x * e2y - v2y * e2x);
-
-  const minD = Math.min(d0, d1, d2);
-  const minS = Math.min(s0, s1, s2);
-  return -Math.sqrt(minD) * Math.sign(minS);
+// Signed distance to convex polygon (CCW or CW vertices [[x,y], ...])
+function sdPolygon(px, py, verts) {
+  let d = Infinity;
+  let inside = false;
+  for (let i = 0, j = verts.length - 1; i < verts.length; j = i++) {
+    const xi = verts[i][0], yi = verts[i][1];
+    const xj = verts[j][0], yj = verts[j][1];
+    const ex = xj - xi, ey = yj - yi;
+    const wx = px - xi, wy = py - yi;
+    const t = clamp((wx * ex + wy * ey) / (ex * ex + ey * ey), 0, 1);
+    const bx = wx - ex * t;
+    const by = wy - ey * t;
+    d = Math.min(d, bx * bx + by * by);
+    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return (inside ? -1 : 1) * Math.sqrt(d);
 }
 
 function blendOver(dst, sr, sg, sb, sa) {
@@ -118,100 +106,113 @@ function blendOver(dst, sr, sg, sb, sa) {
   dst[3] = a + dst[3] * (1 - a);
 }
 
+// Normalized coordinates matching AppLogo.tsx (viewBox 0 0 120 120 -> [-1, 1])
+const toNorm = (v) => (v / 60) - 1;
+
+const CYAN_FACET = [
+  [toNorm(37), toNorm(33)],
+  [toNorm(49), toNorm(40)],
+  [toNorm(49), toNorm(80)],
+  [toNorm(37), toNorm(87)],
+];
+
+const WHITE_CHEVRON = [
+  [toNorm(53), toNorm(34.5)],
+  [toNorm(91.5), toNorm(57.2)],
+  [toNorm(91.5), toNorm(62.8)],
+  [toNorm(53), toNorm(85.5)],
+  [toNorm(53), toNorm(71.5)],
+  [toNorm(73), toNorm(60)],
+  [toNorm(53), toNorm(48.5)],
+];
+
 /**
- * Evaluates the Reece's Player console crest emblem at normalized coordinates u, v in [-1, 1].
+ * Evaluates the sleek minimalist Reece's Player split-prism logo at normalized (u, v) in [-1, 1].
  */
 function sampleIcon(u, v) {
   const out = [0, 0, 0, 0];
 
-  // Outer squircle console emblem
-  const boxDist = sdRoundedBox(u, v, 0.86, 0.86, 0.24);
+  // Outer monolith squircle (6..114 -> half-size 0.90, radius 0.467)
+  const boxDist = sdRoundedBox(u, v, 0.90, 0.90, 0.44);
   const aa = 0.014;
   const mask = 1 - smoothstep(-aa, aa, boxDist);
   if (mask <= 0.001) return out;
 
-  // Deep obsidian + subtle indigo/cyan atmospheric studio base
+  // Deep architectural obsidian gradient
   const diag = clamp((u + v + 1.8) / 3.6, 0, 1);
-  let r = 10 + 8 * (1 - diag);
-  let g = 14 + 12 * (1 - diag);
-  let b = 26 + 24 * (1 - diag);
+  let r = 19 * (1 - diag) + 5 * diag;
+  let g = 27 * (1 - diag) + 7 * diag;
+  let b = 46 * (1 - diag) + 13 * diag;
 
-  // Cyan luminous bloom top-left
-  const dCyan = Math.hypot(u + 0.34, v + 0.36);
-  const cyanBloom = Math.exp(-dCyan * dCyan * 2.4) * 0.65;
+  // Subtle architectural cyan/indigo atmospheric aura behind the prism
+  const dCyan = Math.hypot(u + 0.16, v + 0.18);
+  const cyanBloom = Math.exp(-dCyan * dCyan * 3.2) * 0.45;
   r += 56 * cyanBloom;
   g += 189 * cyanBloom;
   b += 248 * cyanBloom;
 
-  // Indigo-violet bloom bottom-right
-  const dIndigo = Math.hypot(u - 0.42, v - 0.44);
-  const indigoBloom = Math.exp(-dIndigo * dIndigo * 2.6) * 0.55;
-  r += 112 * indigoBloom;
-  g += 92 * indigoBloom;
-  b += 246 * indigoBloom;
-
-  // Center radial spotlight behind play crest
-  const dCenter = Math.hypot(u, v);
-  const centerGlow = Math.exp(-dCenter * dCenter * 4.5) * 0.26;
-  r += 180 * centerGlow;
-  g += 225 * centerGlow;
-  b += 255 * centerGlow;
+  const dIndigo = Math.hypot(u - 0.34, v - 0.34);
+  const indigoBloom = Math.exp(-dIndigo * dIndigo * 3.0) * 0.4;
+  r += 129 * indigoBloom;
+  g += 140 * indigoBloom;
+  b += 248 * indigoBloom;
 
   out[0] = clamp(r, 0, 255);
   out[1] = clamp(g, 0, 255);
   out[2] = clamp(b, 0, 255);
   out[3] = mask;
 
-  // Diagonal liquid-glass specular sheen across upper half
-  const sheenLine = u * 0.55 + v + 0.24;
-  const sheen = (1 - smoothstep(-0.08, 0.14, sheenLine)) * 0.16 * mask;
-  blendOver(out, 248, 252, 255, sheen);
+  // Crisp subtle diagonal glass sheen across upper half
+  const sheenCut = v + u * 0.28 + 0.06;
+  const sheenAlpha = (1 - smoothstep(-0.04, 0.06, sheenCut)) * 0.075 * mask;
+  blendOver(out, 255, 255, 255, sheenAlpha);
 
-  // Inner luminous ring crest
-  const ringDist = Math.abs(Math.hypot(u, v) - 0.54) - 0.026;
-  const ringAlpha = (1 - smoothstep(-0.012, 0.012, ringDist)) * 0.42 * mask;
-  const ringMix = clamp((u + 0.6) / 1.2, 0, 1);
-  blendOver(
-    out,
-    56 + (248 - 56) * (1 - ringMix * 0.5),
-    189 + (250 - 189) * (1 - ringMix * 0.4),
-    248,
-    ringAlpha
-  );
+  // Broken precision orbital arcs (radius 41/60 = 0.683)
+  const rad = Math.hypot(u, v);
+  const arcDist = Math.abs(rad - 0.683) - 0.021;
+  const angle = Math.atan2(v, u); // [-PI, PI]
+  // Top arc: angle in [-3*PI/4, -PI/4]
+  if (angle >= -Math.PI * 0.76 && angle <= -Math.PI * 0.24) {
+    const a = (1 - smoothstep(-0.011, 0.011, arcDist)) * 0.32 * mask;
+    blendOver(out, 248, 250, 252, a);
+  }
+  // Bottom cyan-indigo arc: angle in [PI/4, 3*PI/4]
+  if (angle >= Math.PI * 0.24 && angle <= Math.PI * 0.76) {
+    const a = (1 - smoothstep(-0.011, 0.011, arcDist)) * 0.9 * mask;
+    const t = clamp((u + 0.5) / 1.0, 0, 1);
+    blendOver(out, 56 + (129 - 56) * t, 189 + (140 - 189) * t, 248, a);
+  }
 
-  // Soft drop shadow behind Play Triangle
-  const shadowTri = sdTriangle(u - 0.03, v - 0.04, -0.22, -0.34, -0.22, 0.34, 0.40, 0.0) - 0.055;
-  const shadowAlpha = (1 - smoothstep(-0.04, 0.12, shadowTri)) * 0.48 * mask;
-  blendOver(out, 4, 8, 18, shadowAlpha);
+  // Soft depth shadow under both prism blades
+  const dFacetShadow = sdPolygon(u - 0.02, v - 0.035, CYAN_FACET);
+  const dChevShadow = sdPolygon(u - 0.02, v - 0.035, WHITE_CHEVRON);
+  const shadowAlpha =
+    (1 - smoothstep(-0.02, 0.09, Math.min(dFacetShadow, dChevShadow))) * 0.45 * mask;
+  blendOver(out, 3, 6, 14, shadowAlpha);
 
-  // Sculpted pure-white Play Triangle with rounded corners
-  const playTri = sdTriangle(u, v, -0.22, -0.34, -0.22, 0.34, 0.40, 0.0) - 0.055;
-  const playAlpha = (1 - smoothstep(-0.012, 0.012, playTri)) * mask;
-  const triGrad = clamp((v + 0.4) / 0.8, 0, 1);
-  blendOver(
-    out,
-    255 - triGrad * 18,
-    255 - triGrad * 10,
-    255,
-    playAlpha
-  );
+  // Secondary Cyan-Indigo Refracted Facet
+  const dFacet = sdPolygon(u, v, CYAN_FACET);
+  const facetAlpha = (1 - smoothstep(-0.012, 0.012, dFacet)) * 0.94 * mask;
+  const fGrad = clamp((v + 0.5) / 1.0, 0, 1);
+  blendOver(out, 56 + (129 - 56) * fGrad, 189 + (140 - 189) * fGrad, 248, facetAlpha);
 
-  // Subtle cyan inner play facet accent
-  const innerTri = sdTriangle(u + 0.01, v, -0.14, -0.17, -0.14, 0.17, 0.19, 0.0) - 0.024;
-  const innerAlpha = (1 - smoothstep(-0.012, 0.012, innerTri)) * 0.24 * mask;
-  blendOver(out, 56, 189, 248, innerAlpha);
+  // Primary Sculpted Pure-White Play Chevron
+  const dChevron = sdPolygon(u, v, WHITE_CHEVRON) - 0.008;
+  const chevAlpha = (1 - smoothstep(-0.012, 0.012, dChevron)) * mask;
+  const cGrad = clamp((v + 0.45) / 0.9, 0, 1);
+  blendOver(out, 255 - cGrad * 24, 255 - cGrad * 14, 255, chevAlpha);
 
-  // Crisp top specular bevel & outer glass rim
-  const rimDist = Math.abs(boxDist + 0.028) - 0.022;
-  const rimAlpha = (1 - smoothstep(-0.01, 0.01, rimDist)) * (v < 0 ? 0.52 : 0.24) * mask;
-  blendOver(out, 232, 246, 255, rimAlpha);
+  // Outer architectural specular rim
+  const rimDist = Math.abs(boxDist + 0.018) - 0.014;
+  const rimAlpha = (1 - smoothstep(-0.009, 0.009, rimDist)) * (v < 0 ? 0.52 : 0.22) * mask;
+  blendOver(out, 224, 242, 254, rimAlpha);
 
   return out;
 }
 
 function renderIconPng(size) {
   const rgba = Buffer.alloc(size * size * 4);
-  const ss = size <= 64 ? 4 : 2; // 4x supersampling for crisp small icons, 2x for large
+  const ss = size <= 64 ? 4 : 2;
   const invTotal = 1 / (ss * ss);
 
   for (let y = 0; y < size; y++) {
@@ -245,8 +246,8 @@ function renderIconPng(size) {
 function buildIcoFromPngs(entries) {
   const count = entries.length;
   const header = Buffer.alloc(6);
-  header.writeUInt16LE(0, 0); // reserved
-  header.writeUInt16LE(1, 2); // type 1 = ICO
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2);
   header.writeUInt16LE(count, 4);
 
   const dir = Buffer.alloc(count * 16);
@@ -256,10 +257,10 @@ function buildIcoFromPngs(entries) {
     const base = i * 16;
     dir[base] = size >= 256 ? 0 : size;
     dir[base + 1] = size >= 256 ? 0 : size;
-    dir[base + 2] = 0; // palette
-    dir[base + 3] = 0; // reserved
-    dir.writeUInt16LE(1, base + 4); // planes
-    dir.writeUInt16LE(32, base + 6); // bpp
+    dir[base + 2] = 0;
+    dir[base + 3] = 0;
+    dir.writeUInt16LE(1, base + 4);
+    dir.writeUInt16LE(32, base + 6);
     dir.writeUInt32LE(png.length, base + 8);
     dir.writeUInt32LE(offset, base + 12);
     offset += png.length;
@@ -283,6 +284,6 @@ fs.writeFileSync(path.join(buildDir, 'icon.ico'), icoBuffer);
 fs.writeFileSync(path.join(buildDir, 'icon.png'), png512);
 fs.writeFileSync(path.join(publicDir, 'icon.png'), png256);
 
-console.log(`Generated build/icon.ico (${icoBuffer.length} bytes, ${icoSizes.join('/')}px)`);
+console.log(`Generated sleek prism icon: build/icon.ico (${icoBuffer.length} bytes, ${icoSizes.join('/')}px)`);
 console.log(`Generated build/icon.png (${png512.length} bytes, 512x512)`);
 console.log(`Generated public/icon.png (${png256.length} bytes, 256x256)`);

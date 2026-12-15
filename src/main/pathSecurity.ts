@@ -24,9 +24,19 @@ export const ALLOWED_IMAGE_EXTS = new Set([
   '.svg',
 ]);
 
+export const ALLOWED_AUDIO_EXTS = new Set([
+  '.mp3',
+  '.ogg',
+  '.wav',
+  '.flac',
+  '.m4a',
+  '.opus',
+]);
+
 export const ALLOWED_LOCAL_MEDIA_EXTS = new Set([
   ...ALLOWED_VIDEO_EXTS,
   ...ALLOWED_IMAGE_EXTS,
+  ...ALLOWED_AUDIO_EXTS,
 ]);
 
 export type MediaAccessScope = 'local-media' | 'video';
@@ -144,6 +154,20 @@ export function resolveAuthorizedMediaPath(
         return { ok: true, filePath: realPath, stat };
       }
       if (configStore.getGames().some((g) => g.coverPath && normalizeKey(g.coverPath) === key)) {
+        return { ok: true, filePath: realPath, stat };
+      }
+    }
+
+    if (ALLOWED_AUDIO_EXTS.has(ext)) {
+      if (
+        settings.musicLibrary?.folderPath &&
+        isPathInsideDir(realPath, settings.musicLibrary.folderPath)
+      ) {
+        return { ok: true, filePath: realPath, stat };
+      }
+      if (
+        settings.musicLibrary?.tracks?.some((t) => t.filePath && normalizeKey(t.filePath) === key)
+      ) {
         return { ok: true, filePath: realPath, stat };
       }
     }

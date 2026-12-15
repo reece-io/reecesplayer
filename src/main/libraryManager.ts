@@ -319,9 +319,15 @@ export class LibraryManager {
     this.configStore.recordGameLaunch(game.id);
 
     try {
+      const profileSavesDir = this.configStore.getActiveSavesDir();
+      const childEnv: NodeJS.ProcessEnv = {
+        ...process.env,
+        ...(cmd.env ?? {}),
+        REECES_PLAYER_SAVES_DIR: profileSavesDir,
+      };
       const child = spawn(cmd.executable, cmd.args, {
         cwd: path.dirname(cmd.executable),
-        env: cmd.env ? { ...process.env, ...cmd.env } : process.env,
+        env: childEnv,
         detached: false,
         stdio: 'ignore',
       });

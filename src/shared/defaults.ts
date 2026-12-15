@@ -1,10 +1,12 @@
 import {
   AppSettings,
   ControllerMapping,
+  FullscreenSettings,
   HardwareProfileId,
   HardwareProfilePreset,
   HardwareTierId,
   MediaWebSiteSettings,
+  MusicLibrarySettings,
   VirtualCursorSettings,
 } from './types';
 
@@ -121,6 +123,23 @@ export const DEFAULT_MEDIA_WEB_SITE: MediaWebSiteSettings = {
   preferTvUserAgent: false,
 };
 
+export const DEFAULT_FULLSCREEN_SETTINGS: FullscreenSettings = {
+  launchInFullscreen: false,
+  autoHideCursor: true,
+  hideBarsInFullscreen: false,
+  keepScreenAwake: true,
+};
+
+export const DEFAULT_MUSIC_LIBRARY_SETTINGS: MusicLibrarySettings = {
+  sourceMode: 'built-in',
+  builtInTrack: 'morning-horizon',
+  folderPath: null,
+  tracks: [],
+  activeCustomTrackId: null,
+  shuffle: false,
+  loop: true,
+};
+
 export const DEFAULT_APPEARANCE_SETTINGS: Pick<
   AppSettings,
   | 'themeAccent'
@@ -211,6 +230,15 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     mediaWebSite: {
       ...DEFAULT_MEDIA_WEB_SITE,
       ...(overrides?.mediaWebSite ?? {}),
+    },
+    fullscreenSettings: {
+      ...DEFAULT_FULLSCREEN_SETTINGS,
+      ...(overrides?.fullscreenSettings ?? {}),
+    },
+    musicLibrary: {
+      ...DEFAULT_MUSIC_LIBRARY_SETTINGS,
+      ...(overrides?.musicLibrary ?? {}),
+      tracks: overrides?.musicLibrary?.tracks ?? DEFAULT_MUSIC_LIBRARY_SETTINGS.tracks,
     },
     xboxMcpxPath: overrides?.xboxMcpxPath ?? '',
     xboxBiosPath: overrides?.xboxBiosPath ?? '',

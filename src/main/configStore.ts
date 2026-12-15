@@ -147,14 +147,32 @@ export function createDefaultSettings(): AppSettings {
 
 export class ConfigStore {
   private filePath: string;
+  private activeSavesDir: string;
   private data: AppDataSnapshot;
   private detectedHardwareTier: HardwareTierId = DEFAULT_HARDWARE_TIER;
 
-  constructor() {
+  constructor(initialDataFile?: string, initialSavesDir?: string) {
     const userData = app.getPath('userData');
     fs.mkdirSync(userData, { recursive: true });
-    this.filePath = path.join(userData, 'reeces-player-data.json');
+    this.filePath = initialDataFile || path.join(userData, 'reeces-player-data.json');
+    this.activeSavesDir = initialSavesDir || path.join(userData, 'saves');
+    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    fs.mkdirSync(this.activeSavesDir, { recursive: true });
     this.data = this.load();
+  }
+
+  switchProfileStorage(nextDataFile: string, nextSavesDir: string): AppDataSnapshot {
+    fs.mkdirSync(path.dirname(nextDataFile), { recursive: true });
+    fs.mkdirSync(nextSavesDir, { recursive: true });
+    this.filePath = nextDataFile;
+    this.activeSavesDir = nextSavesDir;
+    this.data = this.load();
+    this.ensureDefaultRomDirs();
+    return this.getSnapshot();
+  }
+
+  getActiveSavesDir(): string {
+    return this.activeSavesDir;
   }
 
   setDetectedHardwareTier(tier: HardwareTierId): void {
@@ -236,6 +254,12 @@ export class ConfigStore {
           'floating-bokeh': 'floating-bokeh',
           constellations: 'constellations',
           'obsidian-minimal': 'obsidian-minimal',
+          'cyber-neon-citadel': 'cyber-neon-citadel',
+          'cyber-orbital-station': 'cyber-orbital-station',
+          'cyber-horizon': 'cyber-horizon',
+          'cyber-nebula-spire': 'cyber-nebula-spire',
+          'cyber-holo-skyline': 'cyber-holo-skyline',
+          'cyber-quantum-monolith': 'cyber-quantum-monolith',
           custom: 'custom',
         };
         const rawBg = parsed.settings?.backgroundPreset as string | undefined;
@@ -298,6 +322,17 @@ export class ConfigStore {
               ...defaultSettings.mediaWebSite,
               ...(parsed.settings?.mediaWebSite ?? {}),
             },
+            fullscreenSettings: {
+              ...defaultSettings.fullscreenSettings,
+              ...(parsed.settings?.fullscreenSettings ?? {}),
+            },
+            musicLibrary: {
+              ...defaultSettings.musicLibrary,
+              ...(parsed.settings?.musicLibrary ?? {}),
+              tracks: Array.isArray(parsed.settings?.musicLibrary?.tracks)
+                ? parsed.settings!.musicLibrary!.tracks
+                : defaultSettings.musicLibrary.tracks,
+            },
           },
           games: Array.isArray(parsed.games) ? parsed.games : [],
           media: Array.isArray(parsed.media) ? parsed.media : [],
@@ -350,6 +385,18 @@ export class ConfigStore {
       mediaWebSite: {
         ...current.mediaWebSite,
         ...(partial.mediaWebSite ?? {}),
+      },
+      fullscreenSettings: {
+        ...current.fullscreenSettings,
+        ...(partial.fullscreenSettings ?? {}),
+      },
+      musicLibrary: {
+        ...current.musicLibrary,
+        ...(partial.musicLibrary ?? {}),
+        tracks:
+          partial.musicLibrary?.tracks !== undefined
+            ? partial.musicLibrary.tracks
+            : current.musicLibrary.tracks,
       },
     };
     this.saveData(this.data);

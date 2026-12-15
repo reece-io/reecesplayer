@@ -22,9 +22,9 @@ import {
   HardwareProfileId,
   MediaFile,
   NavTab,
-  SystemTelemetry,
 } from '@shared/types';
 import { HARDWARE_PROFILES, resolveEffectiveHardwareTier } from '@shared/defaults';
+import { useSystemStats } from '../hooks/useSystemStats';
 import { uiAudio } from '../utils/uiAudio';
 import { ConsoleSlider } from './ConsoleSlider';
 import { XboxButtonGlyph, XboxGlyphCombo } from './XboxButtonGlyph';
@@ -33,7 +33,6 @@ interface ControlCenterDrawerProps {
   open: boolean;
   activeTab: NavTab;
   settings: AppSettings;
-  telemetry: SystemTelemetry;
   activeMedia: MediaFile | null;
   lastPlayedGame: GameRom | null;
   connectedGamepad: string | null;
@@ -53,7 +52,7 @@ const TAB_LABELS: Record<NavTab, string> = {
   vault: 'Retro Vault',
   media: '4K Media',
   stream: 'Stream Portal',
-  games: 'Browser Games (Beta)',
+  games: 'Browser Games',
   setup: 'Engine Setup',
   settings: 'Settings',
 };
@@ -70,7 +69,6 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
   open,
   activeTab,
   settings,
-  telemetry,
   activeMedia,
   lastPlayedGame,
   connectedGamepad,
@@ -84,6 +82,7 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
   onToggleFullscreen,
   onToggleVirtualCursor,
 }) => {
+  const telemetry = useSystemStats(open);
   const effectiveTier = resolveEffectiveHardwareTier(
     settings.hardwareProfile,
     telemetry.hardwareReport?.recommendedTier
@@ -122,6 +121,7 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
               reduceMotion ? { duration: 0 } : { duration: 0.18, ease: [0.22, 1, 0.36, 1] }
             }
             onClick={(event) => event.stopPropagation()}
+            data-nav-sequential="true"
             className="glass-panel h-full w-full max-w-md border-l border-white/[0.12] rounded-l-[24px] p-6 flex flex-col justify-between gap-5 overflow-y-auto shadow-[-24px_0_60px_rgba(0,0,0,0.8)]"
           >
             <div className="space-y-5">
@@ -408,7 +408,7 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
                     className="px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/10 hover:bg-white/[0.12] text-[#F4F7FB] font-semibold text-xs flex items-center gap-2 text-left transition-colors"
                   >
                     <SettingsIcon className="h-4 w-4 text-slate-300 shrink-0" />
-                    <span className="truncate">System Settings</span>
+                    <span className="truncate">Guide &amp; Settings</span>
                   </button>
                 </div>
               </div>

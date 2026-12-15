@@ -5,6 +5,7 @@ import {
   ElectronAPI,
   EmulatorInstallProgress,
   MediaRuntimeId,
+  ProfileAvatarId,
   StreamBookmark,
   SystemTelemetry,
   XboxSystemFileKind,
@@ -81,6 +82,8 @@ const api: ElectronAPI = {
     pickMediaFile: () => ipcRenderer.invoke('library:pickMediaFile'),
     pickSubtitleFile: () => ipcRenderer.invoke('library:pickSubtitleFile'),
     pickWallpaperFile: () => ipcRenderer.invoke('library:pickWallpaperFile'),
+    pickMusicFiles: () => ipcRenderer.invoke('library:pickMusicFiles'),
+    pickMusicFolder: () => ipcRenderer.invoke('library:pickMusicFolder'),
     scanMedia: () => ipcRenderer.invoke('library:scanMedia'),
     clearMedia: () => ipcRenderer.invoke('library:clearMedia'),
     updateMediaProgress: (mediaId: string, pos: number, dur: number) =>
@@ -112,6 +115,18 @@ const api: ElectronAPI = {
   app: {
     getVersion: () => ipcRenderer.invoke('app:getVersion'),
     getPaths: () => ipcRenderer.invoke('app:getPaths'),
+  },
+  profiles: {
+    list: () => ipcRenderer.invoke('profiles:list'),
+    select: (profileId: string) => ipcRenderer.invoke('profiles:select', profileId),
+    create: (input: { name: string; avatarId: ProfileAvatarId }) =>
+      ipcRenderer.invoke('profiles:create', input),
+    update: (
+      profileId: string,
+      patch: { name?: string; avatarId?: ProfileAvatarId; customAvatarPath?: string | null }
+    ) => ipcRenderer.invoke('profiles:update', profileId, patch),
+    delete: (profileId: string) => ipcRenderer.invoke('profiles:delete', profileId),
+    pickAvatar: (profileId: string) => ipcRenderer.invoke('profiles:pickAvatar', profileId),
   },
 };
 

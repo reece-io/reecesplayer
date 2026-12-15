@@ -293,6 +293,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         metaPills: pills,
         description: `${resumeText}. Plays locally with FFmpeg hardware/software transcoding, ASS/SRT/VTT subtitles, and optional native mpv HDR.`,
         artworkUrl: null,
+        artworkVariant: 'hub-media',
         accentColor: '#a855f7',
         primaryLabel: item.resumePositionSeconds > 3 ? 'Resume Playback' : 'Play Video',
         onPrimaryAction: () => onOpenMedia(item),
@@ -327,6 +328,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           ],
           description:
             'Launch upscaled PlayStation 2, PlayStation 1, GameCube/Wii, Atari 2600, and Original Xbox games with portable emulators and automatic BIOS & gamepad setup.',
+          artworkVariant: 'hub-vault',
           accentColor: '#34d399',
           primaryLabel: 'Open Retro Vault',
           onPrimaryAction: () => onNavigate('vault'),
@@ -354,6 +356,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           metaPills: [`${media.length} Videos`, 'MKV · MP4 · ASS/SRT', 'FFmpeg + mpv'],
           description:
             'Stream local 4K movies and shows with byte-range seeking, hover seek previews, multi-track audio, ASS/SRT/VTT subtitles, and optional native mpv HDR.',
+          artworkVariant: 'hub-media',
           accentColor: '#a78bfa',
           primaryLabel: 'Open 4K Media',
           onPrimaryAction: () => onNavigate('media'),
@@ -385,6 +388,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           ],
           description:
             'Watch YouTube TV, Twitch, Pluto TV, Tubi, Plex, and your own favorite streaming sites in a clean TV-style hub with built-in popup protection.',
+          artworkVariant: 'hub-stream',
           accentColor: '#38bdf8',
           primaryLabel: 'Open Stream Portal',
           onPrimaryAction: () => onNavigate('stream'),
@@ -404,17 +408,18 @@ export const HomePage: React.FC<HomePageProps> = ({
           artworkVariant: 'hub-games',
           glyph: <Joystick className="h-5 w-5 text-slate-100" />,
           accentColor: '#f472b6',
-          statusLabel: 'BETA',
-          statusTone: 'neutral',
+          statusLabel: '5 SITES',
+          statusTone: 'ready',
         },
         hero: {
           id: 'hub:games',
-          title: 'Browser Games (Beta)',
+          title: 'Browser Games',
           badge: 'Instant Free Web Games',
           badgeTone: 'violet',
-          metaPills: ['Poki · CrazyGames · itch.io', 'Armor · Coolmath', 'L3 + R3 Cursor'],
+          metaPills: ['Poki · CrazyGames · itch.io', 'Controller Bridge + Native Pad', 'L3 + R3 Cursor'],
           description:
-            'Play thousands of free arcade, 3D WebGL, indie, strategy, and puzzle browser games right from the couch with built-in popup protection and Virtual Cursor.',
+            'Play thousands of free arcade, 3D WebGL, indie, strategy, and puzzle browser games right from the couch with Native Gamepad, Arrows/WASD Controller Bridge, Ad Shield, and Virtual Cursor.',
+          artworkVariant: 'hub-games',
           accentColor: '#f472b6',
           primaryLabel: 'Open Browser Games',
           onPrimaryAction: () => onNavigate('games'),
@@ -424,7 +429,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       {
         tile: {
           id: 'hub:settings',
-          title: 'Settings',
+          title: 'Guide & Settings',
           subtitle: `${activeProfileDisplay} · ${connectedGamepad ? 'Controller Ready' : 'KB / Mouse'}`,
           artworkVariant: 'hub-settings',
           glyph: <Settings className="h-5 w-5 text-slate-100" />,
@@ -434,7 +439,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         },
         hero: {
           id: 'hub:settings',
-          title: 'Settings',
+          title: 'Xbox Guide & Settings',
           badge: activeProfileDisplay,
           badgeTone: 'cyan',
           metaPills: [
@@ -444,9 +449,10 @@ export const HomePage: React.FC<HomePageProps> = ({
             connectedGamepad ? 'Controller Connected' : 'Keyboard & Mouse',
           ],
           description:
-            'Personalize color themes, PS3 liquid glass, automatic PC tuning, pure 432Hz menu ambiance, controller cursor options, streaming sites, and game folders.',
+            'Open the Xbox Guide to control fullscreen display mode, audio & 432Hz ambiance, color themes, PS3 liquid glass, controller cursor, streaming sites, and game folders.',
+          artworkVariant: 'hub-settings',
           accentColor: '#94a3b8',
-          primaryLabel: 'Open Settings',
+          primaryLabel: 'Open Xbox Guide',
           onPrimaryAction: () => onNavigate('settings'),
         },
         run: () => onNavigate('settings'),
@@ -528,6 +534,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             description:
               'Index newly added PS2, PS1, GameCube/Wii, Atari 2600, and Original Xbox ROMs from your configured folders.',
             accentColor: '#34d399',
+            artworkVariant: 'action-scan-roms',
             primaryLabel: 'Scan All ROMs',
             onPrimaryAction: onScanRoms,
             secondaryLabel: 'Open Retro Vault',
@@ -554,6 +561,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             metaPills: ['Direct Play', 'FFmpeg HW Transcode', 'ASS / SRT / VTT'],
             description:
               'Pick any movie or show from disk to start borderless 4K playback immediately with subtitle and multi-audio track support.',
+            artworkVariant: 'action-open-video',
             accentColor: '#a78bfa',
             primaryLabel: 'Browse Video File',
             onPrimaryAction: () => {
@@ -585,6 +593,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             metaPills: ['Smart TV UA', 'Ad Shield Ready', 'Fullscreen'],
             description:
               'Jump straight into the living-room YouTube TV experience inside Stream Portal with automatic Smart TV User-Agent switching.',
+            artworkVariant: 'portal-youtube',
             accentColor: '#ef4444',
             primaryLabel: 'Launch YouTube TV',
             onPrimaryAction: () => onOpenStreamUrl(ytUrl),
@@ -645,6 +654,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           : `${pm.label} needs ${
               !emu?.installed ? `${emuName} installed` : 'Xbox system files configured'
             } in Engine Setup before booting games.`,
+        artworkVariant: getConsoleArtworkVariant(platform),
         accentColor: pm.accent,
         primaryLabel: ready ? `Browse ${pm.short}` : `Setup ${pm.short}`,
         onPrimaryAction: () =>
@@ -718,6 +728,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             metaPills: ['FFmpeg HW Transcode', 'ASS / SRT / VTT', 'Native mpv HDR'],
             description:
               'Open any video file directly from your drives or network shares with instant subtitle conversion and seek preview thumbnails.',
+            artworkVariant: 'action-open-video',
             accentColor: '#a78bfa',
             primaryLabel: 'Open Video File',
             onPrimaryAction: () => {
@@ -749,6 +760,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             metaPills: ['Auto-Detect Formats', 'Resume Tracking'],
             description:
               'Scan your Windows Videos and custom media folders to populate the 4K Local Cinema rail with resume progress.',
+            artworkVariant: 'action-scan-media',
             accentColor: '#38bdf8',
             primaryLabel: 'Scan Media Now',
             onPrimaryAction: onScanMedia,
@@ -776,6 +788,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             metaPills: ['Hardware Video Speed', '4K HDR Ready'],
             description:
               'Install FFmpeg for smooth MKV and multi-audio movie playback, plus optional mpv for direct 4K HDR viewing.',
+            artworkVariant: 'action-engines',
             accentColor: '#f59e0b',
             primaryLabel: 'Open Engine Setup',
             onPrimaryAction: () => onOpenEngineSetup(),
@@ -802,6 +815,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         badgeTone: bm.preferTvUserAgent ? 'rose' : 'cyan',
         metaPills: [bm.category, bm.preferTvUserAgent ? 'Smart TV Layout' : 'Ad-Protected'],
         description: `Open ${bm.name} right inside Stream Portal with built-in popup protection, easy account sign-ins, and smooth controller navigation.`,
+        artworkVariant: getStreamPortalArtworkVariant(bm),
         accentColor: bm.accentColor,
         primaryLabel: `Open ${bm.name}`,
         onPrimaryAction: () => onOpenStreamUrl(bm.url),
@@ -992,7 +1006,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   }
 
-  // Full-App Animated Living-Room Console Home Hub (v0.0.7)
+  // Full-App Animated Living-Room Console Home Hub (v0.0.8)
   const handleTileSelect = (tile: RailTileItem) => {
     actionMap.get(tile.id)?.();
   };

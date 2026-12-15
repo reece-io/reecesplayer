@@ -7,12 +7,14 @@ import {
   dialog,
   ipcMain,
   net,
+  powerSaveBlocker,
   protocol,
   session,
   shell,
 } from 'electron';
 import { pathToFileURL } from 'url';
 import { ConfigStore, getAppRootDir } from './configStore';
+import { ProfileManager } from './profileManager';
 import { SystemMonitor } from './systemMonitor';
 import { EmulatorManager } from './emulatorManager';
 import { LibraryManager } from './libraryManager';
@@ -22,6 +24,7 @@ import {
   AppSettings,
   ConsolePlatform,
   MediaRuntimeId,
+  ProfileAvatarId,
   StreamBookmark,
   XboxSystemFileKind,
 } from '../shared/types';
@@ -140,12 +143,52 @@ function isSameSiteUrl(targetUrl: string, currentUrl: string): boolean {
   }
 }
 
+function isSafeHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 let mainWindow: BrowserWindow | null = null;
 let telemetryTimer: NodeJS.Timeout | null = null;
+let displaySleepBlockerId: number | null = null;
 let adBlockEnabled = true;
 let blockedAdsCount = 0;
+const configuredPartitions = new Set<string>();
 
-const configStore = new ConfigStore();
+function releaseDisplaySleepBlocker(): void {
+  if (displaySleepBlockerId !== null) {
+    try {
+      if (powerSaveBlocker.isStarted(displaySleepBlockerId)) {
+        powerSaveBlocker.stop(displaySleepBlockerId);
+      }
+    } catch {
+      // Ignore already-stopped blocker
+    }
+    displaySleepBlockerId = null;
+  }
+}
+
+function syncFullscreenPowerSave(): void {
+  const isFs = Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen());
+  const keepAwake = configStore.getSettings().fullscreenSettings?.keepScreenAwake !== false;
+  if (isFs && keepAwake) {
+    if (displaySleepBlockerId === null || !powerSaveBlocker.isStarted(displaySleepBlockerId)) {
+      displaySleepBlockerId = powerSaveBlocker.start('prevent-display-sleep');
+    }
+  } else {
+    releaseDisplaySleepBlocker();
+  }
+}
+
+const profileManager = new ProfileManager();
+const configStore = new ConfigStore(
+  profileManager.getActiveDataFile(),
+  profileManager.getActiveSavesDir()
+);
 const systemMonitor = new SystemMonitor();
 const emulatorManager = new EmulatorManager(configStore);
 const mediaEngine = new MediaEngine(emulatorManager, configStore);
@@ -170,6 +213,12 @@ function getMimeType(filePath: string): string {
     '.jpeg': 'image/jpeg',
     '.webp': 'image/webp',
     '.svg': 'image/svg+xml',
+    '.mp3': 'audio/mpeg',
+    '.ogg': 'audio/ogg',
+    '.wav': 'audio/wav',
+    '.flac': 'audio/flac',
+    '.m4a': 'audio/mp4',
+    '.opus': 'audio/opus',
   };
   return map[ext] || 'application/octet-stream';
 }
@@ -277,9 +326,24 @@ function registerLocalMediaProtocol(): void {
   });
 }
 
-function setupStreamPortalSession(): void {
-  const streamSession = session.fromPartition('persist:streamportal');
-  streamSession.webRequest.onBeforeRequest((details, callback) => {
+const ALLOWED_WEBVIEW_PERMISSIONS = new Set(['fullscreen', 'pointerLock']);
+
+function setupWebviewPartitionSecurity(partitionName: string): void {
+  if (!partitionName || configuredPartitions.has(partitionName)) return;
+  configuredPartitions.add(partitionName);
+
+  const partSession = session.fromPartition(partitionName);
+
+  // Deny camera, microphone, geolocation, notifications, MIDI, USB, HID, serial, etc. by default
+  partSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(ALLOWED_WEBVIEW_PERMISSIONS.has(permission));
+  });
+  partSession.setPermissionCheckHandler((_webContents, permission) => {
+    return ALLOWED_WEBVIEW_PERMISSIONS.has(permission);
+  });
+
+  // Ad & tracker request shield per profile partition
+  partSession.webRequest.onBeforeRequest((details, callback) => {
     if (!adBlockEnabled) {
       return callback({ cancel: false });
     }
@@ -290,6 +354,22 @@ function setupStreamPortalSession(): void {
     }
     return callback({ cancel: false });
   });
+}
+
+function setupStreamPortalSession(): void {
+  // Harden default session permission prompts too
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(ALLOWED_WEBVIEW_PERMISSIONS.has(permission));
+  });
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
+    return ALLOWED_WEBVIEW_PERMISSIONS.has(permission);
+  });
+
+  // Configure legacy fallback partition + every registered user profile partition
+  setupWebviewPartitionSecurity('persist:streamportal');
+  for (const profile of profileManager.getSnapshot().profiles) {
+    setupWebviewPartitionSecurity(profileManager.getProfilePartition(profile.id));
+  }
 }
 
 function resolveAppIconPath(): string | undefined {
@@ -347,9 +427,11 @@ function createMainWindow(): void {
   });
 
   mainWindow.on('enter-full-screen', () => {
+    syncFullscreenPowerSave();
     mainWindow?.webContents.send('window:fullscreen', true);
   });
   mainWindow.on('leave-full-screen', () => {
+    syncFullscreenPowerSave();
     mainWindow?.webContents.send('window:fullscreen', false);
   });
 
@@ -369,7 +451,24 @@ function createMainWindow(): void {
   });
 
   mainWindow.once('ready-to-show', () => {
-    mainWindow?.show();
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.show();
+    if (configStore.getSettings().fullscreenSettings?.launchInFullscreen) {
+      mainWindow.setFullScreen(true);
+      syncFullscreenPowerSave();
+    }
+  });
+
+  // Strictly lock main window top-level navigation and deny all popups from the app shell
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    const allowedDev =
+      process.env.NODE_ENV === 'development' && targetUrl.startsWith('http://localhost:5173');
+    const distFileUrl = pathToFileURL(path.join(__dirname, '../../dist/index.html')).toString();
+    const allowedProd = targetUrl.startsWith(distFileUrl);
+    if (!allowedDev && !allowedProd) {
+      event.preventDefault();
+    }
   });
 
   if (process.env.NODE_ENV === 'development') {
@@ -629,6 +728,63 @@ function registerIpcHandlers(): void {
     return { path: filePath, type: isVideo ? ('video' as const) : ('image' as const) };
   });
 
+  ipcMain.handle('library:pickMusicFiles', async () => {
+    if (!mainWindow) return [];
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose Open-Source / Royalty-Free Music Tracks',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        {
+          name: 'Audio Files',
+          extensions: ['mp3', 'ogg', 'wav', 'flac', 'm4a', 'opus'],
+        },
+      ],
+    });
+    if (res.canceled || res.filePaths.length === 0) return [];
+    return res.filePaths.map((fp, idx) => {
+      authorizeSessionFile(fp);
+      const base = path.basename(fp, path.extname(fp)).replace(/[_-]+/g, ' ').trim();
+      return {
+        id: `trk-${Date.now()}-${idx}`,
+        title: base || path.basename(fp),
+        filePath: fp,
+      };
+    });
+  });
+
+  ipcMain.handle('library:pickMusicFolder', async () => {
+    if (!mainWindow) return null;
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Select Open-Source / Local Music Folder',
+      properties: ['openDirectory'],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    const folderPath = res.filePaths[0];
+    const audioExts = new Set(['.mp3', '.ogg', '.wav', '.flac', '.m4a', '.opus']);
+    const tracks: Array<{ id: string; title: string; filePath: string }> = [];
+    try {
+      const entries = fs.readdirSync(folderPath, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isFile()) continue;
+        const ext = path.extname(entry.name).toLowerCase();
+        if (!audioExts.has(ext)) continue;
+        const fullPath = path.join(folderPath, entry.name);
+        authorizeSessionFile(fullPath);
+        const title = path.basename(entry.name, ext).replace(/[_-]+/g, ' ').trim();
+        tracks.push({
+          id: `trk-${Buffer.from(fullPath).toString('base64').slice(0, 14)}-${tracks.length}`,
+          title: title || entry.name,
+          filePath: fullPath,
+        });
+        if (tracks.length >= 120) break;
+      }
+    } catch {
+      // Return empty list if folder cannot be read
+    }
+    tracks.sort((a, b) => a.title.localeCompare(b.title));
+    return { folderPath, tracks };
+  });
+
   ipcMain.handle('library:scanMedia', () => {
     return libraryManager.scanMedia();
   });
@@ -672,6 +828,10 @@ function registerIpcHandlers(): void {
       }
     }
 
+    if (partial.fullscreenSettings !== undefined) {
+      syncFullscreenPowerSave();
+    }
+
     return updated;
   });
 
@@ -694,25 +854,40 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
     'mediaEngine:extractSubtitleVtt',
     async (_event, filePath: string, subtitleStreamIndex: number) => {
-      return mediaEngine.extractSubtitleVtt(filePath, subtitleStreamIndex);
+      if (typeof filePath !== 'string' || !filePath.trim()) return null;
+      const idx =
+        Number.isFinite(subtitleStreamIndex) && subtitleStreamIndex >= 0 && subtitleStreamIndex <= 64
+          ? Math.floor(subtitleStreamIndex)
+          : 0;
+      return mediaEngine.extractSubtitleVtt(filePath, idx);
     }
   );
 
   ipcMain.handle('mediaEngine:getThumbnailAt', async (_event, filePath: string, seconds: number) => {
-    return mediaEngine.getThumbnailAt(filePath, seconds);
+    if (typeof filePath !== 'string' || !filePath.trim()) return null;
+    const safeSec = Number.isFinite(seconds) && seconds >= 0 ? Math.min(seconds, 7 * 86400) : 0;
+    return mediaEngine.getThumbnailAt(filePath, safeSec);
   });
 
   ipcMain.handle(
     'mediaEngine:launchMpvExternal',
     (_event, filePath: string, startSeconds?: number) => {
-      return mediaEngine.launchMpvExternal(filePath, startSeconds);
+      if (typeof filePath !== 'string' || !filePath.trim()) {
+        return { success: false, message: 'Invalid media file path.' };
+      }
+      const safeStart =
+        typeof startSeconds === 'number' && Number.isFinite(startSeconds) && startSeconds >= 0
+          ? Math.min(startSeconds, 7 * 86400)
+          : 0;
+      return mediaEngine.launchMpvExternal(filePath, safeStart);
     }
   );
 
   // Stream Portal AdBlock
   ipcMain.handle('stream:setAdBlockEnabled', (_event, enabled: boolean) => {
-    adBlockEnabled = enabled;
-    configStore.updateSettings({ adBlockEnabled: enabled });
+    const safeEnabled = Boolean(enabled);
+    adBlockEnabled = safeEnabled;
+    configStore.updateSettings({ adBlockEnabled: safeEnabled });
     return adBlockEnabled;
   });
 
@@ -726,15 +901,130 @@ function registerIpcHandlers(): void {
     runtimesDir: emulatorManager.getRuntimesDir(),
     userDataDir: app.getPath('userData'),
     appDir: getAppRootDir(),
+    activeProfileSavesDir: profileManager.getActiveSavesDir(),
   }));
+
+  // Multi-Profile Management (max 3 isolated profiles)
+  ipcMain.handle('profiles:list', () => {
+    for (const p of profileManager.getAllProfileAvatarPaths()) {
+      authorizeSessionFile(p);
+    }
+    return profileManager.getSnapshot();
+  });
+
+  ipcMain.handle('profiles:select', (_event, profileId: string) => {
+    if (typeof profileId !== 'string') {
+      throw new Error('Invalid profile ID.');
+    }
+    const profiles = profileManager.selectProfile(profileId);
+    setupWebviewPartitionSecurity(profiles.activePartition);
+    const snapshot = configStore.switchProfileStorage(
+      profileManager.getActiveDataFile(),
+      profileManager.getActiveSavesDir()
+    );
+    adBlockEnabled = snapshot.settings.adBlockEnabled;
+    syncFullscreenPowerSave();
+    try {
+      emulatorManager.configureEmulatorBios('ps1');
+      emulatorManager.configureEmulatorBios('ps2');
+    } catch {
+      // non-fatal
+    }
+    for (const p of profileManager.getAllProfileAvatarPaths()) {
+      authorizeSessionFile(p);
+    }
+    return { profiles, snapshot };
+  });
+
+  ipcMain.handle(
+    'profiles:create',
+    (_event, input: { name: string; avatarId: ProfileAvatarId }) => {
+      const profiles = profileManager.createProfile({
+        name: typeof input?.name === 'string' ? input.name : 'Player',
+        avatarId: input?.avatarId ?? 'nebula-prism',
+      });
+      for (const p of profiles.profiles) {
+        setupWebviewPartitionSecurity(profileManager.getProfilePartition(p.id));
+      }
+      return profiles;
+    }
+  );
+
+  ipcMain.handle(
+    'profiles:update',
+    (
+      _event,
+      profileId: string,
+      patch: { name?: string; avatarId?: ProfileAvatarId; customAvatarPath?: string | null }
+    ) => {
+      if (typeof profileId !== 'string') {
+        throw new Error('Invalid profile ID.');
+      }
+      const profiles = profileManager.updateProfile(profileId, {
+        name: typeof patch?.name === 'string' ? patch.name : undefined,
+        avatarId: patch?.avatarId,
+        customAvatarPath: patch?.customAvatarPath === null ? null : undefined,
+      });
+      return profiles;
+    }
+  );
+
+  ipcMain.handle('profiles:pickAvatar', async (_event, profileId: string) => {
+    if (!mainWindow || typeof profileId !== 'string') {
+      return profileManager.getSnapshot();
+    }
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Choose Profile Avatar Image',
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    });
+    if (res.canceled || !res.filePaths[0]) {
+      return profileManager.getSnapshot();
+    }
+    const profiles = profileManager.importCustomAvatar(profileId, res.filePaths[0]);
+    for (const p of profileManager.getAllProfileAvatarPaths()) {
+      authorizeSessionFile(p);
+    }
+    return profiles;
+  });
+
+  ipcMain.handle('profiles:delete', async (_event, profileId: string) => {
+    if (typeof profileId !== 'string') {
+      throw new Error('Invalid profile ID.');
+    }
+    const wasActive = profileManager.getActiveProfileId() === profileId;
+    const { snapshot: profiles, deletedPartition } = profileManager.deleteProfile(profileId);
+    try {
+      const deadSess = session.fromPartition(deletedPartition);
+      await deadSess.clearStorageData();
+    } catch {
+      // non-fatal
+    }
+    if (wasActive) {
+      setupWebviewPartitionSecurity(profiles.activePartition);
+      const nextSnap = configStore.switchProfileStorage(
+        profileManager.getActiveDataFile(),
+        profileManager.getActiveSavesDir()
+      );
+      adBlockEnabled = nextSnap.settings.adBlockEnabled;
+    }
+    return profiles;
+  });
 }
 
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() === 'webview') {
+    // Strictly block unsafe protocols (javascript:, file://, chrome://, etc.) inside webviews
+    contents.on('will-navigate', (event, targetUrl) => {
+      if (targetUrl === 'about:blank') return;
+      if (!isSafeHttpUrl(targetUrl)) {
+        event.preventDefault();
+      }
+    });
+
     contents.setWindowOpenHandler(({ url }) => {
-      const isHttp = url.startsWith('http://') || url.startsWith('https://');
-      if (!isHttp) {
-        // Deny javascript:/about:blank popunders without miscounting internal blank auth shims.
+      if (!isSafeHttpUrl(url)) {
+        // Deny javascript:/file:/about:blank popunders without miscounting internal blank auth shims.
         return { action: 'deny' };
       }
 
@@ -745,9 +1035,11 @@ app.on('web-contents-created', (_event, contents) => {
         return { action: 'deny' };
       }
 
-      // 2. Allow genuine OAuth / SSO sign-in popups in a constrained portal-session window
-      //    so window.opener callbacks complete cleanly without being miscounted as ads.
+      // 2. Allow genuine OAuth / SSO sign-in popups in a constrained per-profile session window
+      //    so window.opener callbacks complete cleanly while staying isolated per user profile.
       if (isAuthOrSignInUrl(url)) {
+        const activePartition = profileManager.getActivePartition();
+        setupWebviewPartitionSecurity(activePartition);
         return {
           action: 'allow',
           overrideBrowserWindowOptions: {
@@ -757,7 +1049,7 @@ app.on('web-contents-created', (_event, contents) => {
             autoHideMenuBar: true,
             backgroundColor: '#0b1020',
             webPreferences: {
-              partition: 'persist:streamportal',
+              partition: activePartition,
               contextIsolation: true,
               nodeIntegration: false,
             },
@@ -833,7 +1125,12 @@ app.whenReady().then(async () => {
   }, 2000);
 });
 
+app.on('before-quit', () => {
+  releaseDisplaySleepBlocker();
+});
+
 app.on('window-all-closed', () => {
+  releaseDisplaySleepBlocker();
   mediaEngine.shutdown();
   if (telemetryTimer) {
     clearInterval(telemetryTimer);

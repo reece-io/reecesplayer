@@ -17,7 +17,10 @@ import {
   MediaFile,
   MediaRuntimeInfo,
   NavTab,
+  ProfileAvatarId,
+  ProfilesSnapshot,
   StreamBookmark,
+  UserProfile,
   VcRedistStatus,
   XboxSystemStatus,
 } from '@shared/types';
@@ -28,8 +31,10 @@ import { ConsoleTopBar } from './components/ConsoleTopBar';
 import { CONSOLE_APP_META } from './components/ConsoleAppChrome';
 import { ConsoleActionBar } from './components/ConsoleActionBar';
 import { ControlCenterDrawer } from './components/ControlCenterDrawer';
-import { XboxGuideOverlay } from './components/XboxGuideOverlay';
+import { GuideSubView, XboxGuideOverlay } from './components/XboxGuideOverlay';
 import { SplashScreen } from './components/SplashScreen';
+import { ProfileSelectScreen } from './components/ProfileSelectScreen';
+import { WelcomeScreen } from './components/WelcomeScreen';
 import { XboxButtonGlyph, XboxGlyphCombo } from './components/XboxButtonGlyph';
 import { DynamicBackground } from './components/DynamicBackground';
 import { VirtualCursorOverlay } from './components/VirtualCursorOverlay';
@@ -40,7 +45,7 @@ import { StreamPortalPage } from './pages/StreamPortalPage';
 import { BrowserGamesPage } from './pages/BrowserGamesPage';
 import { EngineSetupPage } from './pages/EngineSetupPage';
 import { SettingsPage, SettingsSectionId, SettingsTargetId } from './pages/SettingsPage';
-import { useSystemStats } from './hooks/useSystemStats';
+import { useStaticHardwareStats } from './hooks/useSystemStats';
 import { useWeather } from './hooks/useWeather';
 import {
   getConnectedControllerIds,
@@ -48,24 +53,48 @@ import {
 } from './hooks/useGamepadNavigation';
 import { uiAudio } from './utils/uiAudio';
 
-const TAB_ORDER: Array<Exclude<NavTab, 'setup'>> = [
+const TAB_ORDER: Array<'home' | 'vault' | 'media' | 'stream' | 'games'> = [
   'home',
   'vault',
   'media',
   'stream',
   'games',
-  'settings',
 ];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [appVersion, setAppVersion] = useState('0.0.7');
+  const [appVersion, setAppVersion] = useState('0.0.8');
   const [runtimesDir, setRuntimesDir] = useState('./runtimes/');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [streamLaunchUrl, setStreamLaunchUrl] = useState<string | null>(null);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const [guideMenuOpen, setGuideMenuOpen] = useState(false);
-  const [showSplash, setShowSplash] = useState(true);
+  const [guideInitialSubView, setGuideInitialSubView] = useState<GuideSubView | null>(null);
+  const [guideTargetSettingId, setGuideTargetSettingId] = useState<SettingsTargetId | null>(null);
+  const [guideActiveSubView, setGuideActiveSubView] = useState<GuideSubView>('main');
+  const [cursorAutoHidden, setCursorAutoHidden] = useState(false);
+  const [fsBarPeek, setFsBarPeek] = useState(false);
+  const [bootStage, setBootStage] = useState<'splash' | 'profile-select' | 'welcome' | 'ready'>(
+    'splash'
+  );
+  const [profileSwitcherOpen, setProfileSwitcherOpen] = useState(false);
+  const [profilesState, setProfilesState] = useState<ProfilesSnapshot>({
+    profiles: [
+      {
+        id: 'player-1',
+        name: 'Player 1',
+        avatarId: 'nebula-prism',
+        customAvatarPath: null,
+        createdAt: '',
+        lastUsedAt: '',
+      },
+    ],
+    activeProfileId: 'player-1',
+    activePartition: 'persist:profile_player-1',
+    activeSavesDir: '',
+    maxProfiles: 3,
+  });
+  const [welcomeProfile, setWelcomeProfile] = useState<UserProfile | null>(null);
   const [focusRevision, setFocusRevision] = useState(0);
   const [ambientColor, setAmbientColor] = useState<string | null>(null);
   const [launchingApp, setLaunchingApp] = useState<Exclude<NavTab, 'home'> | null>(null);
@@ -76,13 +105,19 @@ export default function App() {
   );
   const [settingsTargetId, setSettingsTargetId] = useState<SettingsTargetId | null>(null);
   const [pageOverlayOpen, setPageOverlayOpen] = useState(false);
+  const [browserGameActive, setBrowserGameActive] = useState(false);
   const launchSplashTimerRef = useRef<number | null>(null);
   const pageBackHandlerRef = useRef<(() => boolean) | null>(null);
+  const guideBackHandlerRef = useRef<(() => boolean) | null>(null);
   const pageQuickActionHandlerRef = useRef<(() => boolean) | null>(null);
   const settingsSaveSeqRef = useRef(0);
 
   const registerPageBackHandler = useCallback((handler: (() => boolean) | null) => {
     pageBackHandlerRef.current = handler;
+  }, []);
+
+  const registerGuideBackHandler = useCallback((handler: (() => boolean) | null) => {
+    guideBackHandlerRef.current = handler;
   }, []);
 
   const registerPageQuickActionHandler = useCallback((handler: (() => boolean) | null) => {
@@ -163,10 +198,17 @@ export default function App() {
 
     window.electronAPI.window.isFullscreen().then(setIsFullscreen).catch(() => undefined);
 
+    window.electronAPI.profiles
+      ?.list()
+      .then((pSnap) => {
+        setProfilesState(pSnap);
+      })
+      .catch(() => undefined);
+
     window.electronAPI.library.getSnapshot().then((snap) => {
       setSettings(snap.settings);
       if (snap.settings.showSplashScreen === false) {
-        setShowSplash(false);
+        setBootStage((prev) => (prev === 'splash' ? 'profile-select' : prev));
       }
       setGames(snap.games);
       setMedia(snap.media);
@@ -224,30 +266,109 @@ export default function App() {
     }
   }, [activeTab]);
 
-  // Keep UI Audio Synth Engine synced with settings
+  // Keep UI Audio & Multi-Instrument Music Engine synced with settings
   useEffect(() => {
     uiAudio.configure({
       uiSoundsEnabled: settings.uiSoundsEnabled,
       ambientAudioEnabled: settings.ambientAudioEnabled,
       audioVolume: settings.audioVolume,
       classicUiMode: settings.classicUiMode,
+      musicLibrary: settings.musicLibrary,
     });
   }, [
     settings.uiSoundsEnabled,
     settings.ambientAudioEnabled,
     settings.audioVolume,
     settings.classicUiMode,
+    settings.musicLibrary,
   ]);
 
-  const telemetry = useSystemStats();
+  // Static hardware telemetry at root — live 2s CPU/RAM ticks are isolated inside leaf overlays/Settings for 60 FPS!
+  const telemetry = useStaticHardwareStats();
   const weather = useWeather(
     settings.weatherAutoDetect,
     settings.weatherCity,
     settings.weatherUnit
   );
 
+  const activeProfile =
+    profilesState.profiles.find((p) => p.id === profilesState.activeProfileId) ??
+    profilesState.profiles[0] ??
+    null;
+
+  const handleSelectProfile = useCallback(
+    async (profile: UserProfile) => {
+      setProfileSwitcherOpen(false);
+      if (window.electronAPI?.profiles) {
+        const res = await window.electronAPI.profiles.select(profile.id);
+        setProfilesState(res.profiles);
+        setSettings(res.snapshot.settings);
+        setGames(res.snapshot.games);
+        setMedia(res.snapshot.media);
+        setBookmarks(res.snapshot.bookmarks);
+        setActiveMedia(null);
+      }
+      setWelcomeProfile(profile);
+      setBootStage('welcome');
+      setActiveTab('home');
+      setFocusRevision((rev) => rev + 1);
+    },
+    []
+  );
+
+  const handleCreateProfile = useCallback(
+    async (input: { name: string; avatarId: ProfileAvatarId }) => {
+      if (!window.electronAPI?.profiles) return;
+      const updated = await window.electronAPI.profiles.create(input);
+      setProfilesState(updated);
+      showToast('info', `Profile "${input.name}" created.`);
+    },
+    [showToast]
+  );
+
+  const handleUpdateProfile = useCallback(
+    async (
+      profileId: string,
+      patch: { name?: string; avatarId?: ProfileAvatarId; customAvatarPath?: string | null }
+    ) => {
+      if (!window.electronAPI?.profiles) return;
+      const updated = await window.electronAPI.profiles.update(profileId, patch);
+      setProfilesState(updated);
+    },
+    []
+  );
+
+  const handlePickProfileAvatar = useCallback(async (profileId: string) => {
+    if (!window.electronAPI?.profiles) return;
+    const updated = await window.electronAPI.profiles.pickAvatar(profileId);
+    setProfilesState(updated);
+  }, []);
+
+  const handleDeleteProfile = useCallback(
+    async (profileId: string) => {
+      if (!window.electronAPI?.profiles) return;
+      const updated = await window.electronAPI.profiles.delete(profileId);
+      setProfilesState(updated);
+      const snap = await window.electronAPI.library.getSnapshot();
+      setSettings(snap.settings);
+      setGames(snap.games);
+      setMedia(snap.media);
+      setBookmarks(snap.bookmarks);
+      showToast('info', 'Profile removed.');
+    },
+    [showToast]
+  );
+
   const navigateToTab = useCallback(
     (nextTab: NavTab) => {
+      // In modern Console Mode, Settings lives exclusively inside the unified Xbox Guide Menu
+      if (nextTab === 'settings' && !settings.classicUiMode) {
+        setQuickMenuOpen(false);
+        setGuideInitialSubView('main');
+        setGuideTargetSettingId(null);
+        setGuideMenuOpen(true);
+        return;
+      }
       setActiveTab((prev) => {
         if (prev === nextTab) return prev;
         if (nextTab !== 'home' && !settings.classicUiMode && settings.animationIntensity !== 'reduced') {
@@ -273,7 +394,12 @@ export default function App() {
 
   const cycleTab = useCallback(
     (delta: number) => {
-      const effectiveTab: Exclude<NavTab, 'setup'> = activeTab === 'setup' ? 'vault' : activeTab;
+      const effectiveTab: (typeof TAB_ORDER)[number] =
+        activeTab === 'setup'
+          ? 'vault'
+          : activeTab === 'settings'
+          ? 'home'
+          : activeTab;
       const idx = TAB_ORDER.indexOf(effectiveTab);
       const nextIdx = (idx + delta + TAB_ORDER.length) % TAB_ORDER.length;
       navigateToTab(TAB_ORDER[nextIdx]);
@@ -293,12 +419,17 @@ export default function App() {
   }, [navigateToTab]);
 
   const handleBackAction = useCallback(() => {
-    if (guideMenuOpen) {
+    if (profileSwitcherOpen) {
+      setProfileSwitcherOpen(false);
+    } else if (guideMenuOpen) {
+      if (guideBackHandlerRef.current?.()) {
+        return;
+      }
       setGuideMenuOpen(false);
     } else if (quickMenuOpen) {
       setQuickMenuOpen(false);
     } else if (pageBackHandlerRef.current?.()) {
-      // Consumed by active in-app overlay (e.g. Stream Portal More drawer)
+      // Consumed by active in-app overlay (e.g. Stream Portal / Browser Games menu)
     } else if (isFullscreen) {
       void handleToggleFullscreen(false);
     } else if (activeTab === 'setup') {
@@ -306,7 +437,15 @@ export default function App() {
     } else {
       navigateToTab('home');
     }
-  }, [activeTab, guideMenuOpen, handleToggleFullscreen, isFullscreen, navigateToTab, quickMenuOpen]);
+  }, [
+    activeTab,
+    guideMenuOpen,
+    handleToggleFullscreen,
+    isFullscreen,
+    navigateToTab,
+    profileSwitcherOpen,
+    quickMenuOpen,
+  ]);
 
   const handleVirtualCursorChange = useCallback(
     (enabled: boolean, source: 'l3r3' | 'back' | 'manual') => {
@@ -335,7 +474,7 @@ export default function App() {
 
   const gamepad = useGamepadNavigation({
     deadzone: settings.controllerMapping.deadzone,
-    suspended: showSplash,
+    suspended: bootStage === 'splash' || bootStage === 'welcome',
     onPrevTab: () => cycleTab(-1),
     onNextTab: () => cycleTab(1),
     onBack: handleBackAction,
@@ -347,9 +486,16 @@ export default function App() {
     onStartMenu: handleToggleControlCenter,
     onGuideMenu: handleToggleGuideMenu,
     pageKey: activeTab,
-    overlayOpen: guideMenuOpen || quickMenuOpen || pageOverlayOpen,
-    focusKey: `${showSplash}:${focusRevision}`,
-    enableDiagnostics: activeTab === 'settings',
+    overlayOpen:
+      guideMenuOpen ||
+      quickMenuOpen ||
+      pageOverlayOpen ||
+      bootStage === 'profile-select' ||
+      profileSwitcherOpen,
+    gamePassthrough: activeTab === 'games' && browserGameActive,
+    focusKey: `${bootStage}:${profileSwitcherOpen}:${guideMenuOpen}:${guideActiveSubView}:${focusRevision}`,
+    enableDiagnostics:
+      activeTab === 'settings' || (guideMenuOpen && guideActiveSubView === 'controller'),
   });
 
   const handleManualToggleVirtualCursor = useCallback(() => {
@@ -415,11 +561,18 @@ export default function App() {
 
   const handleOpenSettingsSection = useCallback(
     (section: SettingsSectionId, targetId?: SettingsTargetId) => {
+      if (!settings.classicUiMode) {
+        setQuickMenuOpen(false);
+        setGuideInitialSubView(section);
+        setGuideTargetSettingId(targetId ?? null);
+        setGuideMenuOpen(true);
+        return;
+      }
       setSettingsInitialSection(section);
       setSettingsTargetId(targetId ?? null);
       navigateToTab('settings');
     },
-    [navigateToTab]
+    [navigateToTab, settings.classicUiMode]
   );
 
   const handleOpenMedia = (item: MediaFile) => {
@@ -472,6 +625,19 @@ export default function App() {
         mediaWebSite: partial.mediaWebSite
           ? { ...prev.mediaWebSite, ...partial.mediaWebSite }
           : prev.mediaWebSite,
+        fullscreenSettings: partial.fullscreenSettings
+          ? { ...prev.fullscreenSettings, ...partial.fullscreenSettings }
+          : prev.fullscreenSettings,
+        musicLibrary: partial.musicLibrary
+          ? {
+              ...prev.musicLibrary,
+              ...partial.musicLibrary,
+              tracks:
+                partial.musicLibrary.tracks !== undefined
+                  ? partial.musicLibrary.tracks
+                  : prev.musicLibrary.tracks,
+            }
+          : prev.musicLibrary,
       };
       return optimisticNext;
     });
@@ -482,7 +648,8 @@ export default function App() {
       ('uiSoundsEnabled' in partial ||
         'ambientAudioEnabled' in partial ||
         'audioVolume' in partial ||
-        'classicUiMode' in partial)
+        'classicUiMode' in partial ||
+        'musicLibrary' in partial)
     ) {
       const nextAudio = optimisticNext as AppSettings;
       uiAudio.configure({
@@ -490,6 +657,7 @@ export default function App() {
         ambientAudioEnabled: nextAudio.ambientAudioEnabled,
         audioVolume: nextAudio.audioVolume,
         classicUiMode: nextAudio.classicUiMode,
+        musicLibrary: nextAudio.musicLibrary,
       });
     }
 
@@ -520,6 +688,51 @@ export default function App() {
     );
   }, [settings.classicUiMode, settings.uiScale]);
 
+  // Auto-Hide System Mouse Cursor in Fullscreen after 2.5s of inactivity (when Virtual Cursor is off)
+  const shouldAutoHideCursor =
+    isFullscreen &&
+    settings.fullscreenSettings?.autoHideCursor !== false &&
+    !gamepad.virtualCursorEnabled &&
+    !guideMenuOpen &&
+    !quickMenuOpen &&
+    !profileSwitcherOpen &&
+    bootStage === 'ready';
+
+  useEffect(() => {
+    if (!shouldAutoHideCursor) {
+      setCursorAutoHidden(false);
+      return;
+    }
+
+    let hideTimer = window.setTimeout(() => setCursorAutoHidden(true), 2500);
+    const handlePointerActivity = () => {
+      setCursorAutoHidden(false);
+      window.clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(() => setCursorAutoHidden(true), 2500);
+    };
+
+    window.addEventListener('mousemove', handlePointerActivity, { passive: true });
+    window.addEventListener('mousedown', handlePointerActivity, { passive: true });
+    return () => {
+      window.clearTimeout(hideTimer);
+      window.removeEventListener('mousemove', handlePointerActivity);
+      window.removeEventListener('mousedown', handlePointerActivity);
+    };
+  }, [shouldAutoHideCursor]);
+
+  useEffect(() => {
+    if (!isFullscreen) {
+      setFsBarPeek(false);
+    }
+  }, [isFullscreen]);
+
+  // If leaving classicUiMode while on legacy standalone Settings tab, snap cleanly back to Home
+  useEffect(() => {
+    if (!settings.classicUiMode && activeTab === 'settings') {
+      setActiveTab('home');
+    }
+  }, [settings.classicUiMode, activeTab]);
+
   const missingEmulatorsCount = emulators.filter((e) => !e.installed).length;
   const reduceMotion =
     settings.classicUiMode ||
@@ -532,6 +745,11 @@ export default function App() {
   );
   const immersiveFullscreen =
     isFullscreen && (activeTab === 'media' || activeTab === 'stream' || activeTab === 'games');
+  const hideBarsInFullscreen =
+    isFullscreen &&
+    !settings.classicUiMode &&
+    Boolean(settings.fullscreenSettings?.hideBarsInFullscreen);
+  const hideShellChrome = immersiveFullscreen || (hideBarsInFullscreen && !fsBarPeek);
   const lastPlayedGame =
     [...games]
       .filter((g) => Boolean(g.lastPlayed))
@@ -548,7 +766,9 @@ export default function App() {
       data-reduce-motion={reduceMotion ? 'true' : 'false'}
       data-instant-motion={instantMotion ? 'true' : 'false'}
       data-classic-ui={settings.classicUiMode ? 'true' : 'false'}
-      className="h-screen w-screen flex flex-col overflow-hidden text-[#F1F5F9] console-canvas relative"
+      className={`h-screen w-screen flex flex-col overflow-hidden text-[#F1F5F9] console-canvas relative ${
+        cursorAutoHidden ? 'cursor-none' : ''
+      }`}
     >
       <DynamicBackground
         preset={settings.backgroundPreset}
@@ -561,9 +781,24 @@ export default function App() {
         hardwareTier={effectiveHardwareTier}
         activeTab={activeTab}
         ambientColor={ambientColor}
+        paused={
+          immersiveFullscreen ||
+          (activeTab === 'games' && browserGameActive) ||
+          bootStage !== 'ready' ||
+          profileSwitcherOpen
+        }
       />
 
-      {!immersiveFullscreen &&
+      {/* Top-edge hover reveal zone when Hide Top & Bottom Bars in Fullscreen is active */}
+      {hideBarsInFullscreen && !immersiveFullscreen && !fsBarPeek && (
+        <div
+          aria-hidden="true"
+          onMouseEnter={() => setFsBarPeek(true)}
+          className="fixed top-0 inset-x-0 h-3 z-50"
+        />
+      )}
+
+      {!hideShellChrome &&
         (settings.classicUiMode ? (
           <>
             <TitleBar
@@ -584,34 +819,41 @@ export default function App() {
             />
           </>
         ) : (
-          <ConsoleTopBar
-            activeTab={activeTab}
-            onSelectTab={navigateToTab}
-            missingEmulatorsCount={missingEmulatorsCount}
-            connectedGamepad={gamepad.connectedName}
-            virtualCursorEnabled={gamepad.virtualCursorEnabled}
-            onToggleVirtualCursor={handleManualToggleVirtualCursor}
-            hardwareProfile={settings.hardwareProfile}
-            effectiveHardwareTier={effectiveHardwareTier}
-            showWeatherWidget={settings.showWeatherWidget !== false}
-            clockFormat={settings.clockFormat || '12h'}
-            weather={weather}
-            reduceMotion={reduceMotion}
-            appVersion={appVersion}
-            onOpenHardwareSettings={() =>
-              handleOpenSettingsSection('hardware', 'hardware-profile')
-            }
-            onOpenGuideMenu={() => {
-              uiAudio.playMenuOpen();
-              setQuickMenuOpen(false);
-              setGuideMenuOpen(true);
+          <div
+            onMouseLeave={() => {
+              if (hideBarsInFullscreen) setFsBarPeek(false);
             }}
-            onOpenControlCenter={() => {
-              uiAudio.playMenuOpen();
-              setGuideMenuOpen(false);
-              setQuickMenuOpen(true);
-            }}
-          />
+            className="shrink-0 z-40"
+          >
+            <ConsoleTopBar
+              activeTab={activeTab}
+              onCycleTab={cycleTab}
+              missingEmulatorsCount={missingEmulatorsCount}
+              connectedGamepad={gamepad.connectedName}
+              virtualCursorEnabled={gamepad.virtualCursorEnabled}
+              onToggleVirtualCursor={handleManualToggleVirtualCursor}
+              hardwareProfile={settings.hardwareProfile}
+              effectiveHardwareTier={effectiveHardwareTier}
+              showWeatherWidget={settings.showWeatherWidget !== false}
+              clockFormat={settings.clockFormat || '12h'}
+              weather={weather}
+              reduceMotion={reduceMotion}
+              appVersion={appVersion}
+              onOpenHardwareSettings={() =>
+                handleOpenSettingsSection('hardware', 'hardware-profile')
+              }
+              onOpenGuideMenu={() => {
+                uiAudio.playMenuOpen();
+                setQuickMenuOpen(false);
+                setGuideMenuOpen(true);
+              }}
+              onOpenControlCenter={() => {
+                uiAudio.playMenuOpen();
+                setGuideMenuOpen(false);
+                setQuickMenuOpen(true);
+              }}
+            />
+          </div>
         ))}
 
       <div className="flex flex-1 min-h-0 overflow-hidden z-10 relative">
@@ -707,6 +949,7 @@ export default function App() {
                   media={media}
                   activeMedia={activeMedia}
                   mediaWebSite={settings.mediaWebSite}
+                  webviewPartition={profilesState.activePartition}
                   isFullscreen={isFullscreen}
                   preferExternalMpv={settings.preferExternalMpv}
                   virtualCursorEnabled={gamepad.virtualCursorEnabled}
@@ -731,6 +974,7 @@ export default function App() {
               {activeTab === 'stream' && (
                 <StreamPortalPage
                   bookmarks={bookmarks}
+                  webviewPartition={profilesState.activePartition}
                   initialUrl={streamLaunchUrl}
                   onConsumeInitialUrl={() => setStreamLaunchUrl(null)}
                   adBlockEnabled={settings.adBlockEnabled}
@@ -754,15 +998,19 @@ export default function App() {
 
               {activeTab === 'games' && (
                 <BrowserGamesPage
+                  webviewPartition={profilesState.activePartition}
                   adBlockEnabled={settings.adBlockEnabled}
                   blockedAdsCount={blockedAdsCount}
                   virtualCursorEnabled={gamepad.virtualCursorEnabled}
                   isFullscreen={isFullscreen}
+                  overlayBlocked={guideMenuOpen || quickMenuOpen || profileSwitcherOpen}
+                  deadzone={settings.controllerMapping.deadzone}
                   reduceMotion={reduceMotion}
                   onToggleAdBlock={handleToggleAdBlock}
                   onToggleVirtualCursor={handleManualToggleVirtualCursor}
                   onToggleFullscreen={handleToggleFullscreen}
                   onOverlayChange={setPageOverlayOpen}
+                  onGameSessionChange={setBrowserGameActive}
                   registerBackHandler={registerPageBackHandler}
                   registerQuickActionHandler={registerPageQuickActionHandler}
                   registerWebviewActions={registerWebviewActions}
@@ -790,7 +1038,6 @@ export default function App() {
                 <SettingsPage
                   settings={settings}
                   bookmarks={bookmarks}
-                  telemetry={telemetry}
                   effectiveHardwareTier={effectiveHardwareTier}
                   gamepadState={gamepad.diagnostics}
                   xboxStatus={xboxStatus}
@@ -841,7 +1088,7 @@ export default function App() {
         </AnimatePresence>
       </div>
 
-      {!immersiveFullscreen && !settings.classicUiMode && (
+      {!hideShellChrome && !settings.classicUiMode && (
         <ConsoleActionBar
           activeTab={activeTab}
           virtualCursorEnabled={gamepad.virtualCursorEnabled}
@@ -861,20 +1108,38 @@ export default function App() {
         />
       )}
 
-      {/* Global Xbox Guide / Main Menu Overlay */}
+      {/* Global Xbox Guide / Unified Settings & Controls Hub */}
       <XboxGuideOverlay
         open={guideMenuOpen}
         activeTab={activeTab}
+        activeProfile={activeProfile}
         settings={settings}
-        telemetry={telemetry}
+        bookmarks={bookmarks}
+        effectiveHardwareTier={effectiveHardwareTier}
+        gamepadState={gamepad.diagnostics}
+        xboxStatus={xboxStatus}
+        indexedGamesCount={games.length}
         connectedGamepad={gamepad.connectedName}
         virtualCursorEnabled={gamepad.virtualCursorEnabled}
         isFullscreen={isFullscreen}
         reduceMotion={reduceMotion}
         appVersion={appVersion}
+        initialSubView={guideInitialSubView}
+        targetSettingId={guideTargetSettingId}
+        onConsumeDeepLink={() => {
+          setGuideInitialSubView(null);
+          setGuideTargetSettingId(null);
+        }}
+        onSubViewChange={setGuideActiveSubView}
+        registerBackHandler={registerGuideBackHandler}
         onClose={() => setGuideMenuOpen(false)}
+        onSwitchProfile={() => setProfileSwitcherOpen(true)}
         onNavigate={navigateToTab}
         onUpdateSettings={handleUpdateSettings}
+        onSaveBookmarks={handleSaveBookmarks}
+        onToggleAdBlock={handleToggleAdBlock}
+        onFlushMissingRoms={handleFlushMissingRoms}
+        onRefreshStatuses={refreshEmulatorStatuses}
         onToggleFullscreen={() => handleToggleFullscreen()}
         onToggleVirtualCursor={handleManualToggleVirtualCursor}
       />
@@ -884,7 +1149,6 @@ export default function App() {
         open={quickMenuOpen}
         activeTab={activeTab}
         settings={settings}
-        telemetry={telemetry}
         activeMedia={activeMedia}
         lastPlayedGame={lastPlayedGame}
         connectedGamepad={gamepad.connectedName}
@@ -922,7 +1186,7 @@ export default function App() {
 
       {/* Global Toast */}
       <AnimatePresence>
-        {toast && !immersiveFullscreen && !showSplash && (
+        {toast && !immersiveFullscreen && bootStage === 'ready' && (
           <motion.div
             initial={reduceMotion ? false : { opacity: 0, transform: 'translate3d(0, 14px, 0)' }}
             animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)' }}
@@ -958,19 +1222,53 @@ export default function App() {
       </AnimatePresence>
 
       <VirtualCursorOverlay
-        visible={gamepad.virtualCursorEnabled && !quickMenuOpen && !guideMenuOpen && !showSplash}
-        x={gamepad.cursorPos.x}
-        y={gamepad.cursorPos.y}
+        visible={
+          gamepad.virtualCursorEnabled &&
+          !quickMenuOpen &&
+          !guideMenuOpen &&
+          bootStage === 'ready' &&
+          !profileSwitcherOpen
+        }
+        subscribeCursorMove={gamepad.subscribeCursorMove}
         cursorSettings={settings.virtualCursor}
         reduceMotion={reduceMotion}
       />
 
-      {/* Animated Startup Splash Screen */}
+      {/* Stage 1: Upgraded Flashy Startup Splash Screen */}
       <SplashScreen
-        visible={showSplash}
+        visible={bootStage === 'splash'}
         reduceMotion={reduceMotion}
         onComplete={() => {
-          setShowSplash(false);
+          setBootStage('profile-select');
+          setFocusRevision((rev) => rev + 1);
+        }}
+      />
+
+      {/* Stage 2 (or Guide Switcher): Netflix-Style Multi-Profile Selector (Max 3 Isolated Profiles) */}
+      <AnimatePresence>
+        {(bootStage === 'profile-select' || profileSwitcherOpen) && (
+          <ProfileSelectScreen
+            visible={true}
+            profilesState={profilesState}
+            reduceMotion={reduceMotion}
+            allowCancel={profileSwitcherOpen && bootStage === 'ready'}
+            onSelectProfile={handleSelectProfile}
+            onCreateProfile={handleCreateProfile}
+            onUpdateProfile={handleUpdateProfile}
+            onPickAvatar={handlePickProfileAvatar}
+            onDeleteProfile={handleDeleteProfile}
+            onCancel={() => setProfileSwitcherOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Stage 3: Sleek Fade-In Welcome Screen ("Welcome back, <ProfileName>") */}
+      <WelcomeScreen
+        visible={bootStage === 'welcome'}
+        profile={welcomeProfile ?? activeProfile}
+        reduceMotion={reduceMotion}
+        onComplete={() => {
+          setBootStage('ready');
           setFocusRevision((rev) => rev + 1);
         }}
       />

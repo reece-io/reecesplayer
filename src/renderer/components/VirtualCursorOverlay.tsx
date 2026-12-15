@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   VirtualCursorGlow,
   VirtualCursorSettings,
@@ -8,8 +8,7 @@ import {
 
 interface VirtualCursorOverlayProps {
   visible: boolean;
-  x: number;
-  y: number;
+  subscribeCursorMove: (listener: (x: number, y: number) => void) => () => void;
   cursorSettings: VirtualCursorSettings;
   reduceMotion?: boolean;
 }
@@ -147,28 +146,34 @@ function renderCursorGlyph(
   );
 }
 
-export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = ({
-  visible,
-  x,
-  y,
-  cursorSettings,
-  reduceMotion = false,
-}) => {
-  if (!visible) return null;
+export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = React.memo(
+  ({ visible, subscribeCursorMove, cursorSettings, reduceMotion = false }) => {
+    const cursorElRef = useRef<HTMLDivElement | null>(null);
+    const sizePx = SIZE_PX[cursorSettings.size] ?? SIZE_PX.large;
+    const glowCfg = GLOW_CONFIG[cursorSettings.glow] ?? GLOW_CONFIG.balanced;
+    const offset = cursorSettings.style === 'modern-pointer' ? 5 : Math.round(sizePx / 2);
 
-  const sizePx = SIZE_PX[cursorSettings.size] ?? SIZE_PX.large;
-  const glowCfg = GLOW_CONFIG[cursorSettings.glow] ?? GLOW_CONFIG.balanced;
-  const offset = cursorSettings.style === 'modern-pointer' ? 5 : Math.round(sizePx / 2);
+    useEffect(() => {
+      if (!visible) return;
+      return subscribeCursorMove((x, y) => {
+        if (cursorElRef.current) {
+          cursorElRef.current.style.transform = `translate3d(${Math.round(x - offset)}px, ${Math.round(y - offset)}px, 0)`;
+        }
+      });
+    }, [offset, subscribeCursorMove, visible]);
 
-  return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none fixed left-0 top-0 z-[9999]"
-      style={{
-        transform: `translate3d(${Math.round(x - offset)}px, ${Math.round(y - offset)}px, 0)`,
-        willChange: 'transform',
-      }}
-    >
+    if (!visible) return null;
+
+    return (
+      <div
+        ref={cursorElRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed left-0 top-0 z-[9999]"
+        style={{
+          transform: 'translate3d(-120px, -120px, 0)',
+          willChange: 'transform',
+        }}
+      >
       <div className="relative flex items-center justify-center">
         {cursorSettings.style !== 'modern-pointer' && (
           <span
@@ -186,6 +191,7 @@ export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = ({
         )}
         {renderCursorGlyph(cursorSettings.style, sizePx, cursorSettings.glow)}
       </div>
-    </div>
-  );
-};
+      </div>
+    );
+  }
+);

@@ -128,7 +128,7 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
           className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-[#F8FAFC] font-bold shrink-0"
         >
           <XboxButtonGlyph button="GUIDE" size="sm" />
-          <span>Main Menu</span>
+          <span>Guide &amp; Settings</span>
         </button>
 
         <button

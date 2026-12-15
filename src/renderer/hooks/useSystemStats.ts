@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { SystemTelemetry } from '@shared/types';
 
-const FALLBACK_TELEMETRY: SystemTelemetry = {
+export const FALLBACK_TELEMETRY: SystemTelemetry = {
   cpuUsage: 0,
   cpuModel: 'Initializing...',
   cpuCores: 0,
@@ -14,10 +14,39 @@ const FALLBACK_TELEMETRY: SystemTelemetry = {
   uptimeSeconds: 0,
 };
 
-export function useSystemStats(): SystemTelemetry {
+/**
+ * Fetches static hardware info once without subscribing to 2-second CPU/RAM push updates.
+ * Use this in top-level shells (App.tsx / HomePage.tsx) so live telemetry never causes
+ * full-tree React re-renders.
+ */
+export function useStaticHardwareStats(): SystemTelemetry {
   const [stats, setStats] = useState<SystemTelemetry>(FALLBACK_TELEMETRY);
 
   useEffect(() => {
+    let mounted = true;
+    window.electronAPI?.system
+      .getTelemetry()
+      .then((initial) => {
+        if (mounted && initial) setStats(initial);
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  return stats;
+}
+
+/**
+ * Live 2-second CPU/RAM telemetry subscription.
+ * Mount only inside isolated leaf components or open overlays (Guide, Control Center, Settings).
+ */
+export function useSystemStats(active = true): SystemTelemetry {
+  const [stats, setStats] = useState<SystemTelemetry>(FALLBACK_TELEMETRY);
+
+  useEffect(() => {
+    if (!active) return;
     let mounted = true;
     window.electronAPI?.system
       .getTelemetry()
@@ -34,7 +63,7 @@ export function useSystemStats(): SystemTelemetry {
       mounted = false;
       unsub?.();
     };
-  }, []);
+  }, [active]);
 
   return stats;
 }

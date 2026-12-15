@@ -30,7 +30,7 @@ const NAV_ITEMS: Array<{
   { id: 'vault', label: 'Retro Vault', subtitle: 'PS2 · PS1 · GC · Xbox · Atari', icon: Gamepad2 },
   { id: 'media', label: 'Media Player', subtitle: 'Universal 4K Local', icon: Film },
   { id: 'stream', label: 'Stream Portal', subtitle: 'Live Web & Ad Shield', icon: Globe },
-  { id: 'games', label: 'Browser Games', subtitle: 'Beta · Free Web Games', icon: Joystick },
+  { id: 'games', label: 'Browser Games', subtitle: 'Free Web Games', icon: Joystick },
   { id: 'setup', label: 'Engine Setup', subtitle: 'Emulators & Media', icon: Wrench },
   { id: 'settings', label: 'Settings', subtitle: 'Audio, BG & Pad', icon: Settings },
 ];

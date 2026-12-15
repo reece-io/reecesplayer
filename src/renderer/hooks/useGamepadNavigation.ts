@@ -26,6 +26,8 @@ interface UseGamepadOptions {
   pageKey?: string;
   /** True when a modal/drawer overlay owns navigation */
   overlayOpen?: boolean;
+  /** True when an embedded browser game owns D-Pad/Stick/A/B input (Y / GUIDE / L3+R3 still reclaim UI) */
+  gamePassthrough?: boolean;
   /** Optional explicit focus trigger (e.g. emulator exit or splash end) */
   focusKey?: string;
   enableDiagnostics?: boolean;
@@ -79,9 +81,100 @@ function getLogicalGroup(el: HTMLElement): HTMLElement | null {
 }
 
 /**
+ * Strict step-by-step vertical navigation inside [data-nav-sequential] containers
+ * (Xbox Guide, Settings panels, vertical forms/drawers) so offset toggles, sliders,
+ * and header action buttons can NEVER be skipped when pressing Up or Down.
+ */
+function findSequentialVerticalFocus(
+  current: HTMLElement,
+  dir: 'up' | 'down',
+  allItems: HTMLElement[]
+): HTMLElement | null {
+  const seqContainer = current.closest<HTMLElement>('[data-nav-sequential]');
+  if (!seqContainer) return null;
+
+  const mode = seqContainer.getAttribute('data-nav-sequential');
+  if (mode !== 'true' && mode !== 'strict') return null;
+
+  const scoped = allItems.filter((el) => seqContainer.contains(el));
+  if (scoped.length <= 1) return null;
+
+  if (mode === 'strict') {
+    const idx = scoped.indexOf(current);
+    if (idx === -1) return null;
+    const nextIdx = dir === 'down' ? idx + 1 : idx - 1;
+    return nextIdx >= 0 && nextIdx < scoped.length ? scoped[nextIdx] : null;
+  }
+
+  // Group controls inside the sequential container into visual rows sorted strictly top-to-bottom.
+  // Every visual row is guaranteed to be visited in order regardless of horizontal X offset.
+  const entries = scoped.map((el) => {
+    const rect = el.getBoundingClientRect();
+    return {
+      el,
+      rect,
+      cx: rect.left + rect.width / 2,
+      cy: rect.top + rect.height / 2,
+    };
+  });
+
+  entries.sort((a, b) => {
+    const topDiff = a.rect.top - b.rect.top;
+    if (Math.abs(topDiff) > 12) return topDiff;
+    return a.rect.left - b.rect.left;
+  });
+
+  const rows: Array<typeof entries> = [];
+  for (const entry of entries) {
+    const lastRow = rows[rows.length - 1];
+    if (lastRow) {
+      const ref = lastRow[0];
+      const overlapY =
+        Math.min(ref.rect.bottom, entry.rect.bottom) - Math.max(ref.rect.top, entry.rect.top);
+      const minH = Math.min(ref.rect.height, entry.rect.height);
+      const sameRow =
+        Math.abs(entry.cy - ref.cy) <= 18 || (minH > 0 && overlapY >= minH * 0.5);
+      if (sameRow) {
+        lastRow.push(entry);
+        continue;
+      }
+    }
+    rows.push([entry]);
+  }
+
+  for (const row of rows) {
+    row.sort((a, b) => a.rect.left - b.rect.left);
+  }
+
+  const curRowIdx = rows.findIndex((row) => row.some((e) => e.el === current));
+  if (curRowIdx === -1) return null;
+
+  const targetRowIdx = dir === 'down' ? curRowIdx + 1 : curRowIdx - 1;
+  if (targetRowIdx < 0 || targetRowIdx >= rows.length) {
+    // At top/bottom boundary of the sequential container — let 2D solver handle adjacent headers/footers
+    return null;
+  }
+
+  const curEntry = rows[curRowIdx].find((e) => e.el === current)!;
+  const targetRow = rows[targetRowIdx];
+
+  // Pick the item in the immediately adjacent row closest horizontally to the current control
+  let best = targetRow[0];
+  let bestDist = Math.abs(best.cx - curEntry.cx);
+  for (let i = 1; i < targetRow.length; i++) {
+    const dist = Math.abs(targetRow[i].cx - curEntry.cx);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = targetRow[i];
+    }
+  }
+  return best.el;
+}
+
+/**
  * High-precision directional spatial navigation solver.
- * Strongly penalizes off-axis drift, evaluates edge-to-edge gaps and orthogonal overlap,
- * and prioritizes same-row / same-rail / same-panel neighbors before jumping sections.
+ * Uses strict sequential row stepping inside [data-nav-sequential] panels/settings,
+ * and 4-tier 2D spatial scoring for multi-column grids and Home rails.
  */
 function findNextFocus(current: HTMLElement | null, dir: Direction): HTMLElement | null {
   const items = getNavItems();
@@ -91,6 +184,11 @@ function findNextFocus(current: HTMLElement | null, dir: Direction): HTMLElement
       document.querySelector<HTMLElement>('[data-nav-overlay="true"]') ??
       document.querySelector<HTMLElement>('main');
     return items.find((el) => !mainRoot || mainRoot.contains(el)) ?? items[0];
+  }
+
+  if (dir === 'up' || dir === 'down') {
+    const sequentialNext = findSequentialVerticalFocus(current, dir, items);
+    if (sequentialNext) return sequentialNext;
   }
 
   const curRect = current.getBoundingClientRect();
@@ -377,16 +475,17 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     onGuideMenu,
     pageKey = 'home',
     overlayOpen = false,
+    gamePassthrough = false,
     focusKey,
     enableDiagnostics = false,
   } = options;
 
   const [connectedName, setConnectedName] = useState<string | null>(null);
   const [virtualCursorEnabled, setVirtualCursorEnabled] = useState(false);
-  const [cursorPos, setCursorPos] = useState(() => ({
+  const initialCursorPos = {
     x: typeof window !== 'undefined' ? Math.round(window.innerWidth * 0.5) : 640,
     y: typeof window !== 'undefined' ? Math.round(window.innerHeight * 0.5) : 400,
-  }));
+  };
   const [diagnostics, setDiagnostics] = useState<GamepadLiveState>({
     connected: false,
     name: null,
@@ -404,7 +503,8 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     () => undefined
   );
   const virtualCursorRef = useRef(virtualCursorEnabled);
-  const cursorPosRef = useRef(cursorPos);
+  const cursorPosRef = useRef(initialCursorPos);
+  const cursorListenersRef = useRef<Set<(x: number, y: number) => void>>(new Set());
   const cursorVelRef = useRef({ vx: 0, vy: 0 });
   const connectedNameRef = useRef<string | null>(null);
   const optionsRef = useRef({
@@ -420,11 +520,11 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     onVirtualCursorChange,
     onStartMenu,
     onGuideMenu,
+    gamePassthrough,
     enableDiagnostics,
   });
 
   virtualCursorRef.current = virtualCursorEnabled;
-  cursorPosRef.current = cursorPos;
   pageKeyRef.current = pageKey;
   optionsRef.current = {
     deadzone,
@@ -439,6 +539,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     onVirtualCursorChange,
     onStartMenu,
     onGuideMenu,
+    gamePassthrough,
     enableDiagnostics,
   };
 
@@ -810,7 +911,21 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
           return;
         }
 
-        // LB / RB tab cycling is disabled while an overlay owns navigation.
+        // Y (button 3) Quick Action / Search / Browser Games Menu
+        if (!overlayIsOpen && justPressed(3)) {
+          uiAudio.playConfirm();
+          optionsRef.current.onQuickAction?.();
+        }
+
+        // When playing inside an active browser game (not in an overlay or Virtual Cursor),
+        // pause UI spatial navigation & A/B/LB/RB interception so gamepad input goes cleanly to the game!
+        if (optionsRef.current.gamePassthrough && !overlayIsOpen && !virtualCursorRef.current) {
+          prevButtonsByPad[activePad.index] = pressedNow;
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+
+        // LB / RB tab cycling is disabled while an overlay or active browser game owns navigation.
         if (!overlayIsOpen && justPressed(4)) {
           uiAudio.playTabSwitch();
           optionsRef.current.onPrevTab?.();
@@ -818,12 +933,6 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
         if (!overlayIsOpen && justPressed(5)) {
           uiAudio.playTabSwitch();
           optionsRef.current.onNextTab?.();
-        }
-
-        // Y (button 3) Quick Action / Search
-        if (!overlayIsOpen && justPressed(3)) {
-          uiAudio.playConfirm();
-          optionsRef.current.onQuickAction?.();
         }
 
         const norm = readNormalizedInputs(activePad, dz);
@@ -928,7 +1037,8 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
               )
             );
             cursorPosRef.current = { x: nextX, y: nextY };
-            setCursorPos({ x: nextX, y: nextY });
+            // Direct subscriber push — 60 FPS GPU cursor movement with ZERO React re-renders!
+            cursorListenersRef.current.forEach((cb) => cb(nextX, nextY));
           }
 
           if (justPressed(0)) {
@@ -1065,11 +1175,20 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     };
   }, []);
 
+  const subscribeCursorMove = useRef((listener: (x: number, y: number) => void) => {
+    cursorListenersRef.current.add(listener);
+    listener(cursorPosRef.current.x, cursorPosRef.current.y);
+    return () => {
+      cursorListenersRef.current.delete(listener);
+    };
+  }).current;
+
   return {
     connectedName,
     virtualCursorEnabled,
     setVirtualCursorEnabled,
-    cursorPos,
+    cursorPosRef,
+    subscribeCursorMove,
     diagnostics,
   };
 }
