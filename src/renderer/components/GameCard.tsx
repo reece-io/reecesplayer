@@ -34,8 +34,9 @@ export const GameCard: React.FC<GameCardProps> = ({
 }) => {
   const coverUrl = getCoverImageUrl(game.coverPath, game.title, game.platform);
   const badge = PLATFORM_BADGES[game.platform];
-  const cardClassName =
-    'group relative text-left rounded-2xl overflow-hidden glass-panel border border-white/10 hover:border-cyan-400/50 transition-colors focus:outline-none';
+  const cardClassName = `${
+    reduceMotion ? '' : 'console-tile '
+  }group relative text-left rounded-2xl overflow-hidden glass-panel border border-white/[0.1] hover:border-cyan-400/50 transition-colors focus:outline-none`;
 
   const cardBody = (
     <>
@@ -48,7 +49,7 @@ export const GameCard: React.FC<GameCardProps> = ({
             reduceMotion ? '' : 'transition-transform duration-500 group-hover:scale-105'
           }`}
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#060913] via-[#060913]/25 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#080a0f] via-[#080a0f]/30 to-transparent" />
 
         <span
           className={`absolute top-2.5 left-2.5 text-[11px] font-bold px-2 py-0.5 rounded-full border backdrop-blur-md ${badge.color}`}
@@ -64,7 +65,7 @@ export const GameCard: React.FC<GameCardProps> = ({
       </div>
 
       <div className="p-3.5">
-        <div className="text-base font-semibold text-white truncate" title={game.title}>
+        <div className="text-base font-bold text-[#F1F5F9] truncate" title={game.title}>
           {game.title}
         </div>
         <div className="mt-1 flex items-center justify-between text-xs text-slate-400">

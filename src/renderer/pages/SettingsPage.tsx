@@ -168,15 +168,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   return (
-    <div className="space-y-5 pb-8">
-      <div className="glass-panel rounded-3xl p-6 flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-6 pb-10">
+      <div className="glass-panel rounded-[26px] p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-white flex items-center gap-2.5">
-            <Settings className="h-6 w-6 text-cyan-400" />
+          <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight text-[#F1F5F9] flex items-center gap-3">
+            <Settings className="h-7 w-7 text-cyan-400" />
             <span>System Settings</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Customize hardware performance profiles, animated backgrounds, PlayStation UI synths,
+          <p className="text-xs lg:text-sm text-slate-400 mt-1">
+            Customize hardware performance profiles, animated backgrounds, Console Foley audio,
             Classic UI mode, ROM/BIOS/media paths, and universal controller mapping.
           </p>
         </div>
@@ -191,31 +191,35 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             className="accent-cyan-400 h-4 w-4"
           />
           <div>
-            <div className="text-xs font-bold text-white">Classic UI Mode</div>
+            <div className="text-xs font-bold text-[#F1F5F9]">Classic UI Mode</div>
             <div className="text-[10px] text-slate-400">
-              Disable animations, synths, dynamic BG &amp; Xbox tiles
+              Restore sidebar layout and disable animations, Foley &amp; dynamic BG
             </div>
           </div>
         </label>
       </div>
 
       {/* Hardware & Performance Profile */}
-      <section className="glass-panel rounded-3xl p-5 space-y-4">
+      <section className="glass-panel rounded-[26px] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+            <h2 className="text-base font-bold text-[#F1F5F9] flex items-center gap-2">
               <Cpu className="h-4 w-4 text-emerald-300" />
               <span>Hardware &amp; Performance Profile</span>
             </h2>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              Tunes xemu internal scale and FFmpeg live transcoding for your living-room hardware.
+            <p className="text-xs text-slate-400 mt-0.5">
+              Tunes xemu internal scale, glass backdrop blur, and FFmpeg live transcoding for your
+              living-room hardware.
             </p>
           </div>
           <button
             type="button"
             data-nav-item
-            onClick={() => handleSelectHardwareProfile(settings.hardwareProfile, true)}
-            className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white transition"
+            onClick={() => {
+              uiAudio.playConfirm();
+              void handleSelectHardwareProfile(settings.hardwareProfile, true);
+            }}
+            className="glass-pill px-3.5 py-2 rounded-xl hover:border-white/25 text-xs font-semibold text-[#F1F5F9] transition"
           >
             Apply Recommended UI Blur &amp; Motion
           </button>
@@ -230,11 +234,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 key={id}
                 type="button"
                 data-nav-item
-                onClick={() => handleSelectHardwareProfile(id)}
-                className={`text-left rounded-2xl p-4 border transition flex flex-col justify-between gap-3 ${
+                onClick={() => {
+                  uiAudio.playConfirm();
+                  void handleSelectHardwareProfile(id);
+                }}
+                className={`console-tile text-left rounded-2xl p-4 border transition flex flex-col justify-between gap-3 ${
                   active
-                    ? 'bg-emerald-500/15 border-emerald-400/55 text-white shadow-glow'
-                    : 'bg-black/25 border-white/10 text-slate-300 hover:border-white/25'
+                    ? 'bg-emerald-500/15 border-emerald-400/55 text-[#F1F5F9] shadow-glow'
+                    : 'bg-[#080a0f]/60 border-white/10 text-slate-300 hover:border-white/25'
                 }`}
               >
                 <div className="space-y-1.5">

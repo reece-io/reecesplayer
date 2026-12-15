@@ -3,9 +3,46 @@
 @tailwind utilities;
 
 :root {
+  --console-bg: #080a0f;
+  --console-surface: rgba(14, 18, 28, 0.72);
+  --console-surface-elevated: rgba(20, 26, 40, 0.86);
+  --console-text-primary: #f1f5f9;
+  --console-text-secondary: #94a3b8;
+  --console-border: rgba(255, 255, 255, 0.08);
+  --console-specular: rgba(255, 255, 255, 0.16);
+  --glass-blur: 14px;
+  --glass-pill-blur: 10px;
+  --rail-focus-scale: 1.045;
+
   --accent-primary: #22d3ee;
-  --accent-secondary: #a855f7;
-  --accent-glow: rgba(34, 211, 238, 0.35);
+  --accent-secondary: #3b82f6;
+  --accent-glow: rgba(34, 211, 238, 0.38);
+}
+
+/* Hardware-profile-aware backdrop blur for living-room GPUs */
+[data-hw-profile='low-spec'] {
+  --glass-blur: 6px;
+  --glass-pill-blur: 4px;
+}
+
+[data-hw-profile='balanced-1030'] {
+  --glass-blur: 14px;
+  --glass-pill-blur: 10px;
+}
+
+[data-hw-profile='high-end'] {
+  --glass-blur: 24px;
+  --glass-pill-blur: 18px;
+}
+
+[data-reduce-motion='true'] {
+  --rail-focus-scale: 1;
+}
+
+[data-classic-ui='true'] {
+  --glass-blur: 10px;
+  --glass-pill-blur: 8px;
+  --rail-focus-scale: 1;
 }
 
 [data-accent='cyan'] {
@@ -47,6 +84,8 @@ body,
   padding: 0;
   overflow: hidden;
   user-select: none;
+  background-color: var(--console-bg);
+  color: var(--console-text-primary);
 }
 
 .app-drag {
@@ -57,22 +96,64 @@ body,
   -webkit-app-region: no-drag;
 }
 
-/* Console-grade translucent glass panel */
+/* Deep cinema canvas with ambient radial vignette */
+.console-canvas {
+  background-color: var(--console-bg);
+  background-image:
+    radial-gradient(ellipse 80% 55% at 50% -10%, var(--accent-glow), transparent 68%),
+    radial-gradient(ellipse 90% 70% at 50% 110%, rgba(4, 6, 12, 0.92), transparent 60%);
+}
+
+/* 10-foot living-room safe-zone horizontal spacing */
+.console-safe-x {
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+
+@media (min-width: 1024px) {
+  .console-safe-x {
+    padding-left: 2.5rem;
+    padding-right: 2.5rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .console-safe-x {
+    padding-left: 3rem;
+    padding-right: 3rem;
+  }
+}
+
+/* Console-grade obsidian layered glass panel with 1px specular top edge */
 .glass-panel {
-  background: linear-gradient(145deg, rgba(16, 22, 38, 0.72), rgba(9, 12, 22, 0.84));
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: linear-gradient(160deg, rgba(20, 26, 40, 0.78), rgba(10, 13, 22, 0.88));
+  backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+  border: 1px solid var(--console-border);
+  box-shadow:
+    0 20px 44px -14px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 var(--console-specular);
 }
 
 .glass-pill {
-  background: rgba(18, 25, 44, 0.56);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(24, 31, 48, 0.66), rgba(12, 16, 28, 0.74));
+  backdrop-filter: blur(var(--glass-pill-blur)) saturate(135%);
+  -webkit-backdrop-filter: blur(var(--glass-pill-blur)) saturate(135%);
+  border: 1px solid var(--console-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
-/* Custom sleek scrollbar */
+/* Hidden scrollbars for living-room horizontal rails */
+.console-rail-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.console-rail-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Custom sleek vertical scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -91,10 +172,32 @@ body,
   background: rgba(148, 163, 184, 0.42);
 }
 
-/* Gamepad spatial focus ring */
+/* Gamepad & keyboard 10-foot spatial focus ring */
 [data-nav-item]:focus-visible,
 [data-nav-focused='true'] {
   outline: none;
-  box-shadow: 0 0 0 2px var(--accent-primary), 0 0 24px -4px var(--accent-glow);
+  box-shadow:
+    0 0 0 2px rgba(241, 245, 249, 0.88),
+    0 0 0 4px var(--accent-primary),
+    0 12px 30px -6px var(--accent-glow);
   border-color: var(--accent-primary) !important;
+}
+
+/* Subtle Z-axis scale lift for spatial rail tiles */
+.console-tile {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+  will-change: transform;
+}
+
+.console-tile:focus-visible,
+.console-tile[data-nav-focused='true'] {
+  transform: scale(var(--rail-focus-scale)) translateY(-2px);
+  z-index: 20;
+}
+
+[data-reduce-motion='true'] .console-tile {
+  transition: border-color 120ms ease;
+  will-change: auto;
 }

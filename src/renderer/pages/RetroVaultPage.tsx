@@ -14,6 +14,7 @@ import { ConsolePlatform, EmulatorInfo, GameRom, NavTab, XboxSystemStatus } from
 import { GameCard } from '../components/GameCard';
 import { XboxIcon } from '../components/XboxIcon';
 import { getMissingXboxFiles } from '../components/XboxSystemFilesCard';
+import { uiAudio } from '../utils/uiAudio';
 
 interface RetroVaultPageProps {
   games: GameRom[];
@@ -81,29 +82,29 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
       : emulators.find((e) => e.id === selectedPlatform) ?? null;
 
   return (
-    <div className="space-y-5 pb-8">
+    <div className="space-y-6 pb-10">
       {/* Header & Controls */}
-      <div className="glass-panel rounded-3xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="glass-panel rounded-[26px] p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold text-white flex items-center gap-2.5">
+          <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight text-[#F1F5F9] flex items-center gap-3">
             <Gamepad2 className="h-7 w-7 text-cyan-400" />
             <span>Retro Vault</span>
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-sm lg:text-base text-slate-400 mt-1">
             {games.length} titles indexed across PS2, PS1, GameCube, Atari 2600, and Original Xbox
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               data-nav-item
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter games..."
-              className="pl-9 pr-4 py-2 rounded-xl bg-slate-950/60 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/60 w-56"
+              className="pl-10 pr-4 py-2.5 rounded-2xl bg-[#080a0f]/75 border border-white/12 text-sm lg:text-base text-[#F1F5F9] placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/60 w-60"
             />
           </div>
 
@@ -111,14 +112,11 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
             type="button"
             data-nav-item
             disabled={scanning}
-            onClick={() =>
-              onScanRoms(selectedPlatform === 'all' ? undefined : selectedPlatform)
-            }
-            className="px-4 py-2 rounded-xl font-semibold text-sm text-slate-950 flex items-center gap-2 transition hover:brightness-110 disabled:opacity-60"
-            style={{
-              background:
-                'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))',
+            onClick={() => {
+              uiAudio.playConfirm();
+              onScanRoms(selectedPlatform === 'all' ? undefined : selectedPlatform);
             }}
+            className="px-5 py-2.5 rounded-2xl bg-[#F1F5F9] hover:bg-white font-extrabold text-sm text-slate-950 flex items-center gap-2 transition disabled:opacity-60"
           >
             <RefreshCw className={`h-4 w-4 ${scanning ? 'animate-spin' : ''}`} />
             <span>{scanning ? 'Scanning...' : 'Scan ROMs'}</span>
@@ -126,16 +124,19 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
         </div>
       </div>
 
-      {/* Dense Continue Playing Row */}
+      {/* Dense Continue Playing Spatial Rail */}
       {recentGames.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-base font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
-            <Clock className="h-4 w-4 text-cyan-400" />
+        <section className="space-y-2.5">
+          <h2 className="text-base lg:text-lg font-bold tracking-wide text-[#F1F5F9] flex items-center gap-2">
+            <Clock className="h-4.5 w-4.5 text-cyan-400" />
             <span>Continue Playing</span>
           </h2>
-          <div className="flex gap-3 overflow-x-auto pb-2">
+          <div
+            data-console-rail="true"
+            className="flex gap-4 overflow-x-auto console-rail-scroll py-3 px-2 -mx-2"
+          >
             {recentGames.map((game) => (
-              <div key={game.id} className="w-48 shrink-0">
+              <div key={game.id} className="w-52 shrink-0">
                 <GameCard game={game} onLaunch={onLaunchGame} compact reduceMotion={reduceMotion} />
               </div>
             ))}
@@ -144,7 +145,10 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
       )}
 
       {/* Category Filter Pills */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div
+        data-console-rail="true"
+        className="flex items-center gap-2.5 overflow-x-auto console-rail-scroll py-1.5 px-1 -mx-1"
+      >
         {CATEGORIES.map((cat) => {
           const isActive = selectedPlatform === cat.id;
           const count =
@@ -157,15 +161,18 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
               key={cat.id}
               type="button"
               data-nav-item
-              onClick={() => setSelectedPlatform(cat.id)}
-              className={`relative px-4 py-2 rounded-2xl text-sm font-semibold flex items-center gap-2 transition border ${
+              onClick={() => {
+                uiAudio.playNavHorizontal();
+                setSelectedPlatform(cat.id);
+              }}
+              className={`relative px-4 py-2 rounded-full text-sm font-semibold flex items-center gap-2 transition border shrink-0 ${
                 cat.icon === 'xbox'
                   ? isActive
                     ? 'text-white border-emerald-400/60 bg-emerald-500/25 shadow-[0_0_18px_rgba(16,124,16,0.35)]'
                     : 'text-emerald-200/80 border-emerald-400/25 bg-emerald-500/10 hover:text-white'
                   : isActive
-                  ? 'text-white border-cyan-400/50 bg-cyan-500/20'
-                  : 'text-slate-400 border-white/10 bg-white/5 hover:text-white'
+                  ? 'text-white border-cyan-400/55 bg-white/[0.14]'
+                  : 'glass-pill text-slate-300 hover:text-white'
               }`}
             >
               {cat.icon === 'xbox' && <XboxIcon className="h-4 w-4 text-emerald-300" />}

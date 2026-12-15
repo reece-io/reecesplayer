@@ -106,18 +106,18 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
   };
 
   return (
-    <div className="space-y-5 pb-8">
+    <div className="space-y-6 pb-10">
       {/* Header */}
-      <div className="glass-panel rounded-3xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="glass-panel rounded-[26px] p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-300 mb-1">
             <Wrench className="h-3.5 w-3.5" />
             <span>Automated Portable Runtime &amp; Media Manager</span>
           </div>
-          <h1 className="text-2xl font-extrabold text-white">
+          <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight text-[#F1F5F9]">
             Engine Setup &amp; Dependencies
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs lg:text-sm text-slate-400 mt-1">
             Downloads, extracts, and configures portable emulators, FFmpeg/mpv media engines, and
             SDL controller databases in{' '}
             <code className="font-mono text-slate-300">{runtimesDir || './runtimes/'}</code>
@@ -129,7 +129,7 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
             type="button"
             data-nav-item
             onClick={() => window.electronAPI.emulators.openRuntimesFolder()}
-            className="glass-pill px-4 py-2.5 rounded-2xl text-xs font-semibold text-slate-200 hover:border-white/25 flex items-center gap-2 transition"
+            className="glass-pill px-4 py-2.5 rounded-2xl text-xs lg:text-sm font-semibold text-slate-200 hover:border-white/25 flex items-center gap-2 transition"
           >
             <FolderOpen className="h-4 w-4 text-amber-300" />
             <span>Open ./runtimes/</span>
@@ -139,7 +139,7 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
             type="button"
             data-nav-item
             onClick={onRefreshStatuses}
-            className="glass-pill px-4 py-2.5 rounded-2xl text-xs font-semibold text-slate-200 hover:border-white/25 flex items-center gap-2 transition"
+            className="glass-pill px-4 py-2.5 rounded-2xl text-xs lg:text-sm font-semibold text-slate-200 hover:border-white/25 flex items-center gap-2 transition"
           >
             <RefreshCw className="h-4 w-4 text-cyan-300" />
             <span>Recheck</span>
@@ -150,11 +150,7 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
             data-nav-item
             disabled={busyTarget !== null}
             onClick={handleInstallAll}
-            className="px-5 py-2.5 rounded-2xl text-sm font-bold text-slate-950 flex items-center gap-2 shadow-glow transition hover:brightness-110 disabled:opacity-60"
-            style={{
-              background:
-                'linear-gradient(135deg, var(--accent-primary), var(--accent-secondary))',
-            }}
+            className="px-5 py-2.5 rounded-2xl bg-[#F1F5F9] hover:bg-white text-sm font-extrabold text-slate-950 flex items-center gap-2 transition disabled:opacity-60"
           >
             {busyTarget === 'all' ? (
               <Loader2 className="h-4 w-4 animate-spin" />

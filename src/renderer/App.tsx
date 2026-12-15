@@ -3,11 +3,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
   CheckCircle2,
-  Gamepad2,
-  Maximize2,
-  MousePointerClick,
-  Play,
-  Settings as SettingsIcon,
   X,
 } from 'lucide-react';
 import { createBaseAppSettings } from '@shared/defaults';
@@ -28,6 +23,9 @@ import {
 import { TitleBar } from './components/TitleBar';
 import { TopStatusBar } from './components/TopStatusBar';
 import { SidebarDock } from './components/SidebarDock';
+import { ConsoleTopBar } from './components/ConsoleTopBar';
+import { ConsoleActionBar } from './components/ConsoleActionBar';
+import { ControlCenterDrawer } from './components/ControlCenterDrawer';
 import { DynamicBackground } from './components/DynamicBackground';
 import { VirtualCursorOverlay } from './components/VirtualCursorOverlay';
 import { HomePage } from './pages/HomePage';
@@ -88,6 +86,11 @@ export default function App() {
   );
 
   const showToast = useCallback((type: 'info' | 'error', message: string) => {
+    if (type === 'error') {
+      uiAudio.playError();
+    } else {
+      uiAudio.playToast();
+    }
     setToast({ type, message });
     window.setTimeout(() => {
       setToast((prev) => (prev?.message === message ? null : prev));
@@ -206,19 +209,21 @@ export default function App() {
     }, 150);
   }, []);
 
+  const handleBackAction = useCallback(() => {
+    if (quickMenuOpen) {
+      setQuickMenuOpen(false);
+    } else if (isFullscreen) {
+      void handleToggleFullscreen(false);
+    } else {
+      setActiveTab('home');
+    }
+  }, [handleToggleFullscreen, isFullscreen, quickMenuOpen]);
+
   const gamepad = useGamepadNavigation({
     deadzone: settings.controllerMapping.deadzone,
     onPrevTab: () => cycleTab(-1),
     onNextTab: () => cycleTab(1),
-    onBack: () => {
-      if (quickMenuOpen) {
-        setQuickMenuOpen(false);
-      } else if (isFullscreen) {
-        handleToggleFullscreen(false);
-      } else {
-        setActiveTab('home');
-      }
-    },
+    onBack: handleBackAction,
     onQuickAction: handleQuickSearch,
     onToggleFullscreen: () => handleToggleFullscreen(),
     onVirtualClick: (x, y) => webviewActionsRef.current?.onVirtualClick(x, y),
@@ -296,11 +301,18 @@ export default function App() {
   const missingEmulatorsCount = emulators.filter((e) => !e.installed).length;
   const reduceMotion = settings.classicUiMode || settings.animationIntensity === 'reduced';
   const immersiveFullscreen = isFullscreen && (activeTab === 'media' || activeTab === 'stream');
+  const lastPlayedGame =
+    [...games]
+      .filter((g) => Boolean(g.lastPlayed))
+      .sort((a, b) => (b.lastPlayed || '').localeCompare(a.lastPlayed || ''))[0] ?? null;
 
   return (
     <div
       data-accent={settings.themeAccent}
-      className="h-screen w-screen flex flex-col overflow-hidden text-slate-100 relative"
+      data-hw-profile={settings.hardwareProfile}
+      data-reduce-motion={reduceMotion ? 'true' : 'false'}
+      data-classic-ui={settings.classicUiMode ? 'true' : 'false'}
+      className="h-screen w-screen flex flex-col overflow-hidden text-[#F1F5F9] console-canvas relative"
     >
       <DynamicBackground
         preset={settings.backgroundPreset}
@@ -312,29 +324,45 @@ export default function App() {
         classicUiMode={settings.classicUiMode}
       />
 
-      {!immersiveFullscreen && (
-        <>
-          <TitleBar
+      {!immersiveFullscreen &&
+        (settings.classicUiMode ? (
+          <>
+            <TitleBar
+              connectedGamepad={gamepad.connectedName}
+              virtualCursorEnabled={gamepad.virtualCursorEnabled}
+              onToggleVirtualCursor={() => gamepad.setVirtualCursorEnabled((v) => !v)}
+              appVersion={appVersion}
+            />
+
+            <TopStatusBar
+              activeTab={activeTab}
+              telemetry={telemetry}
+              weather={weather}
+              classicUiMode={settings.classicUiMode}
+              onQuickSearch={handleQuickSearch}
+              onToggleFullscreen={() => handleToggleFullscreen()}
+              onCycleTab={cycleTab}
+            />
+          </>
+        ) : (
+          <ConsoleTopBar
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            onCycleTab={cycleTab}
+            missingEmulatorsCount={missingEmulatorsCount}
             connectedGamepad={gamepad.connectedName}
             virtualCursorEnabled={gamepad.virtualCursorEnabled}
             onToggleVirtualCursor={() => gamepad.setVirtualCursorEnabled((v) => !v)}
-            appVersion={appVersion}
-          />
-
-          <TopStatusBar
-            activeTab={activeTab}
-            telemetry={telemetry}
+            hardwareProfile={settings.hardwareProfile}
             weather={weather}
-            classicUiMode={settings.classicUiMode}
-            onQuickSearch={handleQuickSearch}
-            onToggleFullscreen={() => handleToggleFullscreen()}
-            onCycleTab={cycleTab}
+            reduceMotion={reduceMotion}
+            appVersion={appVersion}
+            onOpenControlCenter={() => setQuickMenuOpen(true)}
           />
-        </>
-      )}
+        ))}
 
       <div className="flex flex-1 min-h-0 overflow-hidden z-10">
-        {!immersiveFullscreen && (
+        {!immersiveFullscreen && settings.classicUiMode && (
           <SidebarDock
             activeTab={activeTab}
             onSelectTab={setActiveTab}
@@ -348,7 +376,9 @@ export default function App() {
           className={
             immersiveFullscreen
               ? 'flex-1 w-screen h-screen overflow-hidden p-0 z-30'
-              : 'flex-1 min-w-0 overflow-y-auto px-6 pt-3 pb-4 z-10'
+              : settings.classicUiMode
+              ? 'flex-1 min-w-0 overflow-y-auto px-6 pt-3 pb-4 z-10'
+              : 'flex-1 min-w-0 overflow-y-auto console-safe-x py-6 lg:py-8 z-10'
           }
         >
           <AnimatePresence mode="wait">
@@ -453,118 +483,36 @@ export default function App() {
         </main>
       </div>
 
-      {/* Start / Quick Menu — one layout for controller, keyboard and mouse */}
-      <AnimatePresence>
-        {quickMenuOpen && (
-          <motion.div
-            data-nav-overlay="true"
-            initial={reduceMotion ? false : { opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={reduceMotion ? undefined : { opacity: 0 }}
-            transition={reduceMotion ? { duration: 0 } : undefined}
-            className="fixed inset-0 z-[80] flex items-center justify-center bg-black/65 backdrop-blur-md p-6"
-            onClick={() => setQuickMenuOpen(false)}
-          >
-            <motion.div
-              initial={reduceMotion ? false : { opacity: 0, y: 14, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: 10, scale: 0.98 }}
-              transition={reduceMotion ? { duration: 0 } : { duration: 0.16, ease: 'easeOut' }}
-              className="glass-panel w-full max-w-md rounded-3xl p-5 space-y-4"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">
-                    Start Menu
-                  </div>
-                  <h2 className="text-xl font-extrabold text-white">Quick Controls</h2>
-                </div>
-                <button
-                  type="button"
-                  data-nav-item
-                  onClick={() => setQuickMenuOpen(false)}
-                  className="p-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200"
-                  aria-label="Close menu"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
+      {!immersiveFullscreen && !settings.classicUiMode && (
+        <ConsoleActionBar
+          activeTab={activeTab}
+          onQuickSearch={handleQuickSearch}
+          onOpenControlCenter={() => setQuickMenuOpen(true)}
+          onCycleTab={cycleTab}
+          onToggleFullscreen={() => handleToggleFullscreen()}
+          onBack={handleBackAction}
+        />
+      )}
 
-              <div className="grid grid-cols-1 gap-2">
-                <button
-                  type="button"
-                  data-nav-item
-                  onClick={() => setQuickMenuOpen(false)}
-                  className="w-full px-4 py-3 rounded-2xl bg-cyan-400 text-slate-950 font-bold text-sm flex items-center gap-3 text-left"
-                >
-                  <Play className="h-4 w-4 fill-current" />
-                  <span>Resume</span>
-                  <span className="ml-auto text-[10px] font-mono opacity-70">START / B</span>
-                </button>
-
-                <button
-                  type="button"
-                  data-nav-item
-                  onClick={() => {
-                    setQuickMenuOpen(false);
-                    setActiveTab('settings');
-                  }}
-                  className="w-full px-4 py-3 rounded-2xl bg-white/10 border border-white/10 hover:bg-white/15 text-white font-semibold text-sm flex items-center gap-3 text-left"
-                >
-                  <SettingsIcon className="h-4 w-4 text-cyan-300" />
-                  <span>System Settings</span>
-                </button>
-
-                <button
-                  type="button"
-                  data-nav-item
-                  onClick={() => {
-                    setQuickMenuOpen(false);
-                    setActiveTab('vault');
-                  }}
-                  className="w-full px-4 py-3 rounded-2xl bg-white/10 border border-white/10 hover:bg-white/15 text-white font-semibold text-sm flex items-center gap-3 text-left"
-                >
-                  <Gamepad2 className="h-4 w-4 text-emerald-300" />
-                  <span>Retro Vault</span>
-                </button>
-
-                <button
-                  type="button"
-                  data-nav-item
-                  onClick={() => {
-                    setQuickMenuOpen(false);
-                    handleToggleFullscreen();
-                  }}
-                  className="w-full px-4 py-3 rounded-2xl bg-white/10 border border-white/10 hover:bg-white/15 text-white font-semibold text-sm flex items-center gap-3 text-left"
-                >
-                  <Maximize2 className="h-4 w-4 text-violet-300" />
-                  <span>{isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  data-nav-item
-                  onClick={() => {
-                    setQuickMenuOpen(false);
-                    gamepad.setVirtualCursorEnabled((value) => !value);
-                  }}
-                  className="w-full px-4 py-3 rounded-2xl bg-white/10 border border-white/10 hover:bg-white/15 text-white font-semibold text-sm flex items-center gap-3 text-left"
-                >
-                  <MousePointerClick className="h-4 w-4 text-amber-300" />
-                  <span>
-                    {gamepad.virtualCursorEnabled ? 'Disable Virtual Cursor' : 'Enable Virtual Cursor'}
-                  </span>
-                </button>
-              </div>
-
-              <p className="text-[11px] text-slate-400 text-center">
-                D-Pad / Stick to move · A to select · B or Start to close
-              </p>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* PS5-Style Control Center Quick Overlay */}
+      <ControlCenterDrawer
+        open={quickMenuOpen}
+        activeTab={activeTab}
+        settings={settings}
+        telemetry={telemetry}
+        activeMedia={activeMedia}
+        lastPlayedGame={lastPlayedGame}
+        connectedGamepad={gamepad.connectedName}
+        virtualCursorEnabled={gamepad.virtualCursorEnabled}
+        isFullscreen={isFullscreen}
+        missingEmulatorsCount={missingEmulatorsCount}
+        reduceMotion={reduceMotion}
+        onClose={() => setQuickMenuOpen(false)}
+        onNavigate={setActiveTab}
+        onUpdateSettings={handleUpdateSettings}
+        onToggleFullscreen={() => handleToggleFullscreen()}
+        onToggleVirtualCursor={() => gamepad.setVirtualCursorEnabled((value) => !value)}
+      />
 
       {/* Global Toast */}
       <AnimatePresence>
@@ -574,7 +522,9 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             exit={reduceMotion ? undefined : { opacity: 0, y: 18 }}
             transition={reduceMotion ? { duration: 0 } : undefined}
-            className={`fixed bottom-5 right-6 z-50 glass-panel rounded-2xl px-4 py-3 flex items-center gap-3 border shadow-2xl max-w-md ${
+            className={`fixed ${
+              settings.classicUiMode ? 'bottom-5' : 'bottom-14'
+            } right-6 lg:right-12 z-50 glass-panel rounded-2xl px-4 py-3 flex items-center gap-3 border shadow-2xl max-w-md ${
               toast.type === 'error'
                 ? 'border-rose-400/50 text-rose-200'
                 : 'border-cyan-400/40 text-cyan-100'

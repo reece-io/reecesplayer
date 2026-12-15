@@ -285,15 +285,17 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
       {/* Top Portal Controls (Hidden when in Seamless Fullscreen) */}
       {!isFullscreen && (
         <>
-          <div className="glass-panel rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="glass-panel rounded-[26px] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-2xl bg-violet-500/20 border border-violet-400/35 flex items-center justify-center text-violet-300">
                 <Globe className="h-4.5 w-4.5" />
               </div>
               <div>
-                <h1 className="text-lg font-extrabold text-white leading-tight">Stream Portal</h1>
-                <p className="text-[11px] text-slate-400">
-                  Sandboxed Web &amp; Live Sports Browser · Built-in Ad/Popup Shield
+                <h1 className="text-xl lg:text-2xl font-extrabold tracking-tight text-[#F1F5F9] leading-tight">
+                  Stream Portal
+                </h1>
+                <p className="text-xs text-slate-400">
+                  Living-Room Web &amp; Live Sports Browser · Smart TV UA &amp; Ad/Popup Shield
                 </p>
               </div>
             </div>
@@ -302,8 +304,11 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
               <button
                 type="button"
                 data-nav-item
-                onClick={() => onToggleAdBlock(!adBlockEnabled)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition ${
+                onClick={() => {
+                  uiAudio.playConfirm();
+                  void onToggleAdBlock(!adBlockEnabled);
+                }}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-1.5 transition ${
                   adBlockEnabled
                     ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
                     : 'bg-rose-500/15 border-rose-400/35 text-rose-300'
@@ -320,11 +325,14 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
               <button
                 type="button"
                 data-nav-item
-                onClick={onToggleVirtualCursor}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 transition ${
+                onClick={() => {
+                  uiAudio.playNavHorizontal();
+                  onToggleVirtualCursor();
+                }}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border flex items-center gap-1.5 transition ${
                   virtualCursorEnabled
                     ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200'
-                    : 'bg-white/5 border-white/10 text-slate-300'
+                    : 'glass-pill text-slate-200 hover:border-white/25'
                 }`}
               >
                 <MousePointerClick className="h-3.5 w-3.5" />
@@ -333,21 +341,24 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             </div>
           </div>
 
-          {/* Quick-Bookmark Tiles */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 shrink-0">
+          {/* Quick-Bookmark Spatial Rail */}
+          <div
+            data-console-rail="true"
+            className="flex items-center gap-2 overflow-x-auto console-rail-scroll py-1 px-1 -mx-1 shrink-0"
+          >
             {bookmarks.map((bm) => (
               <div
                 key={bm.id}
-                className="group relative glass-pill rounded-2xl px-3.5 py-2 flex items-center gap-2 shrink-0 hover:border-cyan-400/50 transition"
+                className="group relative glass-pill rounded-full px-3.5 py-1.5 flex items-center gap-2 shrink-0 hover:border-cyan-400/50 transition"
               >
                 <button
                   type="button"
                   data-nav-item
                   onClick={() => {
-                    uiAudio.playSelectChord();
+                    uiAudio.playConfirm();
                     navigatePortal(bm.url, bm.preferTvUserAgent);
                   }}
-                  className="flex items-center gap-2 text-xs font-semibold text-white"
+                  className="flex items-center gap-2 text-xs font-semibold text-[#F1F5F9]"
                 >
                   <span
                     className="h-2.5 w-2.5 rounded-full shrink-0"
@@ -476,8 +487,11 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             <button
               type="button"
               data-nav-item
-              onClick={() => onToggleFullscreen(true)}
-              className="px-3 py-1.5 rounded-xl bg-cyan-400/90 hover:bg-cyan-300 text-xs font-bold text-slate-950 flex items-center gap-1.5 transition"
+              onClick={() => {
+                uiAudio.playTabSwitch();
+                void onToggleFullscreen(true);
+              }}
+              className="px-3.5 py-1.5 rounded-xl bg-[#F1F5F9] hover:bg-white text-xs font-extrabold text-slate-950 flex items-center gap-1.5 transition"
               title="Enter Seamless Borderless Fullscreen (F11 / Esc)"
             >
               <Maximize2 className="h-3.5 w-3.5" />

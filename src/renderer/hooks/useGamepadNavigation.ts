@@ -262,7 +262,11 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     let lastHotplugCheck = 0;
     let rafId = 0;
 
-    const setFocusedElement = (el: HTMLElement | null, silent = false) => {
+    const setFocusedElement = (
+      el: HTMLElement | null,
+      silent = false,
+      direction?: Direction
+    ) => {
       if (focusedElRef.current && focusedElRef.current !== el) {
         focusedElRef.current.removeAttribute('data-nav-focused');
       }
@@ -270,12 +274,19 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
       if (el) {
         el.setAttribute('data-nav-focused', 'true');
         el.focus({ preventScroll: silent });
+        const insideRail = Boolean(el.closest('[data-console-rail="true"]'));
         el.scrollIntoView({
           behavior: silent ? 'auto' : 'smooth',
           block: 'nearest',
-          inline: 'nearest',
+          inline: insideRail ? 'center' : 'nearest',
         });
-        if (!silent) uiAudio.playFocusChime();
+        if (!silent) {
+          if (direction === 'up' || direction === 'down') {
+            uiAudio.playNavVertical();
+          } else {
+            uiAudio.playNavHorizontal();
+          }
+        }
       }
     };
 
@@ -319,7 +330,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
         if (next !== select.selectedIndex) {
           select.selectedIndex = next;
           select.dispatchEvent(new Event('change', { bubbles: true }));
-          uiAudio.playFocusChime();
+          uiAudio.playNavHorizontal();
         }
         return true;
       }
@@ -335,7 +346,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
           input.value = String(next);
           input.dispatchEvent(new Event('input', { bubbles: true }));
           input.dispatchEvent(new Event('change', { bubbles: true }));
-          uiAudio.playFocusChime();
+          uiAudio.playNavHorizontal();
         }
         return true;
       }
@@ -394,11 +405,11 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
         if (isTyping && !virtualCursorRef.current) {
           if (justPressed(1)) {
             editable?.blur();
-            uiAudio.playBackTone();
+            uiAudio.playBack();
           }
           if (justPressed(9)) {
             editable?.blur();
-            uiAudio.playTabSwoosh();
+            uiAudio.playTabSwitch();
             optionsRef.current.onStartMenu?.();
           }
           prevButtonsByPad[activePad.index] = pressedNow;
@@ -410,35 +421,35 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
 
         // Start menu
         if (justPressed(9)) {
-          uiAudio.playTabSwoosh();
+          uiAudio.playTabSwitch();
           optionsRef.current.onStartMenu?.();
         }
 
         // LB / RB tab cycling is disabled while an overlay owns navigation.
         if (!overlayOpen && justPressed(4)) {
-          uiAudio.playTabSwoosh();
+          uiAudio.playTabSwitch();
           optionsRef.current.onPrevTab?.();
         }
         if (!overlayOpen && justPressed(5)) {
-          uiAudio.playTabSwoosh();
+          uiAudio.playTabSwitch();
           optionsRef.current.onNextTab?.();
         }
 
         // Y (button 3) Quick Action / Search
         if (!overlayOpen && justPressed(3)) {
-          uiAudio.playSelectChord();
+          uiAudio.playConfirm();
           optionsRef.current.onQuickAction?.();
         }
 
         // Back / Select (button 8) Fullscreen Toggle
         if (!overlayOpen && justPressed(8)) {
-          uiAudio.playTabSwoosh();
+          uiAudio.playTabSwitch();
           optionsRef.current.onToggleFullscreen?.();
         }
 
         // Right Stick Click (R3, button 11) toggles Virtual Cursor
         if (justPressed(11)) {
-          uiAudio.playFocusChime();
+          uiAudio.playNavHorizontal();
           setVirtualCursorEnabled((v) => !v);
         }
 
@@ -463,7 +474,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
           }
 
           if (justPressed(0)) {
-            uiAudio.playSelectChord();
+            uiAudio.playConfirm();
             const target = document.elementFromPoint(
               cursorPosRef.current.x,
               cursorPosRef.current.y
@@ -489,14 +500,14 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
             const adjusted = adjustFocusedFormControl(dir);
             if (!adjusted) {
               const next = findNextFocus(focusedElRef.current, dir);
-              if (next) setFocusedElement(next);
+              if (next) setFocusedElement(next, false, dir);
             }
           }
 
           if (justPressed(0)) {
             const target = focusedElRef.current ?? getNavItems()[0] ?? null;
             if (target) {
-              uiAudio.playSelectChord();
+              uiAudio.playConfirm();
               setFocusedElement(target, true);
               target.click();
             }
@@ -504,7 +515,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
         }
 
         if (justPressed(1)) {
-          uiAudio.playBackTone();
+          uiAudio.playBack();
           if (virtualCursorRef.current) {
             setVirtualCursorEnabled(false);
           } else {
@@ -555,7 +566,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
           (document.activeElement as HTMLElement) || focusedElRef.current,
           dir
         );
-        if (next) setFocusedElement(next);
+        if (next) setFocusedElement(next, false, dir);
       }
     };
 
