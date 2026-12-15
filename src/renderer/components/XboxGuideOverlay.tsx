@@ -20,6 +20,8 @@ import {
   Music,
   Palette,
   Power,
+  Repeat,
+  Settings as SettingsIcon,
   SlidersHorizontal,
   Sun,
   Users,
@@ -29,6 +31,7 @@ import {
 } from 'lucide-react';
 import {
   AppSettings,
+  BuiltInMusicTrackId,
   FlushMissingRomsResult,
   FullscreenSettings,
   HardwareTierId,
@@ -37,7 +40,7 @@ import {
   UserProfile,
   XboxSystemStatus,
 } from '@shared/types';
-import { HARDWARE_PROFILES } from '@shared/defaults';
+import { DEFAULT_MUSIC_LIBRARY_SETTINGS, HARDWARE_PROFILES } from '@shared/defaults';
 import { GamepadLiveState } from '../hooks/useGamepadNavigation';
 import { useSystemStats } from '../hooks/useSystemStats';
 import { SettingsPage, SettingsSectionId, SettingsTargetId } from '../pages/SettingsPage';
@@ -63,7 +66,9 @@ interface XboxGuideOverlayProps {
   connectedGamepad: string | null;
   virtualCursorEnabled: boolean;
   isFullscreen: boolean;
+  inFullscreenGame?: boolean;
   reduceMotion: boolean;
+  xboxOneUiMode?: boolean;
   appVersion: string;
   initialSubView?: GuideSubView | null;
   targetSettingId?: SettingsTargetId | null;
@@ -71,6 +76,8 @@ interface XboxGuideOverlayProps {
   onSubViewChange?: (subView: GuideSubView) => void;
   registerBackHandler?: (handler: (() => boolean) | null) => void;
   onClose: () => void;
+  onExitGameFullscreen?: () => void;
+  onOpenGamesControls?: () => void;
   onSwitchProfile: () => void;
   onNavigate: (tab: NavTab) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => Promise<void>;
@@ -83,7 +90,7 @@ interface XboxGuideOverlayProps {
 }
 
 const GUIDE_APPS: Array<{
-  id: 'home' | 'vault' | 'media' | 'stream' | 'games';
+  id: 'home' | 'vault' | 'media' | 'stream' | 'games' | 'settings';
   label: string;
   badge?: string;
   icon: React.FC<{ className?: string }>;
@@ -93,6 +100,7 @@ const GUIDE_APPS: Array<{
   { id: 'media', label: '4K Media', icon: Film },
   { id: 'stream', label: 'Stream Portal', icon: Globe },
   { id: 'games', label: 'Browser Games', icon: Joystick },
+  { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
 
 const SUB_VIEW_TITLES: Record<Exclude<GuideSubView, 'main'>, string> = {
@@ -119,7 +127,9 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
   connectedGamepad,
   virtualCursorEnabled,
   isFullscreen,
+  inFullscreenGame = false,
   reduceMotion,
+  xboxOneUiMode = false,
   appVersion,
   initialSubView = null,
   targetSettingId = null,
@@ -127,6 +137,8 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
   onSubViewChange,
   registerBackHandler,
   onClose,
+  onExitGameFullscreen,
+  onOpenGamesControls,
   onSwitchProfile,
   onNavigate,
   onUpdateSettings,
@@ -139,6 +151,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
 }) => {
   const telemetry = useSystemStats(open);
   const [guideView, setGuideView] = useState<GuideSubView>('main');
+  const [xb1Tab, setXb1Tab] = useState<'home' | 'audio' | 'display' | 'profile' | 'system'>('home');
   const [pendingTargetId, setPendingTargetId] = useState<SettingsTargetId | null>(null);
   const [now, setNow] = useState(() => new Date());
   const scrollPaneRef = useRef<HTMLDivElement | null>(null);
@@ -147,6 +160,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
   useEffect(() => {
     if (!open) {
       setGuideView('main');
+      setXb1Tab('home');
       setPendingTargetId(null);
       return;
     }
@@ -183,6 +197,16 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
     setNow(new Date());
     const timer = window.setInterval(() => setNow(new Date()), 15000);
     return () => window.clearInterval(timer);
+  }, [open]);
+
+  const [liveBuiltInTrack, setLiveBuiltInTrack] = useState<BuiltInMusicTrackId>(() =>
+    uiAudio.getActiveBuiltInTrackId()
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    setLiveBuiltInTrack(uiAudio.getActiveBuiltInTrackId());
+    return uiAudio.subscribeBuiltInTrackChange(setLiveBuiltInTrack);
   }, [open]);
 
   const activeHardwarePreset =
@@ -225,24 +249,34 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
 
   const isInSubView = guideView !== 'main';
 
-  const activeTrackLabel =
-    settings.musicLibrary?.sourceMode === 'custom-library' &&
-    (settings.musicLibrary?.tracks?.length ?? 0) > 0
-      ? 'Custom Library'
-      : BUILT_IN_MUSIC_TRACKS.find((t) => t.id === settings.musicLibrary?.builtInTrack)?.title ??
-        'Morning Horizon';
+  const musicLib = {
+    ...DEFAULT_MUSIC_LIBRARY_SETTINGS,
+    ...(settings.musicLibrary ?? {}),
+    tracks: Array.isArray(settings.musicLibrary?.tracks) ? settings.musicLibrary.tracks : [],
+  };
 
-  // Strictly ordered from Most Important → Least Important
+  const activeTrackLabel =
+    musicLib.sourceMode === 'custom-library' && musicLib.tracks.length > 0
+      ? 'Custom Library'
+      : BUILT_IN_MUSIC_TRACKS.find(
+          (t) => t.id === (musicLib.cycleMenuMusic ? liveBuiltInTrack : musicLib.builtInTrack)
+        )?.title ?? 'Morning Horizon';
+
+  // Strictly ordered from Most Important → Least Important (matching full-screen Settings tab)
   const orderedSettingsCategories: Array<{
     id: SettingsSectionId;
-    order: number;
     label: string;
     subtitle: string;
     icon: React.FC<{ className?: string }>;
   }> = [
     {
+      id: 'appearance',
+      label: 'Appearance & Display',
+      subtitle: `${settings.surfaceMaterial === 'ps3-clear-glass' ? 'PS3 Clear Glass' : settings.surfaceMaterial === 'oled-contrast' ? 'OLED Black' : settings.surfaceMaterial === 'matte-obsidian' ? 'Matte Obsidian' : settings.surfaceMaterial === 'brushed-carbon' ? 'Brushed Carbon' : settings.surfaceMaterial === 'ceramic-slate' ? 'Ceramic Slate' : 'Smoked Glass'} · Themes & Cyber Art`,
+      icon: Palette,
+    },
+    {
       id: 'audio',
-      order: 2,
       label: 'Audio & Feedback',
       subtitle: settings.classicUiMode
         ? 'Muted in Classic Mode'
@@ -250,36 +284,31 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
       icon: Volume2,
     },
     {
-      id: 'appearance',
-      order: 3,
-      label: 'Appearance & Display',
-      subtitle: `${settings.ps3GlassMode ? 'Clear PS3 Glass' : 'Studio Glass'} · ${settings.uiScale === 'tv-xl' ? 'Extra Large TV' : settings.uiScale === 'compact' ? 'Compact' : '10-Foot TV'} · Cyber & Themes`,
-      icon: Palette,
-    },
-    {
       id: 'controller',
-      order: 4,
       label: 'Controller & Virtual Cursor',
-      subtitle: `${connectedGamepad ? 'Controller Connected' : 'Keyboard & Mouse'} · Cursor ${settings.virtualCursor.size.toUpperCase()} · Deadzone ${settings.controllerMapping.deadzone.toFixed(2)}`,
+      subtitle: `${connectedGamepad ? 'Controller Connected' : 'Keyboard & Mouse'} · Cursor ${settings.virtualCursor.size.toUpperCase()}`,
       icon: Gamepad2,
     },
     {
+      id: 'fullscreen',
+      label: 'Fullscreen & Window',
+      subtitle: `${isFullscreen ? 'Fullscreen Active' : 'Windowed'} · Auto-launch, cursor & awake`,
+      icon: Maximize2,
+    },
+    {
       id: 'libraries',
-      order: 5,
       label: 'Media, ROMs & BIOS',
-      subtitle: `${indexedGamesCount} Games · ${settings.mediaWebSite.url ? 'Web Media Ready' : `${settings.mediaDirectories.length} Video Folders`} · BIOS & Xbox Files`,
+      subtitle: `${indexedGamesCount} Games · ${settings.mediaWebSite.url ? 'Web Media Ready' : `${settings.mediaDirectories.length} Video Folders`}`,
       icon: HardDrive,
     },
     {
       id: 'streaming',
-      order: 6,
       label: 'Connected Streaming Sites',
       subtitle: `${bookmarks.length} Saved Sites · Ad Shield ${settings.adBlockEnabled ? 'ON' : 'OFF'}`,
       icon: Globe,
     },
     {
       id: 'hardware',
-      order: 7,
       label: 'Hardware & Performance',
       subtitle: `${
         settings.hardwareProfile === 'auto'
@@ -290,8 +319,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
     },
     {
       id: 'system',
-      order: 8,
-      label: 'System, Power & About',
+      label: 'System & About',
       subtitle: `v${appVersion} · ${settings.preferExternalMpv ? 'External mpv ON' : 'Built-in 4K Player'} · ${settings.classicUiMode ? 'Classic Layout' : 'Console Mode'}`,
       icon: Info,
     },
@@ -322,8 +350,10 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
             }
             onClick={(e) => e.stopPropagation()}
             className={`glass-panel h-full w-full ${
-              isInSubView ? 'max-w-[960px]' : 'max-w-[540px]'
-            } border-r border-white/[0.14] rounded-r-[28px] p-6 lg:p-7 flex flex-col justify-between gap-4 shadow-[24px_0_72px_rgba(0,0,0,0.88)]`}
+              isInSubView ? 'max-w-[960px]' : xboxOneUiMode ? 'max-w-[440px]' : 'max-w-[540px]'
+            } border-r border-white/[0.14] ${
+              xboxOneUiMode ? 'rounded-none bg-[#171717]' : 'rounded-r-[28px]'
+            } p-6 lg:p-7 flex flex-col justify-between gap-4 shadow-[24px_0_72px_rgba(0,0,0,0.88)]`}
           >
             {/* Sticky Guide Header */}
             <div className="flex items-center justify-between gap-3 shrink-0 pb-3 border-b border-white/[0.09]">
@@ -338,16 +368,31 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                     <ArrowLeft className="h-4 w-4" />
                     <span>Guide</span>
                   </button>
+                ) : xboxOneUiMode && activeProfile ? (
+                  <ProfileAvatar
+                    avatarId={activeProfile.avatarId}
+                    name={activeProfile.name}
+                    customAvatarPath={activeProfile.customAvatarPath}
+                    size="sm"
+                  />
                 ) : (
                   <AppLogo size={38} />
                 )}
 
                 <div className="min-w-0">
                   <div className="text-[11px] font-mono uppercase tracking-[0.16em] text-slate-400">
-                    {isInSubView ? 'Xbox Guide · Settings' : `Xbox Guide & Settings · v${appVersion}`}
+                    {isInSubView
+                      ? 'Xbox Guide · Settings'
+                      : xboxOneUiMode
+                      ? 'Xbox One Guide'
+                      : `Xbox Guide & Settings · v${appVersion}`}
                   </div>
                   <h2 className="text-xl lg:text-2xl font-extrabold tracking-tight text-[#F8FAFC] leading-tight truncate">
-                    {isInSubView ? SUB_VIEW_TITLES[guideView] : "Reece's Player"}
+                    {isInSubView
+                      ? SUB_VIEW_TITLES[guideView]
+                      : xboxOneUiMode && activeProfile
+                      ? activeProfile.name
+                      : "Reece's Player"}
                   </h2>
                 </div>
               </div>
@@ -366,6 +411,56 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
               </div>
             </div>
 
+            {/* Tight Xbox One Guide Top Icon-Tab Strip */}
+            {xboxOneUiMode && guideView === 'main' && (
+              <div
+                role="tablist"
+                aria-label="Xbox One Guide Tabs"
+                className="grid grid-cols-5 gap-1 border-b border-white/12 pb-2 shrink-0"
+              >
+                {(
+                  [
+                    { id: 'home', label: 'Home & Apps', icon: Home },
+                    { id: 'audio', label: 'Audio & Music', icon: Music },
+                    { id: 'display', label: 'Display & FS', icon: Monitor },
+                    { id: 'profile', label: 'Profile', icon: Users },
+                    { id: 'system', label: 'System & Power', icon: SettingsIcon },
+                  ] as const
+                ).map((tab) => {
+                  const TabIcon = tab.icon;
+                  const active = xb1Tab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      aria-label={tab.label}
+                      title={tab.label}
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playNavHorizontal();
+                        setXb1Tab(tab.id);
+                      }}
+                      className={`console-btn relative h-11 flex items-center justify-center border ${
+                        active
+                          ? 'bg-[#2a2a2a] border-white/25 text-white'
+                          : 'bg-[#1b1b1b] border-white/10 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <TabIcon className="h-4.5 w-4.5" />
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-1 -bottom-[1px] h-[3px] bg-[var(--accent-primary)]"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Scrollable Body with Strict Sequential Vertical Navigation */}
             <div
               ref={scrollPaneRef}
@@ -373,10 +468,453 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
               className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-5"
             >
               {/* ================================================================
+                  XBOX ONE AUTHENTIC GUIDE TABS (Flat Stacked Rows + Left Accent)
+                 ================================================================ */}
+              {xboxOneUiMode && guideView === 'main' && (
+                <div className="space-y-2.5">
+                  {inFullscreenGame && (
+                    <div className="p-3 bg-emerald-500/12 border border-emerald-400/35 space-y-2">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-200 flex items-center justify-between">
+                        <span>Fullscreen Game Active</span>
+                        <span>Inputs Isolated</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {onOpenGamesControls && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playConfirm();
+                              onClose();
+                              onOpenGamesControls();
+                            }}
+                            className="xb1-guide-row px-3 py-2.5 text-left text-xs font-bold text-white flex items-center gap-2"
+                          >
+                            <Gamepad2 className="h-4 w-4 shrink-0" />
+                            <span>Games &amp; Controls</span>
+                          </button>
+                        )}
+                        {onExitGameFullscreen && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playBack();
+                              onClose();
+                              onExitGameFullscreen();
+                            }}
+                            className="xb1-guide-row px-3 py-2.5 text-left text-xs font-bold text-rose-200 flex items-center gap-2"
+                          >
+                            <Minimize2 className="h-4 w-4 shrink-0" />
+                            <span>Exit Game FS</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {xb1Tab === 'home' && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 px-1 pb-1">
+                        Home &amp; Apps
+                      </div>
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playConfirm();
+                          onClose();
+                          onNavigate('home');
+                        }}
+                        className="xb1-guide-row w-full px-4 py-3 text-left flex items-center justify-between gap-3"
+                      >
+                        <span className="flex items-center gap-3 text-sm font-bold text-white">
+                          <Home className="h-4.5 w-4.5" />
+                          <span>Home</span>
+                        </span>
+                        <span className="text-xs font-mono text-slate-400">Dashboard</span>
+                      </button>
+
+                      {GUIDE_APPS.filter((a) => a.id !== 'home').map((app) => {
+                        const Icon = app.icon;
+                        const active =
+                          activeTab === app.id || (activeTab === 'setup' && app.id === 'vault');
+                        return (
+                          <button
+                            key={app.id}
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playConfirm();
+                              onClose();
+                              onNavigate(app.id);
+                            }}
+                            className="xb1-guide-row w-full px-4 py-3 text-left flex items-center justify-between gap-3"
+                          >
+                            <span className="flex items-center gap-3 text-sm font-bold text-white">
+                              <Icon className="h-4.5 w-4.5" />
+                              <span>{app.label}</span>
+                            </span>
+                            {active && (
+                              <span className="text-[10px] font-mono uppercase px-2 py-0.5 bg-white text-[#101010] font-extrabold">
+                                Active
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playConfirm();
+                          onClose();
+                          onToggleVirtualCursor();
+                        }}
+                        className="xb1-guide-row w-full px-4 py-3 text-left flex items-center justify-between gap-3"
+                      >
+                        <span className="flex items-center gap-3 text-sm font-bold text-white">
+                          <MousePointerClick className="h-4.5 w-4.5" />
+                          <span>Virtual Cursor (L3 + R3)</span>
+                        </span>
+                        <span className="text-xs font-mono text-slate-300">
+                          {virtualCursorEnabled ? 'ON' : 'OFF'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
+                  {xb1Tab === 'audio' && (
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 px-1">
+                        Audio &amp; Console Music
+                      </div>
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          const nextEnabled = !settings.ambientAudioEnabled;
+                          void onUpdateSettings({ ambientAudioEnabled: nextEnabled });
+                          if (nextEnabled) uiAudio.playConfirm();
+                          else uiAudio.playBack();
+                        }}
+                        className="xb1-guide-row w-full px-4 py-3 text-left flex items-center justify-between gap-3"
+                      >
+                        <span className="flex items-center gap-3 text-sm font-bold text-white">
+                          <Music className="h-4.5 w-4.5" />
+                          <span>Console Soundtrack</span>
+                        </span>
+                        <span className="text-xs font-mono text-slate-300">
+                          {settings.ambientAudioEnabled ? activeTrackLabel : 'Muted'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          const nextCycle = !musicLib.cycleMenuMusic;
+                          if (nextCycle) uiAudio.playConfirm();
+                          else uiAudio.playBack();
+                          void onUpdateSettings({
+                            ...(nextCycle ? { ambientAudioEnabled: true } : {}),
+                            musicLibrary: {
+                              ...musicLib,
+                              cycleMenuMusic: nextCycle,
+                            },
+                          });
+                        }}
+                        className="xb1-guide-row w-full px-4 py-3 text-left flex items-center justify-between gap-3"
+                      >
+                        <span className="flex items-center gap-3 text-sm font-bold text-white">
+                          <Repeat className="h-4.5 w-4.5" />
+                          <span>Cycle All Menu Music</span>
+                        </span>
+                        <span className="text-xs font-mono text-slate-300">
+                          {musicLib.cycleMenuMusic ? 'Auto · ~2.5m' : 'Single Track'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          const nextEnabled = !settings.uiSoundsEnabled;
+                          void onUpdateSettings({ uiSoundsEnabled: nextEnabled });
+                          if (nextEnabled) uiAudio.playConfirm();
+                        }}
+                        className="xb1-guide-row w-full px-4 py-3 text-left flex items-center justify-between gap-3"
+                      >
+                        <span className="flex items-center gap-3 text-sm font-bold text-white">
+                          {settings.uiSoundsEnabled ? (
+                            <Volume2 className="h-4.5 w-4.5" />
+                          ) : (
+                            <VolumeX className="h-4.5 w-4.5" />
+                          )}
+                          <span>Navigation Click Sounds</span>
+                        </span>
+                        <span className="text-xs font-mono text-slate-300">
+                          {settings.uiSoundsEnabled ? 'ON' : 'Muted'}
+                        </span>
+                      </button>
+
+                      <div className="xb1-guide-row px-4 py-3 flex items-center justify-between gap-3">
+                        <span className="text-xs font-bold text-white">Master Volume</span>
+                        <div className="flex items-center gap-2.5">
+                          <ConsoleSlider
+                            ariaLabel="Master Volume"
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            value={settings.audioVolume}
+                            onChange={(val) => void onUpdateSettings({ audioVolume: val })}
+                            className="w-32"
+                          />
+                          <span className="text-xs font-mono text-slate-200 w-9 text-right">
+                            {Math.round(settings.audioVolume * 100)}%
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playConfirm();
+                          setGuideView('audio');
+                        }}
+                        className="xb1-guide-row w-full px-4 py-3 text-left flex items-center justify-between gap-3"
+                      >
+                        <span className="text-sm font-bold text-white">
+                          Open All Soundtracks &amp; Feedback
+                        </span>
+                        <ChevronRight className="h-4 w-4 text-slate-400" />
+                      </button>
+                    </div>
+                  )}
+
+                  {xb1Tab === 'display' && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 px-1 pb-1">
+                        Display &amp; Fullscreen
+                      </div>
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playConfirm();
+                          void onToggleFullscreen();
+                        }}
+                        className="xb1-guide-row w-full px-4 py-3 text-left flex items-center justify-between gap-3"
+                      >
+                        <span className="flex items-center gap-3 text-sm font-bold text-white">
+                          {isFullscreen ? (
+                            <Minimize2 className="h-4.5 w-4.5" />
+                          ) : (
+                            <Maximize2 className="h-4.5 w-4.5" />
+                          )}
+                          <span>{isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}</span>
+                        </span>
+                        <span className="text-xs font-mono text-slate-300">
+                          {isFullscreen ? 'Active' : 'F11'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playConfirm();
+                          setGuideView('fullscreen');
+                        }}
+                        className="xb1-guide-row w-full px-4 py-3 text-left flex items-center justify-between gap-3"
+                      >
+                        <span className="flex items-center gap-3 text-sm font-bold text-white">
+                          <SlidersHorizontal className="h-4.5 w-4.5" />
+                          <span>Fullscreen Options</span>
+                        </span>
+                        <ChevronRight className="h-4 w-4 text-slate-400" />
+                      </button>
+
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playConfirm();
+                          setGuideView('appearance');
+                        }}
+                        className="xb1-guide-row w-full px-4 py-3 text-left flex items-center justify-between gap-3"
+                      >
+                        <span className="flex items-center gap-3 text-sm font-bold text-white">
+                          <Palette className="h-4.5 w-4.5" />
+                          <span>Appearance, Solar Systems &amp; UI Mode</span>
+                        </span>
+                        <ChevronRight className="h-4 w-4 text-slate-400" />
+                      </button>
+                    </div>
+                  )}
+
+                  {xb1Tab === 'profile' && (
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 px-1">
+                        Profile &amp; Account
+                      </div>
+                      {activeProfile && (
+                        <button
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playTabSwitch();
+                            onClose();
+                            onSwitchProfile();
+                          }}
+                          className="xb1-guide-row w-full px-4 py-3 text-left flex items-center justify-between gap-3"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <ProfileAvatar
+                              avatarId={activeProfile.avatarId}
+                              name={activeProfile.name}
+                              customAvatarPath={activeProfile.customAvatarPath}
+                              size="sm"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-sm font-bold text-white truncate">
+                                {activeProfile.name}
+                              </div>
+                              <div className="text-xs text-slate-400">
+                                Switch Profile · Isolated saves &amp; logins
+                              </div>
+                            </div>
+                          </div>
+                          <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
+                        </button>
+                      )}
+
+                      <div className="xb1-guide-row px-4 py-3 space-y-1">
+                        <div className="text-xs font-bold text-white">Active Hardware Tier</div>
+                        <div className="text-xs text-slate-300">
+                          {activeHardwarePreset.label} · CPU {telemetry.cpuUsage.toFixed(0)}% · RAM{' '}
+                          {telemetry.ramUsedGB.toFixed(1)}/{telemetry.ramTotalGB.toFixed(0)} GB
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {xb1Tab === 'system' && (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 px-1 pb-1">
+                        System Settings &amp; Power
+                      </div>
+                      {orderedSettingsCategories.map((cat) => {
+                        const Icon = cat.icon;
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playConfirm();
+                              setGuideView(cat.id);
+                            }}
+                            className="xb1-guide-row w-full px-3.5 py-2.5 text-left flex items-center justify-between gap-3"
+                          >
+                            <span className="flex items-center gap-3 min-w-0">
+                              <Icon className="h-4.5 w-4.5 text-slate-200 shrink-0" />
+                              <span className="text-sm font-bold text-white truncate">
+                                {cat.label}
+                              </span>
+                            </span>
+                            <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
+                          </button>
+                        );
+                      })}
+
+                      <div className="grid grid-cols-2 gap-2 pt-2">
+                        <button
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playBack();
+                            onClose();
+                            void window.electronAPI?.window.minimize();
+                          }}
+                          className="xb1-guide-row px-3.5 py-3 text-xs font-bold text-white flex items-center justify-center gap-2"
+                        >
+                          <Minus className="h-4 w-4" />
+                          <span>Minimize</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playBack();
+                            void window.electronAPI?.window.close();
+                          }}
+                          className="xb1-guide-row px-3.5 py-3 text-xs font-bold text-rose-200 flex items-center justify-center gap-2"
+                        >
+                          <Power className="h-4 w-4 text-rose-300" />
+                          <span>Exit App</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ================================================================
                   MAIN GUIDE HUB (Ordered Most → Least Important)
                  ================================================================ */}
-              {guideView === 'main' && (
+              {!xboxOneUiMode && guideView === 'main' && (
                 <>
+                  {/* ACTIVE FULLSCREEN GAME SHORTCUTS (Surfaced at top when opened over an isolated fullscreen game) */}
+                  {inFullscreenGame && (
+                    <section className="rounded-2xl bg-emerald-500/12 border border-emerald-400/35 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-[0.14em] text-emerald-200">
+                          <Joystick className="h-4 w-4 text-emerald-300" />
+                          <span>Fullscreen Game Active</span>
+                        </div>
+                        <span className="text-[10px] font-mono text-emerald-200/80">
+                          Inputs Isolated
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {onOpenGamesControls && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playConfirm();
+                              onClose();
+                              onOpenGamesControls();
+                            }}
+                            className="console-btn px-4 py-3 rounded-xl bg-[#F8FAFC] hover:bg-white text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2"
+                          >
+                            <Gamepad2 className="h-4 w-4 shrink-0" />
+                            <span>Games &amp; Controls</span>
+                          </button>
+                        )}
+                        {onExitGameFullscreen && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playBack();
+                              onClose();
+                              onExitGameFullscreen();
+                            }}
+                            className="console-btn px-4 py-3 rounded-xl bg-rose-500/20 border border-rose-400/40 hover:bg-rose-500/30 text-rose-100 font-extrabold text-sm flex items-center justify-center gap-2"
+                          >
+                            <Minimize2 className="h-4 w-4 shrink-0" />
+                            <span>Exit Game Fullscreen</span>
+                          </button>
+                        )}
+                      </div>
+                    </section>
+                  )}
+
                   {/* 1. QUICK CONTROLS & FULLSCREEN */}
                   <section className="space-y-2.5">
                     <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
@@ -473,8 +1011,8 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                       </button>
                     </div>
 
-                    {/* Virtual Cursor Toggle + Quick Volume / Audio Strip */}
-                    <div className="grid grid-cols-2 gap-2.5">
+                    {/* Virtual Cursor + Console Music + Cycle Music + UI Clicks Quick Toggles */}
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         data-nav-item
@@ -483,17 +1021,17 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                           onClose();
                           onToggleVirtualCursor();
                         }}
-                        className={`console-btn px-4 py-3 rounded-2xl border text-left flex items-center gap-3 ${
+                        className={`console-btn px-3 py-3 rounded-2xl border text-left flex items-center gap-2 ${
                           virtualCursorEnabled
                             ? 'bg-[#F8FAFC] border-white text-slate-950'
                             : 'bg-[#07090e]/65 border-white/[0.12] text-[#F8FAFC] hover:border-white/30'
                         }`}
                       >
-                        <MousePointerClick className="h-5 w-5 shrink-0" />
+                        <MousePointerClick className="h-4.5 w-4.5 shrink-0" />
                         <div className="min-w-0">
-                          <div className="text-sm font-extrabold truncate">Virtual Cursor</div>
-                          <div className="text-[11px] font-mono opacity-80 truncate">
-                            {virtualCursorEnabled ? 'Active (L3 + R3)' : 'Off (L3 + R3)'}
+                          <div className="text-xs font-extrabold truncate">Cursor</div>
+                          <div className="text-[10px] font-mono opacity-80 truncate">
+                            {virtualCursorEnabled ? 'Active' : 'L3 + R3'}
                           </div>
                         </div>
                       </button>
@@ -507,20 +1045,83 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                           if (nextEnabled) uiAudio.playConfirm();
                           else uiAudio.playBack();
                         }}
-                        className={`console-btn px-4 py-3 rounded-2xl border text-left flex items-center gap-3 ${
+                        className={`console-btn px-3 py-3 rounded-2xl border text-left flex items-center gap-2 ${
                           settings.ambientAudioEnabled && !settings.classicUiMode
                             ? 'bg-white/[0.14] border-white/30 text-[#F8FAFC]'
                             : 'bg-[#07090e]/65 border-white/[0.12] text-slate-300 hover:border-white/25'
                         }`}
                       >
-                        <Music className="h-5 w-5 shrink-0" />
+                        <Music className="h-4.5 w-4.5 shrink-0" />
                         <div className="min-w-0">
-                          <div className="text-sm font-extrabold truncate">Console Music</div>
-                          <div className="text-[11px] font-mono opacity-80 truncate">
+                          <div className="text-xs font-extrabold truncate">Music</div>
+                          <div className="text-[10px] font-mono opacity-80 truncate">
                             {settings.classicUiMode
-                              ? 'Classic Off'
+                              ? 'Off'
                               : settings.ambientAudioEnabled
                               ? activeTrackLabel
+                              : 'Muted'}
+                          </div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          const nextCycle = !musicLib.cycleMenuMusic;
+                          if (nextCycle) uiAudio.playConfirm();
+                          else uiAudio.playBack();
+                          void onUpdateSettings({
+                            ...(nextCycle ? { ambientAudioEnabled: true } : {}),
+                            musicLibrary: {
+                              ...musicLib,
+                              cycleMenuMusic: nextCycle,
+                            },
+                          });
+                        }}
+                        className={`console-btn px-3 py-3 rounded-2xl border text-left flex items-center gap-2 ${
+                          musicLib.cycleMenuMusic &&
+                          settings.ambientAudioEnabled &&
+                          !settings.classicUiMode
+                            ? 'bg-white/[0.14] border-white/30 text-[#F8FAFC]'
+                            : 'bg-[#07090e]/65 border-white/[0.12] text-slate-300 hover:border-white/25'
+                        }`}
+                      >
+                        <Repeat className="h-4.5 w-4.5 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold truncate">Cycle Music</div>
+                          <div className="text-[10px] font-mono opacity-80 truncate">
+                            {musicLib.cycleMenuMusic ? 'Auto · ~2.5m' : 'Single Track'}
+                          </div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          const nextEnabled = !settings.uiSoundsEnabled;
+                          void onUpdateSettings({ uiSoundsEnabled: nextEnabled });
+                          if (nextEnabled) uiAudio.playConfirm();
+                        }}
+                        className={`console-btn px-3 py-3 rounded-2xl border text-left flex items-center gap-2 ${
+                          settings.uiSoundsEnabled && !settings.classicUiMode
+                            ? 'bg-white/[0.14] border-white/30 text-[#F8FAFC]'
+                            : 'bg-[#07090e]/65 border-white/[0.12] text-slate-300 hover:border-white/25'
+                        }`}
+                      >
+                        {settings.uiSoundsEnabled && !settings.classicUiMode ? (
+                          <Volume2 className="h-4.5 w-4.5 shrink-0" />
+                        ) : (
+                          <VolumeX className="h-4.5 w-4.5 shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold truncate">UI Clicks</div>
+                          <div className="text-[10px] font-mono opacity-80 truncate">
+                            {settings.classicUiMode
+                              ? 'Off'
+                              : settings.uiSoundsEnabled
+                              ? 'Active'
                               : 'Muted'}
                           </div>
                         </div>
@@ -862,6 +1463,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                   gamepadState={gamepadState}
                   xboxStatus={xboxStatus}
                   indexedGamesCount={indexedGamesCount}
+                  isFullscreen={isFullscreen}
                   appVersion={appVersion}
                   reduceMotion={reduceMotion}
                   embeddedSection={guideView}
@@ -870,6 +1472,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                   onUpdateSettings={onUpdateSettings}
                   onSaveBookmarks={onSaveBookmarks}
                   onToggleAdBlock={onToggleAdBlock}
+                  onToggleFullscreen={onToggleFullscreen}
                   onFlushMissingRoms={onFlushMissingRoms}
                   onRefreshStatuses={onRefreshStatuses}
                   onMinimizeWindow={() => {

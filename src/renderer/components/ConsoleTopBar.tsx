@@ -15,7 +15,7 @@ import {
   Minus,
   Moon,
   MousePointerClick,
-  SlidersHorizontal,
+  Settings,
   Sun,
   X,
 } from 'lucide-react';
@@ -24,14 +24,16 @@ import {
   HardwareProfileId,
   HardwareTierId,
   NavTab,
+  UserProfile,
 } from '@shared/types';
 import { HARDWARE_PROFILES } from '@shared/defaults';
 import { WeatherData } from '../hooks/useWeather';
 import { uiAudio } from '../utils/uiAudio';
 import { AppLogo } from './AppLogo';
+import { ProfileAvatar } from './ProfileAvatar';
 import { XboxButtonGlyph } from './XboxButtonGlyph';
 
-export type RibbonTabId = 'home' | 'vault' | 'media' | 'stream' | 'games';
+export type RibbonTabId = 'home' | 'vault' | 'media' | 'stream' | 'games' | 'settings';
 
 interface ConsoleTopBarProps {
   activeTab: NavTab;
@@ -46,10 +48,11 @@ interface ConsoleTopBarProps {
   clockFormat: ClockFormat;
   weather: WeatherData & { refresh: () => void };
   reduceMotion: boolean;
+  xboxOneUiMode?: boolean;
+  activeProfile?: UserProfile | null;
   appVersion: string;
   onOpenHardwareSettings: () => void;
   onOpenGuideMenu: () => void;
-  onOpenControlCenter: () => void;
 }
 
 const HUB_TABS: Array<{
@@ -63,6 +66,7 @@ const HUB_TABS: Array<{
   { id: 'media', label: '4K Media', icon: Film },
   { id: 'stream', label: 'Stream Portal', icon: Globe },
   { id: 'games', label: 'Browser Games', icon: Joystick },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 function WeatherGlyph({ code, isDay }: { code: number; isDay: boolean }) {
@@ -114,10 +118,11 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
   clockFormat,
   weather,
   reduceMotion,
+  xboxOneUiMode = false,
+  activeProfile = null,
   appVersion,
   onOpenHardwareSettings,
   onOpenGuideMenu,
-  onOpenControlCenter,
 }) => {
   const [isMaximized, setIsMaximized] = useState(false);
   const ribbonScrollRef = useRef<HTMLDivElement | null>(null);
@@ -130,12 +135,7 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
   }, []);
 
   // Resolve active ribbon item (Engine Setup maps under Retro Vault)
-  const effectiveRibbonTab: RibbonTabId =
-    activeTab === 'setup'
-      ? 'vault'
-      : activeTab === 'settings'
-      ? 'home'
-      : activeTab;
+  const effectiveRibbonTab: RibbonTabId = activeTab === 'setup' ? 'vault' : activeTab;
 
   // Dynamically scroll & center the active app pill so it NEVER clips or gets half-cut-off
   useEffect(() => {
@@ -172,22 +172,53 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
       : activeTierPreset.shortLabel;
 
   return (
-    <header className="app-drag console-safe-x h-[76px] flex items-center justify-between gap-3 border-b border-white/[0.09] bg-[#07090e]/74 backdrop-blur-[10px] select-none z-40 shrink-0">
-      {/* Left: App Logo Guide & Settings Trigger */}
+    <header
+      className={`app-drag console-safe-x ${
+        xboxOneUiMode
+          ? 'h-[68px] border-b border-white/[0.1] bg-[#101010]/94'
+          : 'h-[76px] border-b border-white/[0.09] bg-[#07090e]/74 backdrop-blur-[10px]'
+      } flex items-center justify-between gap-3 select-none z-40 shrink-0`}
+    >
+      {/* Left: In Xbox One UI Mode show Profile Avatar + Gamertag Guide Trigger; otherwise App Crest */}
       <div className="app-no-drag flex items-center gap-2.5 shrink-0">
-        <button
-          type="button"
-          data-nav-item
-          aria-label="Open Xbox Guide and Settings Menu"
-          title={`Open Xbox Guide & Settings (Xbox Button / Home / Shift+Tab) — Reece's Player v${appVersion}`}
-          onClick={() => {
-            uiAudio.playMenuOpen();
-            onOpenGuideMenu();
-          }}
-          className="console-btn glass-pill h-11 w-11 rounded-2xl flex items-center justify-center hover:bg-white/[0.12] shrink-0 p-1"
-        >
-          <AppLogo size={34} />
-        </button>
+        {xboxOneUiMode && activeProfile ? (
+          <button
+            type="button"
+            data-nav-item
+            aria-label="Open Xbox One Guide & Profile Menu"
+            title={`${activeProfile.name} — Open Xbox Guide (Xbox Button / Home / Shift+Tab)`}
+            onClick={() => {
+              uiAudio.playMenuOpen();
+              onOpenGuideMenu();
+            }}
+            className="console-btn px-2.5 py-1.5 bg-[#1b1b1b] hover:bg-[#262626] border border-white/[0.14] flex items-center gap-2.5 shrink-0"
+          >
+            <ProfileAvatar
+              avatarId={activeProfile.avatarId}
+              name={activeProfile.name}
+              customAvatarPath={activeProfile.customAvatarPath}
+              size="sm"
+            />
+            <div className="hidden sm:flex flex-col text-left leading-tight pr-1 max-w-[130px]">
+              <span className="text-xs font-bold text-white truncate">{activeProfile.name}</span>
+              <span className="text-[10px] font-mono text-slate-400">Xbox Guide</span>
+            </div>
+          </button>
+        ) : (
+          <button
+            type="button"
+            data-nav-item
+            aria-label="Open Xbox Guide and Settings Menu"
+            title={`Open Xbox Guide & Settings (Xbox Button / Home / Shift+Tab) — Reece's Player v${appVersion}`}
+            onClick={() => {
+              uiAudio.playMenuOpen();
+              onOpenGuideMenu();
+            }}
+            className="console-btn glass-pill h-11 w-11 rounded-2xl flex items-center justify-center hover:bg-white/[0.12] shrink-0 p-1"
+          >
+            <AppLogo size={34} />
+          </button>
+        )}
       </div>
 
       {/* Center: Bumper-Only App Selection Ribbon (LB / RB clickable for mouse; tab labels strictly non-clickable) */}
@@ -210,7 +241,7 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
         <div
           ref={ribbonScrollRef}
           aria-label="Active Console App Ribbon (use LB and RB to switch)"
-          className="relative flex-1 max-w-[780px] min-w-0 overflow-x-auto console-rail-scroll py-1.5"
+          className="relative flex-1 max-w-[880px] min-w-0 overflow-x-auto console-rail-scroll py-1.5"
         >
           <div className="flex items-center justify-start xl:justify-center gap-1.5 w-max min-w-full px-3">
             {HUB_TABS.map((tab) => {
@@ -223,11 +254,20 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
                     tabItemRefs.current[tab.id] = node;
                   }}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`pointer-events-none select-none relative px-4 py-2 rounded-full inline-flex items-center gap-2 text-sm lg:text-[15px] font-bold tracking-tight whitespace-nowrap shrink-0 transition-opacity duration-150 ${
-                    isActive ? 'text-[#FFFFFF] opacity-100' : 'text-slate-300/75 opacity-75'
+                  className={`pointer-events-none select-none relative ${
+                    xboxOneUiMode
+                      ? 'px-3.5 py-2 text-sm lg:text-[15px] font-semibold tracking-normal'
+                      : 'px-4 py-2 rounded-full text-sm lg:text-[15px] font-bold tracking-tight'
+                  } inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-opacity duration-150 ${
+                    isActive
+                      ? 'text-[#FFFFFF] opacity-100'
+                      : xboxOneUiMode
+                      ? 'text-slate-300/70 opacity-75'
+                      : 'text-slate-300/75 opacity-75'
                   }`}
                 >
                   {isActive &&
+                    !xboxOneUiMode &&
                     (reduceMotion ? (
                       <span className="absolute inset-0 rounded-full bg-white/[0.16] border border-white/[0.28]" />
                     ) : (
@@ -237,11 +277,13 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
                         className="absolute inset-0 rounded-full bg-white/[0.16] border border-white/[0.28]"
                       />
                     ))}
-                  <Icon
-                    className={`relative z-10 h-[18px] w-[18px] ${
-                      isActive ? 'text-[#FFFFFF] console-icon-active' : 'text-slate-300'
-                    }`}
-                  />
+                  {!xboxOneUiMode && (
+                    <Icon
+                      className={`relative z-10 h-[18px] w-[18px] ${
+                        isActive ? 'text-[#FFFFFF] console-icon-active' : 'text-slate-300'
+                      }`}
+                    />
+                  )}
                   <span className="relative z-10">{tab.label}</span>
                   {tab.badge && (
                     <span className="relative z-10 px-1.5 py-0.5 text-[9px] font-mono font-extrabold uppercase tracking-wider rounded-md bg-white/[0.14] border border-white/25 text-[#F8FAFC] leading-none">
@@ -255,12 +297,20 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
                   )}
                   {isActive &&
                     (reduceMotion ? (
-                      <span className="pointer-events-none absolute inset-x-5 -bottom-[1px] h-[2.5px] rounded-full bg-[#F8FAFC]" />
+                      <span
+                        className={`pointer-events-none absolute ${
+                          xboxOneUiMode ? 'inset-x-2 -bottom-[2px] h-[3px]' : 'inset-x-5 -bottom-[1px] h-[2.5px] rounded-full'
+                        } bg-[#F8FAFC]`}
+                      />
                     ) : (
                       <motion.span
                         layoutId="console-hub-active-underline"
                         transition={{ duration: 0.19, ease: [0.23, 1, 0.32, 1] }}
-                        className="pointer-events-none absolute inset-x-5 -bottom-[1px] h-[2.5px] rounded-full bg-[#F8FAFC] shadow-[0_0_10px_rgba(248,250,252,0.75)]"
+                        className={`pointer-events-none absolute ${
+                          xboxOneUiMode
+                            ? 'inset-x-2 -bottom-[2px] h-[3px] bg-[#FFFFFF]'
+                            : 'inset-x-5 -bottom-[1px] h-[2.5px] rounded-full bg-[#F8FAFC] shadow-[0_0_10px_rgba(248,250,252,0.75)]'
+                        }`}
                       />
                     ))}
                 </span>
@@ -356,20 +406,6 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
         )}
 
         <ConsoleClock clockFormat={clockFormat} />
-
-        <button
-          type="button"
-          data-nav-item
-          aria-label="Open Control Center"
-          title="Open Quick Control Center (Menu)"
-          onClick={() => {
-            uiAudio.playMenuOpen();
-            onOpenControlCenter();
-          }}
-          className="console-btn glass-pill h-11 w-11 rounded-full flex items-center justify-center text-slate-200 hover:bg-white/[0.12] hover:text-white"
-        >
-          <SlidersHorizontal className="h-4 w-4" />
-        </button>
 
         <div className="flex items-center pl-1.5 border-l border-white/10 gap-1">
           <button

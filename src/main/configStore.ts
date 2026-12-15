@@ -10,8 +10,12 @@ import {
   HardwareProfileId,
   HardwareTierId,
   MediaFile,
+  ShadowDepthIntensity,
+  SolarSystemId,
   StreamBookmark,
+  SurfaceMaterial,
   ThemeAccent,
+  TileBorderStyle,
 } from '../shared/types';
 import {
   createBaseAppSettings,
@@ -248,6 +252,7 @@ export class ConfigStore {
           'emerald-nebula': 'floating-bokeh',
           'minimal-dark': 'obsidian-minimal',
           'silk-ribbons': 'silk-ribbons',
+          'solar-system': 'solar-system',
           'space-starfield': 'space-starfield',
           'synthwave-grid': 'synthwave-grid',
           'aurora-borealis': 'aurora-borealis',
@@ -303,13 +308,67 @@ export class ConfigStore {
               : defaultSettings.virtualCursor.style,
         };
 
+        const validMaterials: SurfaceMaterial[] = [
+          'matte-obsidian',
+          'brushed-carbon',
+          'ceramic-slate',
+          'oled-contrast',
+          'ps3-clear-glass',
+          'smoked-glass',
+        ];
+        const savedMaterial = parsed.settings?.surfaceMaterial as SurfaceMaterial | undefined;
+        const resolvedMaterial: SurfaceMaterial =
+          savedMaterial && validMaterials.includes(savedMaterial)
+            ? savedMaterial
+            : parsed.settings?.ps3GlassMode
+            ? 'ps3-clear-glass'
+            : defaultSettings.surfaceMaterial;
+
+        const validDepths: ShadowDepthIntensity[] = ['subtle', 'console', 'dramatic'];
+        const savedDepth = parsed.settings?.shadowDepth as ShadowDepthIntensity | undefined;
+        const resolvedDepth: ShadowDepthIntensity =
+          savedDepth && validDepths.includes(savedDepth)
+            ? savedDepth
+            : defaultSettings.shadowDepth;
+
+        const validBorders: TileBorderStyle[] = ['clean', 'luminous', 'beveled'];
+        const savedBorder = parsed.settings?.tileBorderStyle as TileBorderStyle | undefined;
+        const resolvedBorder: TileBorderStyle =
+          savedBorder && validBorders.includes(savedBorder)
+            ? savedBorder
+            : defaultSettings.tileBorderStyle;
+
+        const validSolarSystems: SolarSystemId[] = [
+          'sol',
+          'trappist-1',
+          'alpha-centauri',
+          'kepler-186',
+        ];
+        const savedSolar = parsed.settings?.solarSystemId as SolarSystemId | undefined;
+        const resolvedSolarSystem: SolarSystemId =
+          savedSolar && validSolarSystems.includes(savedSolar)
+            ? savedSolar
+            : defaultSettings.solarSystemId;
+
+        const resolvedClassic = Boolean(parsed.settings?.classicUiMode);
+        const resolvedXboxOne = resolvedClassic
+          ? false
+          : Boolean(parsed.settings?.xboxOneUiMode);
+
         return {
           settings: {
             ...defaultSettings,
             ...(parsed.settings ?? {}),
+            classicUiMode: resolvedClassic,
+            xboxOneUiMode: resolvedXboxOne,
             hardwareProfile: validHardwareProfile,
             themeAccent: migratedAccent,
             backgroundPreset: migratedBg,
+            solarSystemId: resolvedSolarSystem,
+            surfaceMaterial: resolvedMaterial,
+            ps3GlassMode: resolvedMaterial === 'ps3-clear-glass',
+            shadowDepth: resolvedDepth,
+            tileBorderStyle: resolvedBorder,
             ps1BiosDir: parsed.settings?.ps1BiosDir || defaultSettings.ps1BiosDir,
             ps2BiosDir: parsed.settings?.ps2BiosDir || defaultSettings.ps2BiosDir,
             romDirectories: {
@@ -367,9 +426,22 @@ export class ConfigStore {
 
   updateSettings(partial: Partial<AppSettings>): AppSettings {
     const current = this.data.settings;
+    // Keep surfaceMaterial and ps3GlassMode cleanly synchronized
+    const syncedPatch: Partial<AppSettings> = { ...partial };
+    if (partial.surfaceMaterial !== undefined && partial.ps3GlassMode === undefined) {
+      syncedPatch.ps3GlassMode = partial.surfaceMaterial === 'ps3-clear-glass';
+    } else if (partial.ps3GlassMode !== undefined && partial.surfaceMaterial === undefined) {
+      syncedPatch.surfaceMaterial = partial.ps3GlassMode ? 'ps3-clear-glass' : 'smoked-glass';
+    }
+    // Keep xboxOneUiMode and classicUiMode mutually exclusive cleanly
+    if (partial.xboxOneUiMode === true && partial.classicUiMode === undefined) {
+      syncedPatch.classicUiMode = false;
+    } else if (partial.classicUiMode === true && partial.xboxOneUiMode === undefined) {
+      syncedPatch.xboxOneUiMode = false;
+    }
     this.data.settings = {
       ...current,
-      ...partial,
+      ...syncedPatch,
       romDirectories: {
         ...current.romDirectories,
         ...(partial.romDirectories ?? {}),

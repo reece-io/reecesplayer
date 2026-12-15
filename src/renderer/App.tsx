@@ -52,18 +52,20 @@ import {
   useGamepadNavigation,
 } from './hooks/useGamepadNavigation';
 import { uiAudio } from './utils/uiAudio';
+import { WebviewMouseActions } from './utils/webviewMouse';
 
-const TAB_ORDER: Array<'home' | 'vault' | 'media' | 'stream' | 'games'> = [
+const TAB_ORDER: Array<'home' | 'vault' | 'media' | 'stream' | 'games' | 'settings'> = [
   'home',
   'vault',
   'media',
   'stream',
   'games',
+  'settings',
 ];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [appVersion, setAppVersion] = useState('0.0.8');
+  const [appVersion, setAppVersion] = useState('0.0.9');
   const [runtimesDir, setRuntimesDir] = useState('./runtimes/');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [streamLaunchUrl, setStreamLaunchUrl] = useState<string | null>(null);
@@ -109,7 +111,9 @@ export default function App() {
   const launchSplashTimerRef = useRef<number | null>(null);
   const pageBackHandlerRef = useRef<(() => boolean) | null>(null);
   const guideBackHandlerRef = useRef<(() => boolean) | null>(null);
+  const profileBackHandlerRef = useRef<(() => boolean) | null>(null);
   const pageQuickActionHandlerRef = useRef<(() => boolean) | null>(null);
+  const openBrowserGamesMenuRef = useRef<(() => void) | null>(null);
   const settingsSaveSeqRef = useRef(0);
 
   const registerPageBackHandler = useCallback((handler: (() => boolean) | null) => {
@@ -118,6 +122,14 @@ export default function App() {
 
   const registerGuideBackHandler = useCallback((handler: (() => boolean) | null) => {
     guideBackHandlerRef.current = handler;
+  }, []);
+
+  const registerProfileBackHandler = useCallback((handler: (() => boolean) | null) => {
+    profileBackHandlerRef.current = handler;
+  }, []);
+
+  const registerOpenBrowserGamesMenu = useCallback((handler: (() => void) | null) => {
+    openBrowserGamesMenuRef.current = handler;
   }, []);
 
   const registerPageQuickActionHandler = useCallback((handler: (() => boolean) | null) => {
@@ -139,22 +151,11 @@ export default function App() {
   const [blockedAdsCount, setBlockedAdsCount] = useState(0);
   const [toast, setToast] = useState<{ type: 'info' | 'error'; message: string } | null>(null);
 
-  const webviewActionsRef = useRef<{
-    onVirtualClick: (x: number, y: number) => void;
-    onVirtualScroll: (deltaY: number) => void;
-  } | null>(null);
+  const webviewActionsRef = useRef<WebviewMouseActions | null>(null);
 
-  const registerWebviewActions = useCallback(
-    (
-      actions: {
-        onVirtualClick: (x: number, y: number) => void;
-        onVirtualScroll: (deltaY: number) => void;
-      } | null
-    ) => {
-      webviewActionsRef.current = actions;
-    },
-    []
-  );
+  const registerWebviewActions = useCallback((actions: WebviewMouseActions | null) => {
+    webviewActionsRef.current = actions;
+  }, []);
 
   const showToast = useCallback((type: 'info' | 'error', message: string) => {
     if (type === 'error') {
@@ -266,6 +267,11 @@ export default function App() {
     }
   }, [activeTab]);
 
+  // Hold background menu music softly muted during the Splash boot chime, then fade in smoothly (~2.0s)
+  useEffect(() => {
+    uiAudio.setDuckReason('splash', bootStage === 'splash');
+  }, [bootStage]);
+
   // Keep UI Audio & Multi-Instrument Music Engine synced with settings
   useEffect(() => {
     uiAudio.configure({
@@ -361,14 +367,6 @@ export default function App() {
 
   const navigateToTab = useCallback(
     (nextTab: NavTab) => {
-      // In modern Console Mode, Settings lives exclusively inside the unified Xbox Guide Menu
-      if (nextTab === 'settings' && !settings.classicUiMode) {
-        setQuickMenuOpen(false);
-        setGuideInitialSubView('main');
-        setGuideTargetSettingId(null);
-        setGuideMenuOpen(true);
-        return;
-      }
       setActiveTab((prev) => {
         if (prev === nextTab) return prev;
         if (nextTab !== 'home' && !settings.classicUiMode && settings.animationIntensity !== 'reduced') {
@@ -394,12 +392,7 @@ export default function App() {
 
   const cycleTab = useCallback(
     (delta: number) => {
-      const effectiveTab: (typeof TAB_ORDER)[number] =
-        activeTab === 'setup'
-          ? 'vault'
-          : activeTab === 'settings'
-          ? 'home'
-          : activeTab;
+      const effectiveTab: (typeof TAB_ORDER)[number] = activeTab === 'setup' ? 'vault' : activeTab;
       const idx = TAB_ORDER.indexOf(effectiveTab);
       const nextIdx = (idx + delta + TAB_ORDER.length) % TAB_ORDER.length;
       navigateToTab(TAB_ORDER[nextIdx]);
@@ -419,9 +412,16 @@ export default function App() {
   }, [navigateToTab]);
 
   const handleBackAction = useCallback(() => {
-    if (profileSwitcherOpen) {
-      setProfileSwitcherOpen(false);
-    } else if (guideMenuOpen) {
+    if (bootStage === 'profile-select' || profileSwitcherOpen) {
+      if (profileBackHandlerRef.current?.()) {
+        return;
+      }
+      if (profileSwitcherOpen) {
+        setProfileSwitcherOpen(false);
+      }
+      return;
+    }
+    if (guideMenuOpen) {
       if (guideBackHandlerRef.current?.()) {
         return;
       }
@@ -434,11 +434,12 @@ export default function App() {
       void handleToggleFullscreen(false);
     } else if (activeTab === 'setup') {
       navigateToTab('vault');
-    } else {
+    } else if (activeTab !== 'home') {
       navigateToTab('home');
     }
   }, [
     activeTab,
+    bootStage,
     guideMenuOpen,
     handleToggleFullscreen,
     isFullscreen,
@@ -453,7 +454,7 @@ export default function App() {
         const triggerHint = source === 'l3r3' ? 'L3 + R3' : 'Toggle';
         showToast(
           'info',
-          `Virtual Cursor ON (${triggerHint}) — Left Stick to aim, Right Stick to scroll, A to click, L3 + R3 or B to exit.`
+          `Virtual Cursor ON (${triggerHint}) — Left Stick to move, A to click/drag, X to right-click, Right Stick to scroll, L3 + R3 to exit.`
         );
       } else {
         showToast('info', 'Virtual Cursor OFF — D-Pad & Left Stick navigation active.');
@@ -472,6 +473,8 @@ export default function App() {
     setQuickMenuOpen((open) => !open);
   }, []);
 
+  const strictFullscreenGame = isFullscreen && activeTab === 'games' && browserGameActive;
+
   const gamepad = useGamepadNavigation({
     deadzone: settings.controllerMapping.deadzone,
     suspended: bootStage === 'splash' || bootStage === 'welcome',
@@ -480,8 +483,11 @@ export default function App() {
     onBack: handleBackAction,
     onQuickAction: handleQuickSearch,
     onToggleFullscreen: () => handleToggleFullscreen(),
-    onVirtualClick: (x, y) => webviewActionsRef.current?.onVirtualClick(x, y),
-    onVirtualScroll: (dy) => webviewActionsRef.current?.onVirtualScroll(dy),
+    onVirtualMouseMove: (x, y, held) => webviewActionsRef.current?.onMouseMove(x, y, held),
+    onVirtualMouseButton: (x, y, button, down) =>
+      webviewActionsRef.current?.onMouseButton(x, y, button, down),
+    onVirtualMouseWheel: (x, y, dx, dy) =>
+      webviewActionsRef.current?.onMouseWheel(x, y, dx, dy),
     onVirtualCursorChange: handleVirtualCursorChange,
     onStartMenu: handleToggleControlCenter,
     onGuideMenu: handleToggleGuideMenu,
@@ -493,6 +499,7 @@ export default function App() {
       bootStage === 'profile-select' ||
       profileSwitcherOpen,
     gamePassthrough: activeTab === 'games' && browserGameActive,
+    strictGameIsolation: strictFullscreenGame,
     focusKey: `${bootStage}:${profileSwitcherOpen}:${guideMenuOpen}:${guideActiveSubView}:${focusRevision}`,
     enableDiagnostics:
       activeTab === 'settings' || (guideMenuOpen && guideActiveSubView === 'controller'),
@@ -561,18 +568,13 @@ export default function App() {
 
   const handleOpenSettingsSection = useCallback(
     (section: SettingsSectionId, targetId?: SettingsTargetId) => {
-      if (!settings.classicUiMode) {
-        setQuickMenuOpen(false);
-        setGuideInitialSubView(section);
-        setGuideTargetSettingId(targetId ?? null);
-        setGuideMenuOpen(true);
-        return;
-      }
+      setGuideMenuOpen(false);
+      setQuickMenuOpen(false);
       setSettingsInitialSection(section);
       setSettingsTargetId(targetId ?? null);
       navigateToTab('settings');
     },
-    [navigateToTab, settings.classicUiMode]
+    [navigateToTab]
   );
 
   const handleOpenMedia = (item: MediaFile) => {
@@ -608,11 +610,17 @@ export default function App() {
 
   const handleUpdateSettings = useCallback(async (partial: Partial<AppSettings>) => {
     // Apply optimistically right away so sliders, audio toggles, and themes respond with 0ms lag
+    const syncedPartial: Partial<AppSettings> = { ...partial };
+    if (partial.surfaceMaterial !== undefined && partial.ps3GlassMode === undefined) {
+      syncedPartial.ps3GlassMode = partial.surfaceMaterial === 'ps3-clear-glass';
+    } else if (partial.ps3GlassMode !== undefined && partial.surfaceMaterial === undefined) {
+      syncedPartial.surfaceMaterial = partial.ps3GlassMode ? 'ps3-clear-glass' : 'smoked-glass';
+    }
     let optimisticNext: AppSettings | null = null;
     setSettings((prev) => {
       optimisticNext = {
         ...prev,
-        ...partial,
+        ...syncedPartial,
         romDirectories: partial.romDirectories
           ? { ...prev.romDirectories, ...partial.romDirectories }
           : prev.romDirectories,
@@ -726,18 +734,12 @@ export default function App() {
     }
   }, [isFullscreen]);
 
-  // If leaving classicUiMode while on legacy standalone Settings tab, snap cleanly back to Home
-  useEffect(() => {
-    if (!settings.classicUiMode && activeTab === 'settings') {
-      setActiveTab('home');
-    }
-  }, [settings.classicUiMode, activeTab]);
-
   const missingEmulatorsCount = emulators.filter((e) => !e.installed).length;
   const reduceMotion =
     settings.classicUiMode ||
     settings.animationIntensity === 'reduced' ||
     settings.animationIntensity === 'instant';
+  const xboxOneUiMode = !settings.classicUiMode && Boolean(settings.xboxOneUiMode);
   const instantMotion = !settings.classicUiMode && settings.animationIntensity === 'instant';
   const effectiveHardwareTier = resolveEffectiveHardwareTier(
     settings.hardwareProfile,
@@ -761,17 +763,32 @@ export default function App() {
       data-focus-glow={settings.focusGlow || 'balanced'}
       data-tile-corners={settings.tileCorners || 'rounded'}
       data-glass-style={settings.glassStyle || 'smoked'}
-      data-ps3-glass={settings.ps3GlassMode && !settings.classicUiMode ? 'true' : 'false'}
+      data-surface-material={
+        settings.classicUiMode
+          ? 'smoked-glass'
+          : settings.surfaceMaterial || (settings.ps3GlassMode ? 'ps3-clear-glass' : 'smoked-glass')
+      }
+      data-shadow-depth={settings.classicUiMode ? 'subtle' : settings.shadowDepth || 'console'}
+      data-tile-border={settings.classicUiMode ? 'clean' : settings.tileBorderStyle || 'beveled'}
+      data-ps3-glass={
+        !settings.classicUiMode &&
+        (settings.surfaceMaterial === 'ps3-clear-glass' ||
+          (!settings.surfaceMaterial && settings.ps3GlassMode))
+          ? 'true'
+          : 'false'
+      }
       data-hw-profile={effectiveHardwareTier}
       data-reduce-motion={reduceMotion ? 'true' : 'false'}
       data-instant-motion={instantMotion ? 'true' : 'false'}
       data-classic-ui={settings.classicUiMode ? 'true' : 'false'}
+      data-xbox-one-ui={xboxOneUiMode ? 'true' : 'false'}
       className={`h-screen w-screen flex flex-col overflow-hidden text-[#F1F5F9] console-canvas relative ${
         cursorAutoHidden ? 'cursor-none' : ''
       }`}
     >
       <DynamicBackground
         preset={settings.backgroundPreset}
+        solarSystemId={settings.solarSystemId}
         customWallpaperPath={settings.customWallpaperPath}
         customWallpaperType={settings.customWallpaperType}
         blur={settings.backgroundBlur}
@@ -838,6 +855,8 @@ export default function App() {
               clockFormat={settings.clockFormat || '12h'}
               weather={weather}
               reduceMotion={reduceMotion}
+              xboxOneUiMode={xboxOneUiMode}
+              activeProfile={activeProfile}
               appVersion={appVersion}
               onOpenHardwareSettings={() =>
                 handleOpenSettingsSection('hardware', 'hardware-profile')
@@ -846,11 +865,6 @@ export default function App() {
                 uiAudio.playMenuOpen();
                 setQuickMenuOpen(false);
                 setGuideMenuOpen(true);
-              }}
-              onOpenControlCenter={() => {
-                uiAudio.playMenuOpen();
-                setGuideMenuOpen(false);
-                setQuickMenuOpen(true);
               }}
             />
           </div>
@@ -910,6 +924,7 @@ export default function App() {
                   connectedGamepad={gamepad.connectedName}
                   adBlockEnabled={settings.adBlockEnabled}
                   classicUiMode={settings.classicUiMode}
+                  xboxOneUiMode={xboxOneUiMode}
                   reduceMotion={reduceMotion}
                   onAmbientColorChange={setAmbientColor}
                   onLaunchGame={handleLaunchGame}
@@ -1013,6 +1028,7 @@ export default function App() {
                   onGameSessionChange={setBrowserGameActive}
                   registerBackHandler={registerPageBackHandler}
                   registerQuickActionHandler={registerPageQuickActionHandler}
+                  registerOpenMenuHandler={registerOpenBrowserGamesMenu}
                   registerWebviewActions={registerWebviewActions}
                 />
               )}
@@ -1042,6 +1058,7 @@ export default function App() {
                   gamepadState={gamepad.diagnostics}
                   xboxStatus={xboxStatus}
                   indexedGamesCount={games.length}
+                  isFullscreen={isFullscreen}
                   appVersion={appVersion}
                   reduceMotion={reduceMotion}
                   initialSection={settingsInitialSection}
@@ -1051,9 +1068,12 @@ export default function App() {
                   onUpdateSettings={handleUpdateSettings}
                   onSaveBookmarks={handleSaveBookmarks}
                   onToggleAdBlock={handleToggleAdBlock}
+                  onToggleFullscreen={() => handleToggleFullscreen()}
                   onFlushMissingRoms={handleFlushMissingRoms}
                   onRefreshStatuses={refreshEmulatorStatuses}
                   registerBackHandler={registerPageBackHandler}
+                  onMinimizeWindow={() => void window.electronAPI?.window.minimize()}
+                  onExitApp={() => void window.electronAPI?.window.close()}
                 />
               )}
             </motion.div>
@@ -1122,7 +1142,9 @@ export default function App() {
         connectedGamepad={gamepad.connectedName}
         virtualCursorEnabled={gamepad.virtualCursorEnabled}
         isFullscreen={isFullscreen}
+        inFullscreenGame={strictFullscreenGame}
         reduceMotion={reduceMotion}
+        xboxOneUiMode={xboxOneUiMode}
         appVersion={appVersion}
         initialSubView={guideInitialSubView}
         targetSettingId={guideTargetSettingId}
@@ -1133,6 +1155,8 @@ export default function App() {
         onSubViewChange={setGuideActiveSubView}
         registerBackHandler={registerGuideBackHandler}
         onClose={() => setGuideMenuOpen(false)}
+        onExitGameFullscreen={() => void handleToggleFullscreen(false)}
+        onOpenGamesControls={() => openBrowserGamesMenuRef.current?.()}
         onSwitchProfile={() => setProfileSwitcherOpen(true)}
         onNavigate={navigateToTab}
         onUpdateSettings={handleUpdateSettings}
@@ -1171,13 +1195,16 @@ export default function App() {
           <span className="inline-flex items-center gap-2 text-slate-300 text-xs">
             <span className="inline-flex items-center gap-1">
               <XboxButtonGlyph button="A" size="xs" />
-              <span>Click</span>
+              <span>Click / Drag</span>
+            </span>
+            <span className="opacity-40">·</span>
+            <span className="inline-flex items-center gap-1">
+              <XboxButtonGlyph button="X" size="xs" />
+              <span>Right-Click</span>
             </span>
             <span className="opacity-40">·</span>
             <span className="inline-flex items-center gap-1">
               <XboxGlyphCombo buttons={['L3', 'R3']} size="xs" />
-              <span>/</span>
-              <XboxButtonGlyph button="B" size="xs" />
               <span>Exit</span>
             </span>
           </span>
@@ -1258,6 +1285,7 @@ export default function App() {
             onPickAvatar={handlePickProfileAvatar}
             onDeleteProfile={handleDeleteProfile}
             onCancel={() => setProfileSwitcherOpen(false)}
+            registerBackHandler={registerProfileBackHandler}
           />
         )}
       </AnimatePresence>

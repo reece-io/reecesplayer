@@ -133,6 +133,7 @@ export const DEFAULT_FULLSCREEN_SETTINGS: FullscreenSettings = {
 export const DEFAULT_MUSIC_LIBRARY_SETTINGS: MusicLibrarySettings = {
   sourceMode: 'built-in',
   builtInTrack: 'morning-horizon',
+  cycleMenuMusic: false,
   folderPath: null,
   tracks: [],
   activeCustomTrackId: null,
@@ -146,12 +147,16 @@ export const DEFAULT_APPEARANCE_SETTINGS: Pick<
   | 'focusGlow'
   | 'tileCorners'
   | 'glassStyle'
+  | 'surfaceMaterial'
+  | 'shadowDepth'
+  | 'tileBorderStyle'
   | 'ps3GlassMode'
   | 'uiScale'
   | 'showWeatherWidget'
   | 'clockFormat'
   | 'showSplashScreen'
   | 'backgroundPreset'
+  | 'solarSystemId'
   | 'customWallpaperPath'
   | 'customWallpaperType'
   | 'backgroundBlur'
@@ -162,12 +167,16 @@ export const DEFAULT_APPEARANCE_SETTINGS: Pick<
   focusGlow: 'balanced',
   tileCorners: 'rounded',
   glassStyle: 'smoked',
+  surfaceMaterial: 'smoked-glass',
+  shadowDepth: 'console',
+  tileBorderStyle: 'beveled',
   ps3GlassMode: false,
   uiScale: 'tv-10ft',
   showWeatherWidget: true,
   clockFormat: '12h',
   showSplashScreen: true,
   backgroundPreset: 'silk-ribbons',
+  solarSystemId: 'sol',
   customWallpaperPath: null,
   customWallpaperType: null,
   backgroundBlur: HARDWARE_PROFILES[DEFAULT_HARDWARE_TIER].recommendedBlur,
@@ -196,6 +205,9 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     focusGlow: overrides?.focusGlow ?? DEFAULT_APPEARANCE_SETTINGS.focusGlow,
     tileCorners: overrides?.tileCorners ?? DEFAULT_APPEARANCE_SETTINGS.tileCorners,
     glassStyle: overrides?.glassStyle ?? DEFAULT_APPEARANCE_SETTINGS.glassStyle,
+    surfaceMaterial: overrides?.surfaceMaterial ?? DEFAULT_APPEARANCE_SETTINGS.surfaceMaterial,
+    shadowDepth: overrides?.shadowDepth ?? DEFAULT_APPEARANCE_SETTINGS.shadowDepth,
+    tileBorderStyle: overrides?.tileBorderStyle ?? DEFAULT_APPEARANCE_SETTINGS.tileBorderStyle,
     ps3GlassMode: overrides?.ps3GlassMode ?? DEFAULT_APPEARANCE_SETTINGS.ps3GlassMode,
     uiScale: overrides?.uiScale ?? DEFAULT_APPEARANCE_SETTINGS.uiScale,
     showWeatherWidget:
@@ -206,6 +218,7 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     autoConfigureControllers: overrides?.autoConfigureControllers ?? true,
     preferExternalMpv: overrides?.preferExternalMpv ?? false,
     backgroundPreset: overrides?.backgroundPreset ?? DEFAULT_APPEARANCE_SETTINGS.backgroundPreset,
+    solarSystemId: overrides?.solarSystemId ?? DEFAULT_APPEARANCE_SETTINGS.solarSystemId,
     customWallpaperPath:
       overrides?.customWallpaperPath ?? DEFAULT_APPEARANCE_SETTINGS.customWallpaperPath,
     customWallpaperType:
@@ -219,6 +232,8 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     audioVolume: overrides?.audioVolume ?? 0.45,
     showSplashScreen: overrides?.showSplashScreen ?? DEFAULT_APPEARANCE_SETTINGS.showSplashScreen,
     classicUiMode: overrides?.classicUiMode ?? false,
+    xboxOneUiMode:
+      overrides?.classicUiMode === true ? false : overrides?.xboxOneUiMode ?? false,
     controllerMapping: {
       ...DEFAULT_CONTROLLER_MAPPING,
       ...(overrides?.controllerMapping ?? {}),

@@ -8,7 +8,7 @@ Reece's Player is a Windows 10/11 10-foot living-room console OS and 4K multimed
 
 Supported retro consoles: PlayStation 2 (PCSX2), PlayStation 1 (DuckStation), GameCube/Wii (Dolphin), Atari 2600 (Stella), and Original Xbox (xemu).
 
-- **Version:** 0.0.8
+- **Version:** 0.0.9
 - **Stack:** Electron 33, React 18, TypeScript 5, Vite 7, Tailwind CSS 3, Framer Motion 11, Lucide React, hls.js, systeminformation, 7zip-bin
 - **Main process:** Node/CommonJS, compiled by `tsc -p tsconfig.node.json` to `dist-electron/`
 - **Renderer:** React/ES modules, built by Vite to `dist/`
@@ -40,36 +40,38 @@ src/
     main.ts              Electron lifecycle, BrowserWindow (with custom icon), powerSaveBlocker fullscreen, IPC handlers, local-media protocol, ad block, permission shields
     preload.ts           contextBridge API (window.electronAPI)
     profileManager.ts    Netflix-style multi-profile manager (max 3 isolated profiles, partitions & saves dirs)
-    configStore.ts       JSON persistence, default settings, per-profile storage switch, fullscreenSettings, musicLibrary, ps3GlassMode
+    configStore.ts       JSON persistence, default settings, per-profile storage switch, fullscreenSettings, musicLibrary, surfaceMaterial, solarSystemId, xboxOneUiMode
     emulatorManager.ts   Downloads, extracts, launches emulators; VC++, BIOS, controller profiles, dynamic hardware tier
     libraryManager.ts    ROM/media scanning, flushMissingRoms, clearMediaLibrary, emulator launch
     mediaEngine.ts       FFmpeg stream server (loopback-hardened, NVENC/AMF/QSV + SW fallback), probe, subtitles, mpv
     pathSecurity.ts      Authorized local media/audio/stream path validation & traversal protection
     systemMonitor.ts     Live CPU/RAM/GPU/VRAM/OS telemetry & dynamic hardware auto-optimization scoring + expectations
   shared/
-    types.ts             All shared types (NavTab, 11 ThemeAccent palettes, CyberWallpaperId, FullscreenSettings, MusicLibrarySettings, UserProfile)
+    types.ts             All shared types (NavTab, 11 ThemeAccent palettes, SurfaceMaterial, SolarSystemId, CyberWallpaperId, FullscreenSettings, MusicLibrarySettings, UserProfile)
     defaults.ts          Consolidated createBaseAppSettings(), DEFAULT_FULLSCREEN_SETTINGS, DEFAULT_MUSIC_LIBRARY_SETTINGS, HARDWARE_PROFILES
   renderer/
     App.tsx              Console shell, 3-stage boot (Splash -> Profile Select -> Welcome -> Home), unified Xbox Guide Settings hub, music ducking, fullscreen auto-hide cursor/bars
     components/
       AppLogo.tsx                    Sleek minimalist split-prism geometric console crest
-      SplashScreen.tsx               Upgraded flashy GPU-composited startup splash (~2.4s, instant skip, reduceMotion 400ms fade)
+      SplashScreen.tsx               Xbox Series X / PS5 kinetic boot choreography (~2.7s) + startup boot chime (skip anytime, reduceMotion 400ms fade)
       ProfileSelectScreen.tsx        Netflix-style "Who's Playing?" multi-profile picker (max 3 profiles, add/edit/avatar/delete)
       ProfileAvatar.tsx              Profile avatar renderer (6 crisp presets + custom image)
       WelcomeScreen.tsx              Sleek fade-in "Welcome back, <ProfileName>" greeting screen (~1.3s, skippable)
       XboxButtonGlyph.tsx            Global monochrome white Xbox button glyphs & XboxGlyphCombo (NO colored face buttons)
-      XboxGuideOverlay.tsx           Unified Xbox Guide & Settings hub (Button 16, Home, Shift+Tab) ordered most->least important + Fullscreen Options
-      ConsoleTopBar.tsx              Centered bumper-only 5-app ribbon (Home, Retro Vault, 4K Media, Stream Portal, Browser Games) + clickable LB/RB bumpers + isolated ConsoleClock
+      XboxGuideOverlay.tsx           Unified Xbox Guide & Settings hub + authentic tabbed Xbox One Guide mode (Button 16, Home, Shift+Tab)
+      XboxOneHomeDashboard.tsx       1-to-1 Xbox One Dashboard (Hero + 2x2 quick app grid + sharp 2px horizontal strips)
+      ConsoleTopBar.tsx              Centered bumper-only 6-app ribbon + flat Metro Xbox One header with Profile & Gamertag
       ConsoleAppChrome.tsx           Standalone full-screen app chrome with consistent Home (B) exit
       ConsoleActionBar.tsx           Spacious 10-foot context-aware bottom action bar using XboxButtonGlyph (L3 + R3 Cursor)
       ConsoleSlider.tsx              Custom 10-foot range slider with live accent fill track, mouse/keyboard/D-Pad support
-      TileArtwork.tsx                High-res dark studio console cover art & iconic brand emblems (supports bannerMode for Home HeroStage)
+      TileArtwork.tsx                Minimalist high-res dark studio console cover art & iconic brand emblems (supports bannerMode for HeroStage)
       ControlCenterDrawer.tsx        PS5-style Start slide-over drawer (telemetry, audio, profile, exit)
       AnimatedHeading.tsx            Reusable GPU-composited heading reveal (hero/app/section)
       HeroStage.tsx                  Full-bleed dynamic editorial spotlight stage on Home (integrates TileArtwork bannerMode)
       ContentRail.tsx                Dense horizontally-scrolling rails (2:3, 16:9, 1:1) with content-visibility: auto
       GameCard.tsx                   Full-bleed PS5/Xbox-style edge-to-edge console game cover
-      DynamicBackground.tsx          7 GPU-scaled engines + 6 offline 4K-crisp Cyber/Sci-Fi wallpapers + Custom Wallpaper (DPR capped at 1, auto-paused)
+      SolarSystemBackground.tsx      High-res 60 FPS moving space engine with 4 real astronomical solar systems (Sol, TRAPPIST-1, Alpha Centauri, Kepler-186)
+      DynamicBackground.tsx          8 GPU-scaled engines + 6 animated Cyber/Sci-Fi wallpapers + Custom Wallpaper (DPR capped at 1, auto-paused)
       VirtualCursorOverlay.tsx       Zero-render GPU translate3d virtual cursor (4 styles, 4 sizes, 3 glow levels)
       XboxSystemFilesCard.tsx        Shared Xbox system-file status/import/apply card
       ControllerProfileSyncButton.tsx Shared SDL GameControllerDB + emulator profile sync button
@@ -81,10 +83,10 @@ src/
       StreamPortalPage.tsx   Centered maximized viewport + collapsible Sites & Controls overlay (Y), Smart TV Layout, Ad Shield, Widevine notice
       BrowserGamesPage.tsx   Full Browser Games portal (Top 5 free web game sites) with Native Gamepad, Arrows/WASD Controller Bridge, L3+R3 Cursor & fullscreen Y menu
       EngineSetupPage.tsx    Portable emulator/FFmpeg/mpv downloader, BIOS/Xbox setup, targeted console jump
-      SettingsPage.tsx       Sectioned 7-page Settings (embedded inside Xbox Guide in console mode, standalone in classicUiMode) with clear glass headers & burst-glow deep links
-    hooks/               useGamepadNavigation (L3+R3 cursor, Right Stick scroll, gamePassthrough, strict sequential vertical nav, 4-tier spatial solver), useSystemStats (useStaticHardwareStats), useWeather
-    utils/               uiAudio (432Hz-tuned multi-instrument songs + Open-Source/Local Music Library + classy Foley + multi-source ducking), cyberWallpapers (6 offline 4K Cyber/Sci-Fi scenes), coverArt, srtToVtt
-    index.css            Obsidian/accent-tinted glass tokens, 11 palettes, clear reflective PS3 Glass (no heavy blur), bold console icons, custom sliders, burst-glow keyframes
+      SettingsPage.tsx       Full-screen decluttered 8-section Settings tab & Xbox Guide sub-pages (ordered most->least important) with burst-glow deep links
+    hooks/               useGamepadNavigation (real-OS webview mouse cursor, strict fullscreen game isolation, non-trapping text inputs, L3+R3 cursor, Right Stick scroll), useSystemStats, useWeather
+    utils/               uiAudio (7 432Hz songs incl. Minecraft-inspired felt piano + poly-synths + smooth fade-in + 2.5m cycling + startup boot chime + ducking), cyberWallpapers, coverArt, srtToVtt
+    index.css            Console surface materials (matte, carbon, ceramic, OLED, PS3 clear glass, smoked), 1-to-1 Xbox One UI tokens, 11 palettes, custom sliders, burst-glow keyframes
 scripts/
   package-drive.ps1      External-drive packager (auto-cleans stale Setup EXEs in release/ and stages release/external-drive/)
   generate-icon.mjs      Zero-dependency generator for build/icon.ico, build/icon.png & public/icon.png
@@ -185,7 +187,7 @@ Follow the principles in `.agents/skills/` (`UI-UX Pro Max`, `Animate by Emile K
 
 ## Release & Version-Bumping Checklist
 
-Whenever Reece's Player bumps to a new version (e.g. `0.0.8` -> `0.0.9`), **always update all of the following together in the same change** before packaging or committing:
+Whenever Reece's Player bumps to a new version (e.g. `0.0.9` -> `0.0.10`), **always update all of the following together in the same change** before packaging or committing:
 
 1. `package.json` — `"version"`
 2. `package-lock.json` — root `"version"` AND `"packages": { "": { "version": ... } }`

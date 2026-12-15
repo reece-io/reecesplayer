@@ -34,6 +34,7 @@ import { GameCard } from '../components/GameCard';
 import { XboxIcon } from '../components/XboxIcon';
 import { HeroItem, HeroStage, HeroTone } from '../components/HeroStage';
 import { ContentRail, RailTileItem } from '../components/ContentRail';
+import { XboxOneHomeDashboard } from '../components/XboxOneHomeDashboard';
 import {
   getConsoleArtworkVariant,
   getStreamPortalArtworkVariant,
@@ -53,6 +54,7 @@ interface HomePageProps {
   connectedGamepad: string | null;
   adBlockEnabled: boolean;
   classicUiMode: boolean;
+  xboxOneUiMode?: boolean;
   reduceMotion?: boolean;
   onLaunchGame: (game: GameRom) => void;
   onOpenMedia: (item: MediaFile) => void;
@@ -185,6 +187,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   connectedGamepad,
   adBlockEnabled,
   classicUiMode,
+  xboxOneUiMode = false,
   reduceMotion = false,
   onLaunchGame,
   onOpenMedia,
@@ -429,7 +432,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       {
         tile: {
           id: 'hub:settings',
-          title: 'Guide & Settings',
+          title: 'Settings',
           subtitle: `${activeProfileDisplay} · ${connectedGamepad ? 'Controller Ready' : 'KB / Mouse'}`,
           artworkVariant: 'hub-settings',
           glyph: <Settings className="h-5 w-5 text-slate-100" />,
@@ -439,7 +442,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         },
         hero: {
           id: 'hub:settings',
-          title: 'Xbox Guide & Settings',
+          title: 'Settings',
           badge: activeProfileDisplay,
           badgeTone: 'cyan',
           metaPills: [
@@ -449,10 +452,10 @@ export const HomePage: React.FC<HomePageProps> = ({
             connectedGamepad ? 'Controller Connected' : 'Keyboard & Mouse',
           ],
           description:
-            'Open the Xbox Guide to control fullscreen display mode, audio & 432Hz ambiance, color themes, PS3 liquid glass, controller cursor, streaming sites, and game folders.',
+            'Customize console materials, shadow depth, color themes, 432Hz console music, controller cursor, fullscreen options, streaming sites, and game libraries.',
           artworkVariant: 'hub-settings',
           accentColor: '#94a3b8',
-          primaryLabel: 'Open Xbox Guide',
+          primaryLabel: 'Open Settings',
           onPrimaryAction: () => onNavigate('settings'),
         },
         run: () => onNavigate('settings'),
@@ -1006,7 +1009,37 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   }
 
-  // Full-App Animated Living-Room Console Home Hub (v0.0.8)
+  // 1-to-1 Xbox One Dashboard Experience
+  if (xboxOneUiMode && !classicUiMode) {
+    return (
+      <XboxOneHomeDashboard
+        games={games}
+        media={media}
+        emulators={emulators}
+        bookmarks={bookmarks}
+        telemetry={telemetry}
+        hardwareProfile={hardwareProfile}
+        effectiveHardwareTier={effectiveHardwareTier}
+        xboxStatus={xboxStatus}
+        connectedGamepad={connectedGamepad}
+        adBlockEnabled={adBlockEnabled}
+        reduceMotion={reduceMotion}
+        onLaunchGame={onLaunchGame}
+        onOpenMedia={onOpenMedia}
+        onOpenStreamUrl={onOpenStreamUrl}
+        onOpenVaultConsole={onOpenVaultConsole}
+        onOpenEngineSetup={onOpenEngineSetup}
+        onOpenSettingsTarget={onOpenSettingsTarget}
+        onScanRoms={onScanRoms}
+        onPickMediaFile={onPickMediaFile}
+        onScanMedia={onScanMedia}
+        onNavigate={onNavigate}
+        onAmbientColorChange={onAmbientColorChange}
+      />
+    );
+  }
+
+  // Full-App Animated Living-Room Console Home Hub (v0.0.9)
   const handleTileSelect = (tile: RailTileItem) => {
     actionMap.get(tile.id)?.();
   };

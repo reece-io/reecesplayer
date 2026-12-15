@@ -82,6 +82,8 @@ export const HeroStage: React.FC<HeroStageProps> = ({ item, reduceMotion = false
 
   return (
     <section className="glass-panel relative rounded-[28px] overflow-hidden min-h-[304px] lg:min-h-[344px] flex items-end">
+      {/* Crisp top-edge architectural light reflection */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/45 to-transparent z-20" />
       {/* Damped Crossfading Ambient Backdrop */}
       {reduceMotion ? (
         <div key={item.id} className="absolute inset-0">

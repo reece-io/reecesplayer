@@ -176,8 +176,8 @@ export const ContentRail: React.FC<ContentRailProps> = ({
                 </div>
               )}
 
-              {/* Subtle Top Specular Hairline */}
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/32 to-transparent z-10" />
+              {/* Crisp Top Specular Reflection Hairline */}
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/45 to-transparent z-10" />
 
               {/* High-Contrast Legibility Scrim */}
               <div
@@ -195,7 +195,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
                 <div className="relative z-10 h-full w-full p-3.5 lg:p-4 flex flex-col justify-between">
                   <div className="flex items-start justify-between gap-2">
                     {item.badge ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#06080e]/74 backdrop-blur-md border border-white/18 text-[10px] lg:text-[11px] font-bold uppercase tracking-[0.12em] text-[#F8FAFC]">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#06080e]/85 border border-white/22 text-[10px] lg:text-[11px] font-bold uppercase tracking-[0.12em] text-[#F8FAFC] shadow-[0_4px_12px_rgba(0,0,0,0.7)]">
                         <span
                           className="h-1.5 w-1.5 rounded-full shrink-0"
                           style={{ backgroundColor: item.accentColor || 'var(--accent-primary)' }}
@@ -260,13 +260,13 @@ export const ContentRail: React.FC<ContentRailProps> = ({
 
                   <div className="min-w-0">
                     <div
-                      className="text-base lg:text-lg font-extrabold tracking-tight text-[#F8FAFC] truncate leading-snug"
+                      className="text-base lg:text-lg font-extrabold tracking-tight text-[#F8FAFC] truncate leading-snug drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]"
                       title={item.title}
                     >
                       {item.title}
                     </div>
                     {compactMeta && (
-                      <div className="text-xs lg:text-[13px] text-slate-300/85 truncate mt-0.5">
+                      <div className="text-xs lg:text-[13px] text-slate-200/90 truncate mt-0.5 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
                         {compactMeta}
                       </div>
                     )}

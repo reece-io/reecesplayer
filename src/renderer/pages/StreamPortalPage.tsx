@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { NavTab, StreamBookmark } from '@shared/types';
 import { uiAudio } from '../utils/uiAudio';
+import { createWebviewMouseActions, WebviewMouseActions } from '../utils/webviewMouse';
 import { AnimatedHeading } from '../components/AnimatedHeading';
 import { XboxButtonGlyph, XboxGlyphCombo } from '../components/XboxButtonGlyph';
 import { getStreamPortalArtworkVariant, TileArtwork } from '../components/TileArtwork';
@@ -123,10 +124,7 @@ interface StreamPortalPageProps {
   onOverlayChange?: (open: boolean) => void;
   registerBackHandler?: (handler: (() => boolean) | null) => void;
   registerQuickActionHandler?: (handler: (() => boolean) | null) => void;
-  registerWebviewActions: (actions: {
-    onVirtualClick: (x: number, y: number) => void;
-    onVirtualScroll: (deltaY: number) => void;
-  } | null) => void;
+  registerWebviewActions: (actions: WebviewMouseActions | null) => void;
 }
 
 export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
@@ -260,33 +258,9 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
     onConsumeInitialUrl?.();
   }, [initialUrl, navigatePortal, onConsumeInitialUrl]);
 
-  // Register virtual cursor actions for <webview>
+  // Register real-OS-mouse virtual cursor actions for <webview> (windowed & fullscreen)
   useEffect(() => {
-    registerWebviewActions({
-      onVirtualClick: (x, y) => {
-        const wv = webviewRef.current;
-        if (!wv) return;
-        const rect = wv.getBoundingClientRect();
-        const relX = Math.max(0, Math.round(x - rect.left));
-        const relY = Math.max(0, Math.round(y - rect.top));
-        wv.executeJavaScript(`
-          (() => {
-            const el = document.elementFromPoint(${relX}, ${relY});
-            if (el) {
-              el.focus && el.focus();
-              el.click && el.click();
-            }
-          })();
-        `).catch(() => undefined);
-      },
-      onVirtualScroll: (deltaY) => {
-        const wv = webviewRef.current;
-        if (!wv) return;
-        wv.executeJavaScript(`window.scrollBy({ top: ${Math.round(deltaY)}, behavior: 'auto' });`).catch(
-          () => undefined
-        );
-      },
-    });
+    registerWebviewActions(createWebviewMouseActions(() => webviewRef.current));
     return () => registerWebviewActions(null);
   }, [registerWebviewActions]);
 

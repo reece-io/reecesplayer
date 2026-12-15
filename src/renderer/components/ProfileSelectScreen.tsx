@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Check, Image, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import { ProfileAvatarId, ProfilesSnapshot, UserProfile } from '@shared/types';
@@ -21,6 +21,7 @@ interface ProfileSelectScreenProps {
   onPickAvatar: (profileId: string) => Promise<void>;
   onDeleteProfile: (profileId: string) => Promise<void>;
   onCancel?: () => void;
+  registerBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
 const EASE_OUT: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -36,6 +37,7 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
   onPickAvatar,
   onDeleteProfile,
   onCancel,
+  registerBackHandler,
 }) => {
   const [manageMode, setManageMode] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -47,6 +49,30 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
   const [editAvatar, setEditAvatar] = useState<ProfileAvatarId>('nebula-prism');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!visible || !registerBackHandler) return;
+    registerBackHandler(() => {
+      if (confirmDeleteId) {
+        setConfirmDeleteId(null);
+        return true;
+      }
+      if (creating) {
+        setCreating(false);
+        return true;
+      }
+      if (editingProfile) {
+        setEditingProfile(null);
+        return true;
+      }
+      if (manageMode) {
+        setManageMode(false);
+        return true;
+      }
+      return false;
+    });
+    return () => registerBackHandler(null);
+  }, [confirmDeleteId, creating, editingProfile, manageMode, registerBackHandler, visible]);
 
   if (!visible) return null;
 
@@ -188,6 +214,7 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
         {creating ? (
           <form
             onSubmit={handleSaveCreate}
+            data-nav-sequential="true"
             className="glass-panel glass-overlay-surface w-full max-w-xl p-7 space-y-6 border border-white/18"
           >
             <div className="flex items-center justify-between gap-3">
@@ -290,6 +317,7 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
         ) : editingProfile ? (
           <form
             onSubmit={handleSaveEdit}
+            data-nav-sequential="true"
             className="glass-panel glass-overlay-surface w-full max-w-xl p-7 space-y-6 border border-white/18"
           >
             <div className="flex items-center justify-between gap-3">

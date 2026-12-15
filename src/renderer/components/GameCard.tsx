@@ -50,8 +50,8 @@ export const GameCard: React.FC<GameCardProps> = ({
         }`}
       />
 
-      {/* Top specular hairline & bottom cinema legibility scrim */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent z-10" />
+      {/* Top specular reflection hairline & bottom cinema legibility scrim */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/45 to-transparent z-10" />
       <div className="absolute inset-0 bg-gradient-to-t from-[#05070c]/96 via-[#05070c]/30 to-transparent" />
 
       {/* Focus / Hover Play Emblem */}
@@ -64,7 +64,7 @@ export const GameCard: React.FC<GameCardProps> = ({
       {/* Minimal Console Cover Overlay: Platform Pill + Crisp Title */}
       <div className="relative z-10 h-full w-full p-3.5 flex flex-col justify-between">
         <div className="flex items-start justify-between">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#06080e]/76 backdrop-blur-md border border-white/18 text-[10px] lg:text-[11px] font-bold uppercase tracking-[0.12em] text-[#F4F7FB]">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#06080e]/85 border border-white/22 text-[10px] lg:text-[11px] font-bold uppercase tracking-[0.12em] text-[#F4F7FB] shadow-[0_4px_12px_rgba(0,0,0,0.7)]">
             <span
               className="h-1.5 w-1.5 rounded-full shrink-0"
               style={{ backgroundColor: platform.accent }}

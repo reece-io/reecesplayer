@@ -1,6 +1,6 @@
-# External Drive Installer & Setup Wizard — Reece's Player (v0.0.8)
+# External Drive Installer & Setup Wizard — Reece's Player (v0.0.9)
 
-This workflow packages **Reece's Player v0.0.8** into a self-contained folder for a USB flash drive or external HDD/SSD so you can plug it into any Windows 10/11 PC and install by double-clicking **`Setup-Reeces-Player.bat`**.
+This workflow packages **Reece's Player v0.0.9** into a self-contained folder for a USB flash drive or external HDD/SSD so you can plug it into any Windows 10/11 PC and install by double-clicking **`Setup-Reeces-Player.bat`**.
 
 The installer template sources live in **`scripts/installer-template/`** (never copy that folder directly—always use the built output in **`release/external-drive/`**).
 
@@ -48,7 +48,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/package-drive.ps
 ├── README.txt                       # End-user quick-start guide
 ├── bundle-manifest.json             # Version & staged payload summary
 ├── installer\
-│   └── Reece's Player Setup 0.0.8.exe
+│   └── Reece's Player Setup 0.0.9.exe
 └── payload\                         # Optional pre-staged folders
     ├── runtimes\                    # Copied to %APPDATA%\Reece's Player\runtimes\
     ├── bios\                        # Copied to <InstallDir>\bios\

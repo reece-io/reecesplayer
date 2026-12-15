@@ -26,6 +26,7 @@ import {
 import { MediaFile, MediaProbeInfo, MediaWebSiteSettings, NavTab } from '@shared/types';
 import { convertSubtitleToVttUrl } from '../utils/srtToVtt';
 import { uiAudio } from '../utils/uiAudio';
+import { createWebviewMouseActions, WebviewMouseActions } from '../utils/webviewMouse';
 import { AnimatedHeading } from '../components/AnimatedHeading';
 import { XboxButtonGlyph } from '../components/XboxButtonGlyph';
 import type { WebviewElement } from './StreamPortalPage';
@@ -63,10 +64,7 @@ interface MediaPlayerPageProps {
   onNavigate: (tab: NavTab) => void;
   onPlayingStateChange: (playing: boolean) => void;
   onWebMediaActiveChange?: (active: boolean) => void;
-  registerWebviewActions?: (actions: {
-    onVirtualClick: (x: number, y: number) => void;
-    onVirtualScroll: (deltaY: number) => void;
-  } | null) => void;
+  registerWebviewActions?: (actions: WebviewMouseActions | null) => void;
   onShowToast?: (type: 'info' | 'error', message: string) => void;
 }
 
@@ -246,28 +244,10 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
     };
   }, [normalizedWebUrl, onWebMediaActiveChange, viewMode]);
 
-  // Register virtual cursor actions for Dedicated Web Media <webview>
+  // Register real-OS-mouse virtual cursor actions for Dedicated Web Media <webview>
   useEffect(() => {
     if (!registerWebviewActions || viewMode !== 'web' || !normalizedWebUrl) return;
-    registerWebviewActions({
-      onVirtualClick: (x, y) => {
-        const wv = webviewRef.current;
-        if (!wv) return;
-        const rect = wv.getBoundingClientRect();
-        const relX = Math.round(x - rect.left);
-        const relY = Math.round(y - rect.top);
-        if (relX < 0 || relY < 0 || relX > rect.width || relY > rect.height) return;
-        wv.sendInputEvent({ type: 'mouseDown', x: relX, y: relY, button: 'left', clickCount: 1 });
-        wv.sendInputEvent({ type: 'mouseUp', x: relX, y: relY, button: 'left', clickCount: 1 });
-      },
-      onVirtualScroll: (deltaY) => {
-        const wv = webviewRef.current;
-        if (!wv) return;
-        wv.executeJavaScript(`window.scrollBy({ top: ${deltaY}, behavior: 'smooth' })`).catch(
-          () => undefined
-        );
-      },
-    });
+    registerWebviewActions(createWebviewMouseActions(() => webviewRef.current));
     return () => registerWebviewActions(null);
   }, [normalizedWebUrl, registerWebviewActions, viewMode]);
 

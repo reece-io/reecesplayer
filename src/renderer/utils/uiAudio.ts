@@ -39,12 +39,52 @@ export const BUILT_IN_MUSIC_TRACKS: BuiltInTrackMeta[] = [
     bpm: 72,
   },
   {
+    id: 'blockworld-dawn',
+    title: 'Blockworld Dawn',
+    subtitle: 'Minecraft-inspired sparse warm felt piano & nostalgic cello swells',
+    instruments: 'Felt Piano · Warm Cello Pad · Soft Room Echo · Distant Chime',
+    bpm: 66,
+  },
+  {
+    id: 'quiet-meadow',
+    title: 'Quiet Meadow',
+    subtitle: 'Gentle acoustic felt piano arpeggios & sunlit glass bell harmonics',
+    instruments: 'Felt Piano · Gentle Arpeggios · Sunlit Bells · Silk Strings',
+    bpm: 70,
+  },
+  {
+    id: 'nebula-drift',
+    title: 'Nebula Drift',
+    subtitle: 'Lush musical poly-synth melody over warm analog console chords',
+    instruments: 'Analog Poly-Synth · Melodic Lead · Deep Bass · Stereo Echo',
+    bpm: 78,
+  },
+  {
+    id: 'velvet-horizon',
+    title: 'Velvet Horizon',
+    subtitle: 'Dreamy Rhodes chords paired with a melodic glass-synth lead & warm bass',
+    instruments: 'Dreamy Rhodes · Glass Synth Lead · Harp Pluck · Warm Bass',
+    bpm: 80,
+  },
+  {
     id: 'pure-432-sanctuary',
     title: '432Hz Pure Sanctuary',
     subtitle: 'Calm evolving pure 432Hz harmonic pads & crystalline shimmers',
     instruments: 'Pure 432Hz Harmonic Pads · Sub Foundation · Glass Shimmer',
     bpm: 0,
   },
+];
+
+export const CYCLABLE_BUILT_IN_TRACKS: Array<
+  Exclude<BuiltInMusicTrackId, 'pure-432-sanctuary'>
+> = [
+  'morning-horizon',
+  'starlight-lounge',
+  'sunny-courtyard',
+  'blockworld-dawn',
+  'quiet-meadow',
+  'nebula-drift',
+  'velvet-horizon',
 ];
 
 /**
@@ -123,9 +163,10 @@ interface SongBar {
 
 interface MultiInstrumentSongDef {
   bpm: number;
-  leadInstrument: 'bell' | 'kalimba' | 'strings';
-  pluckInstrument: 'harp' | 'marimba' | 'guitar';
-  chordInstrument: 'rhodes' | 'guitar';
+  leadInstrument: 'bell' | 'kalimba' | 'strings' | 'felt-piano' | 'poly-synth' | 'glass-lead';
+  pluckInstrument: 'harp' | 'marimba' | 'guitar' | 'felt-piano' | 'poly-arp';
+  chordInstrument: 'rhodes' | 'guitar' | 'felt-piano' | 'poly-synth';
+  sparsePad?: boolean;
   bars: SongBar[];
 }
 
@@ -307,6 +348,240 @@ const MULTI_INSTRUMENT_SONGS: Record<
       },
     ],
   },
+
+  // Blockworld Dawn: Minecraft-inspired sparse warm felt piano & gentle cello/pad swells (C Major / A minor nostalgia)
+  'blockworld-dawn': {
+    bpm: 66,
+    leadInstrument: 'felt-piano',
+    pluckInstrument: 'felt-piano',
+    chordInstrument: 'felt-piano',
+    sparsePad: true,
+    bars: [
+      {
+        bass: 48,
+        chord: [60, 67, 72],
+        arp: [null, null, 64, null, null, 67, null, null],
+        melody: [76, null, null, null, 74, null, 72, null],
+      },
+      {
+        bass: 41,
+        chord: [57, 65, 69],
+        arp: [null, null, 60, null, null, 64, null, null],
+        melody: [72, null, null, 69, null, null, null, null],
+      },
+      {
+        bass: 45,
+        chord: [57, 64, 72],
+        arp: [null, 60, null, null, 67, null, null, null],
+        melody: [76, null, null, 79, null, null, 76, null],
+      },
+      {
+        bass: 43,
+        chord: [55, 62, 71],
+        arp: [null, null, 62, null, null, 67, null, null],
+        melody: [74, null, null, null, 71, null, null, null],
+      },
+      {
+        bass: 48,
+        chord: [60, 67, 74],
+        arp: [null, null, 64, null, 67, null, null, null],
+        melody: [79, null, null, 76, null, null, 74, null],
+      },
+      {
+        bass: 41,
+        chord: [53, 60, 69],
+        arp: [null, 60, null, null, 64, null, null, null],
+        melody: [72, null, null, null, 74, null, 72, null],
+      },
+      {
+        bass: 50,
+        chord: [57, 62, 69],
+        arp: [null, null, 65, null, null, 64, null, null],
+        melody: [69, null, null, 72, null, null, null, null],
+      },
+      {
+        bass: 43,
+        chord: [55, 62, 67],
+        arp: [null, null, 59, null, 62, null, null, null],
+        melody: [71, null, null, null, 72, null, null, null],
+      },
+    ],
+  },
+
+  // Quiet Meadow: Minecraft-inspired gentle acoustic felt piano arpeggios & distant bell harmonics (F Major / D minor)
+  'quiet-meadow': {
+    bpm: 70,
+    leadInstrument: 'bell',
+    pluckInstrument: 'felt-piano',
+    chordInstrument: 'felt-piano',
+    sparsePad: true,
+    bars: [
+      {
+        bass: 41,
+        chord: [53, 60, 65, 69],
+        arp: [53, null, 60, 64, 65, null, 69, null],
+        melody: [77, null, null, null, 76, null, 72, null],
+      },
+      {
+        bass: 48,
+        chord: [55, 60, 64, 67],
+        arp: [48, null, 55, 60, 64, null, 67, null],
+        melody: [74, null, null, 72, null, null, null, null],
+      },
+      {
+        bass: 50,
+        chord: [57, 62, 65, 69],
+        arp: [50, null, 57, 60, 62, null, 65, null],
+        melody: [72, null, null, 74, 77, null, null, null],
+      },
+      {
+        bass: 46,
+        chord: [58, 62, 65, 69],
+        arp: [46, null, 53, 58, 62, null, 65, null],
+        melody: [76, null, null, null, 74, null, 72, null],
+      },
+      {
+        bass: 41,
+        chord: [53, 60, 65, 72],
+        arp: [53, null, 60, 65, 69, null, 72, null],
+        melody: [81, null, null, 79, 77, null, null, null],
+      },
+      {
+        bass: 45,
+        chord: [57, 60, 64, 69],
+        arp: [45, null, 52, 57, 60, null, 64, null],
+        melody: [76, null, null, 72, null, null, null, null],
+      },
+      {
+        bass: 46,
+        chord: [58, 62, 65, 69],
+        arp: [46, null, 53, 58, 62, null, 69, null],
+        melody: [74, null, null, 72, 69, null, null, null],
+      },
+      {
+        bass: 48,
+        chord: [55, 60, 64, 67],
+        arp: [48, null, 55, 60, 64, null, 67, null],
+        melody: [72, null, null, null, null, null, null, null],
+      },
+    ],
+  },
+
+  // Nebula Drift: Lush musical poly-synth melody + warm analog chord progression (D Major / B minor cosmic glow)
+  'nebula-drift': {
+    bpm: 78,
+    leadInstrument: 'poly-synth',
+    pluckInstrument: 'poly-arp',
+    chordInstrument: 'poly-synth',
+    bars: [
+      {
+        bass: 50,
+        chord: [62, 66, 69, 73, 76],
+        arp: [62, 69, 73, 76, 73, 69, 66, 62],
+        melody: [78, null, 81, null, 85, null, 81, null],
+      },
+      {
+        bass: 47,
+        chord: [59, 62, 66, 69, 73],
+        arp: [59, 66, 69, 73, 69, 66, 62, 59],
+        melody: [76, null, 74, null, 78, null, null, null],
+      },
+      {
+        bass: 43,
+        chord: [55, 59, 62, 66, 69],
+        arp: [55, 62, 66, 71, 69, 66, 62, 59],
+        melody: [74, null, 76, 78, 81, null, 78, null],
+      },
+      {
+        bass: 45,
+        chord: [57, 61, 64, 69, 71],
+        arp: [57, 64, 69, 73, 71, 69, 64, 61],
+        melody: [76, null, null, 74, 73, null, null, null],
+      },
+      {
+        bass: 50,
+        chord: [62, 66, 69, 73, 78],
+        arp: [62, 69, 74, 78, 81, 78, 74, 69],
+        melody: [81, null, 85, null, 86, null, 85, 81],
+      },
+      {
+        bass: 54,
+        chord: [61, 66, 69, 73, 76],
+        arp: [61, 66, 69, 73, 76, 73, 69, 66],
+        melody: [78, null, 76, null, 73, null, 76, null],
+      },
+      {
+        bass: 43,
+        chord: [59, 62, 66, 69, 74],
+        arp: [55, 62, 66, 71, 74, 71, 66, 62],
+        melody: [78, null, 81, null, 78, 76, 74, null],
+      },
+      {
+        bass: 45,
+        chord: [57, 62, 64, 69, 73],
+        arp: [57, 64, 69, 73, 76, 73, 69, 64],
+        melody: [76, null, 73, null, 74, null, null, null],
+      },
+    ],
+  },
+
+  // Velvet Horizon: Dreamy Rhodes + melodic glass synth lead + warm bass (Eb Major / C minor smooth console groove)
+  'velvet-horizon': {
+    bpm: 80,
+    leadInstrument: 'glass-lead',
+    pluckInstrument: 'harp',
+    chordInstrument: 'rhodes',
+    bars: [
+      {
+        bass: 51,
+        chord: [63, 67, 70, 74, 77],
+        arp: [63, null, 70, 74, null, 77, 74, null],
+        melody: [79, null, 82, 84, null, 82, 79, null],
+      },
+      {
+        bass: 48,
+        chord: [60, 63, 67, 70, 74],
+        arp: [60, null, 67, 70, null, 74, 70, null],
+        melody: [77, null, 75, null, 79, null, null, null],
+      },
+      {
+        bass: 44,
+        chord: [56, 60, 63, 67, 70],
+        arp: [56, null, 63, 67, null, 72, 70, null],
+        melody: [75, null, 77, 79, null, 82, 79, null],
+      },
+      {
+        bass: 46,
+        chord: [58, 62, 65, 70, 72],
+        arp: [58, null, 65, 70, null, 74, 70, null],
+        melody: [77, null, 75, null, 74, null, 70, null],
+      },
+      {
+        bass: 51,
+        chord: [63, 67, 70, 74, 79],
+        arp: [63, null, 70, 75, null, 79, 75, null],
+        melody: [84, null, 82, 79, null, 77, 75, null],
+      },
+      {
+        bass: 43,
+        chord: [58, 62, 65, 70, 74],
+        arp: [55, null, 62, 67, null, 70, 74, null],
+        melody: [79, null, 77, null, 74, null, 77, null],
+      },
+      {
+        bass: 44,
+        chord: [56, 60, 63, 67, 72],
+        arp: [56, null, 63, 67, null, 72, 75, null],
+        melody: [79, null, 82, null, 79, 77, 75, null],
+      },
+      {
+        bass: 46,
+        chord: [58, 63, 65, 70, 74],
+        arp: [58, null, 65, 68, null, 70, 74, null],
+        melody: [77, null, 74, null, 75, null, null, null],
+      },
+    ],
+  },
 };
 
 interface PadVoice {
@@ -348,10 +623,15 @@ class UiAudioEngine {
   // Open-Source / Custom Music Library (<audio> via local-media://)
   private customAudioEl: HTMLAudioElement | null = null;
   private customFadeRaf: number | null = null;
+  private customLastFadeTs = 0;
   private customCurrentGain = 0;
   private customLoadedTrackId: string | null = null;
   private musicLibrary: MusicLibrarySettings = { ...DEFAULT_MUSIC_LIBRARY_SETTINGS };
+  private activeBuiltInTrackId: BuiltInMusicTrackId = DEFAULT_MUSIC_LIBRARY_SETTINGS.builtInTrack;
   private customTrackListeners = new Set<(trackId: string | null) => void>();
+  private builtInTrackListeners = new Set<(trackId: BuiltInMusicTrackId) => void>();
+  private cycleTimer: number | null = null;
+  private cycleTransitionTimer: number | null = null;
 
   private uiSoundsEnabled = true;
   private ambientEnabled = false;
@@ -362,6 +642,9 @@ class UiAudioEngine {
 
   private readonly SONG_TARGET_GAIN = 0.24;
   private readonly SANCTUARY_TARGET_GAIN = 0.125;
+  private readonly FADE_IN_TIME_CONSTANT = 0.72; // Smooth ~2.0–2.2s console music fade-in
+  private readonly DUCK_OUT_TIME_CONSTANT = 0.22; // Crisp ~0.6s fade-out when media/game starts
+  private readonly CYCLE_INTERVAL_MS = 150_000; // Auto-crossfade every ~2.5 minutes when cycling is ON
 
   private isDucked(): boolean {
     return this.duckReasons.size > 0;
@@ -503,8 +786,130 @@ class UiAudioEngine {
     };
   }
 
+  subscribeBuiltInTrackChange(listener: (trackId: BuiltInMusicTrackId) => void): () => void {
+    this.builtInTrackListeners.add(listener);
+    return () => {
+      this.builtInTrackListeners.delete(listener);
+    };
+  }
+
   private notifyCustomTrackChange(trackId: string | null): void {
     this.customTrackListeners.forEach((fn) => fn(trackId));
+  }
+
+  private notifyBuiltInTrackChange(trackId: BuiltInMusicTrackId): void {
+    this.activeBuiltInTrackId = trackId;
+    this.builtInTrackListeners.forEach((fn) => fn(trackId));
+  }
+
+  getActiveBuiltInTrackId(): BuiltInMusicTrackId {
+    return this.activeBuiltInTrackId;
+  }
+
+  private clearCycleTimers(): void {
+    if (this.cycleTimer !== null) {
+      window.clearTimeout(this.cycleTimer);
+      this.cycleTimer = null;
+    }
+    if (this.cycleTransitionTimer !== null) {
+      window.clearTimeout(this.cycleTransitionTimer);
+      this.cycleTransitionTimer = null;
+    }
+  }
+
+  private scheduleMusicCycle(): void {
+    this.clearCycleTimers();
+    if (!this.ambientEnabled || this.classicUiMode || !this.musicLibrary.cycleMenuMusic) return;
+    if (typeof window === 'undefined') return;
+
+    this.cycleTimer = window.setTimeout(() => {
+      this.cycleTimer = null;
+      if (!this.ambientEnabled || this.classicUiMode || !this.musicLibrary.cycleMenuMusic) return;
+      if (this.isDucked()) {
+        // Keep waiting gracefully while media/games/streams have audio ducked
+        this.scheduleMusicCycle();
+        return;
+      }
+      this.advanceCycleTrack();
+    }, this.CYCLE_INTERVAL_MS);
+  }
+
+  /**
+   * Smoothly crossfades to the next song across all 7 built-in musical tracks
+   * (excluding the continuous 432Hz drone) plus any added local/open-source tracks.
+   */
+  advanceCycleTrack():
+    | { mode: 'built-in'; trackId: BuiltInMusicTrackId }
+    | { mode: 'custom-library'; trackId: string }
+    | null {
+    if (!this.ambientEnabled || this.classicUiMode) return null;
+
+    type CycleEntry =
+      | { mode: 'built-in'; trackId: Exclude<BuiltInMusicTrackId, 'pure-432-sanctuary'> }
+      | { mode: 'custom-library'; track: MusicTrackItem };
+
+    const playlist: CycleEntry[] = [
+      ...CYCLABLE_BUILT_IN_TRACKS.map((trackId) => ({ mode: 'built-in' as const, trackId })),
+      ...this.musicLibrary.tracks.map((track) => ({ mode: 'custom-library' as const, track })),
+    ];
+    if (playlist.length === 0) return null;
+
+    let currentIdx = -1;
+    if (this.musicLibrary.sourceMode === 'custom-library') {
+      const curId = this.customLoadedTrackId ?? this.musicLibrary.activeCustomTrackId;
+      currentIdx = playlist.findIndex(
+        (item) => item.mode === 'custom-library' && item.track.id === curId
+      );
+    } else {
+      currentIdx = playlist.findIndex(
+        (item) => item.mode === 'built-in' && item.trackId === this.activeBuiltInTrackId
+      );
+    }
+
+    const nextIdx = (currentIdx + 1) % playlist.length;
+    const nextEntry = playlist[nextIdx];
+    if (!nextEntry) return null;
+
+    this.clearCycleTimers();
+
+    // Smooth ~850ms fade-out before bringing in the next song with a ~2.0s fade-in
+    if (this.ctx && this.musicBusGain) {
+      this.musicBusGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.28);
+    }
+    if (this.customAudioEl && !this.customAudioEl.paused) {
+      this.stopCustomAudio(false);
+    }
+
+    this.cycleTransitionTimer = window.setTimeout(() => {
+      this.cycleTransitionTimer = null;
+      if (!this.ambientEnabled || this.classicUiMode) return;
+
+      if (nextEntry.mode === 'built-in') {
+        this.musicLibrary = {
+          ...this.musicLibrary,
+          sourceMode: 'built-in',
+          builtInTrack: nextEntry.trackId,
+        };
+        this.stopCustomAudio(true);
+        this.stopBuiltInMusic();
+        this.notifyBuiltInTrackChange(nextEntry.trackId);
+        this.notifyCustomTrackChange(null);
+        this.startMultiInstrumentSong(nextEntry.trackId);
+      } else {
+        this.musicLibrary = {
+          ...this.musicLibrary,
+          sourceMode: 'custom-library',
+          activeCustomTrackId: nextEntry.track.id,
+        };
+        this.stopBuiltInMusic();
+        this.playCustomTrack(nextEntry.track);
+      }
+      this.scheduleMusicCycle();
+    }, 860);
+
+    return nextEntry.mode === 'built-in'
+      ? { mode: 'built-in', trackId: nextEntry.trackId }
+      : { mode: 'custom-library', trackId: nextEntry.track.id };
   }
 
   configure(opts: {
@@ -540,8 +945,14 @@ class UiAudioEngine {
       prevLib.sourceMode !== this.musicLibrary.sourceMode ||
       prevLib.builtInTrack !== this.musicLibrary.builtInTrack ||
       prevLib.activeCustomTrackId !== this.musicLibrary.activeCustomTrackId;
+    const cycleChanged = prevLib.cycleMenuMusic !== this.musicLibrary.cycleMenuMusic;
+
+    if (prevLib.builtInTrack !== this.musicLibrary.builtInTrack) {
+      this.notifyBuiltInTrackChange(this.musicLibrary.builtInTrack);
+    }
 
     if (trackChanged && this.ambientEnabled) {
+      this.clearCycleTimers();
       this.stopBuiltInMusic();
       if (this.musicLibrary.sourceMode !== 'custom-library') {
         this.stopCustomAudio(true);
@@ -549,6 +960,14 @@ class UiAudioEngine {
     }
 
     this.syncMusicPlayback();
+
+    if (cycleChanged || trackChanged || !this.ambientEnabled) {
+      if (this.ambientEnabled && !this.classicUiMode && this.musicLibrary.cycleMenuMusic) {
+        this.scheduleMusicCycle();
+      } else {
+        this.clearCycleTimers();
+      }
+    }
   }
 
   getActiveMood(): AmbientMood {
@@ -582,7 +1001,7 @@ class UiAudioEngine {
       mood: this.mood,
       volume: this.volume,
       sourceMode: this.musicLibrary.sourceMode,
-      builtInTrack: this.musicLibrary.builtInTrack,
+      builtInTrack: this.activeBuiltInTrackId,
     };
   }
 
@@ -643,9 +1062,11 @@ class UiAudioEngine {
       sourceMode: 'built-in',
       builtInTrack: trackId,
     };
+    this.notifyBuiltInTrackChange(trackId);
     this.stopCustomAudio(true);
     this.stopBuiltInMusic();
     this.syncMusicPlayback();
+    this.scheduleMusicCycle();
   }
 
   /** Advances or rewinds inside the Open-Source / Custom Music Library. */
@@ -698,6 +1119,7 @@ class UiAudioEngine {
 
   private syncMusicPlayback(): void {
     if (!this.ambientEnabled || this.classicUiMode) {
+      this.clearCycleTimers();
       this.stopBuiltInMusic();
       this.stopCustomAudio(false);
       return;
@@ -721,6 +1143,9 @@ class UiAudioEngine {
           this.syncCustomAudioGain();
         }
       }
+      if (this.musicLibrary.cycleMenuMusic && this.cycleTimer === null) {
+        this.scheduleMusicCycle();
+      }
       return;
     }
 
@@ -741,6 +1166,10 @@ class UiAudioEngine {
         this.syncAmbientGain();
       }
     }
+
+    if (this.musicLibrary.cycleMenuMusic && this.cycleTimer === null) {
+      this.scheduleMusicCycle();
+    }
   }
 
   private syncAmbientGain(): void {
@@ -751,9 +1180,10 @@ class UiAudioEngine {
       ? this.SANCTUARY_TARGET_GAIN
       : this.SONG_TARGET_GAIN;
     if (this.isDucked()) {
-      this.musicBusGain.gain.setTargetAtTime(0.0001, now, 0.24);
+      this.musicBusGain.gain.setTargetAtTime(0.0001, now, this.DUCK_OUT_TIME_CONSTANT);
     } else {
-      this.musicBusGain.gain.setTargetAtTime(activeTarget, now, 0.45);
+      // Smooth ~2.0s fade-in when recovering from ducking or starting playback
+      this.musicBusGain.gain.setTargetAtTime(activeTarget, now, this.FADE_IN_TIME_CONSTANT);
     }
   }
 
@@ -768,6 +1198,10 @@ class UiAudioEngine {
       el.preload = 'auto';
       el.addEventListener('ended', () => {
         if (!this.ambientEnabled || this.musicLibrary.sourceMode !== 'custom-library') return;
+        if (this.musicLibrary.cycleMenuMusic) {
+          this.advanceCycleTrack();
+          return;
+        }
         if (this.musicLibrary.tracks.length === 1) {
           if (this.musicLibrary.loop) {
             el.currentTime = 0;
@@ -811,10 +1245,14 @@ class UiAudioEngine {
       this.customFadeRaf = null;
     }
 
-    const stepFade = () => {
+    this.customLastFadeTs = performance.now();
+
+    const stepFade = (now: number) => {
       if (!this.customAudioEl) return;
+      const dt = Math.min(0.08, Math.max(0.008, (now - this.customLastFadeTs) / 1000));
+      this.customLastFadeTs = now;
       const diff = target - this.customCurrentGain;
-      if (Math.abs(diff) < 0.008) {
+      if (Math.abs(diff) < 0.004) {
         this.customCurrentGain = target;
         this.customAudioEl.volume = target;
         if (target === 0 && !this.ambientEnabled) {
@@ -823,7 +1261,9 @@ class UiAudioEngine {
         this.customFadeRaf = null;
         return;
       }
-      this.customCurrentGain += diff * 0.14;
+      // Silky ~2.0s fade-in vs crisp ~0.35s fade-out when ducking
+      const rate = diff > 0 ? 1.55 : 6.8;
+      this.customCurrentGain += diff * Math.min(1, dt * rate);
       this.customAudioEl.volume = Math.max(0, Math.min(1, this.customCurrentGain));
       this.customFadeRaf = requestAnimationFrame(stepFade);
     };
@@ -909,16 +1349,218 @@ class UiAudioEngine {
     oscTine.stop(time + durationSec + 0.04);
   }
 
+  /** Warm, intimate Minecraft-inspired felt piano voice (pure 432Hz tuning + singing room decay). */
+  private playFeltPianoNote(
+    ctx: AudioContext,
+    dest: AudioNode,
+    delay: DelayNode,
+    midi: number,
+    time: number,
+    durationSec: number,
+    peakGain: number,
+    panVal: number
+  ): void {
+    const freq = midiTo432Hz(midi);
+    const oscFund = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const osc3 = ctx.createOscillator();
+    const g2 = ctx.createGain();
+    const g3 = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const env = ctx.createGain();
+    const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+
+    oscFund.type = 'sine';
+    oscFund.frequency.setValueAtTime(freq, time);
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(freq * 2, time);
+    osc3.type = 'sine';
+    osc3.frequency.setValueAtTime(freq * 3, time);
+
+    g2.gain.setValueAtTime(0.24, time);
+    g2.gain.exponentialRampToValueAtTime(0.012, time + Math.min(0.65, durationSec * 0.45));
+    g3.gain.setValueAtTime(0.065, time);
+    g3.gain.exponentialRampToValueAtTime(0.003, time + 0.12);
+
+    // Muffled felt hammer warmth
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1420, time);
+    filter.frequency.exponentialRampToValueAtTime(420, time + durationSec);
+    filter.Q.value = 0.6;
+
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(peakGain, time + 0.016);
+    env.gain.exponentialRampToValueAtTime(peakGain * 0.48, time + durationSec * 0.28);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + durationSec);
+
+    oscFund.connect(filter);
+    osc2.connect(g2);
+    g2.connect(filter);
+    osc3.connect(g3);
+    g3.connect(filter);
+    filter.connect(env);
+
+    if (pan) {
+      pan.pan.value = panVal;
+      env.connect(pan);
+      pan.connect(dest);
+      pan.connect(delay);
+    } else {
+      env.connect(dest);
+      env.connect(delay);
+    }
+
+    oscFund.start(time);
+    osc2.start(time);
+    osc3.start(time);
+    oscFund.stop(time + durationSec + 0.06);
+    osc2.stop(time + durationSec + 0.06);
+    osc3.stop(time + durationSec + 0.06);
+  }
+
+  /** Lush analog poly-synth voice (pure 432Hz harmonic blend with warm filter sweep). */
+  private playPolySynthNote(
+    ctx: AudioContext,
+    dest: AudioNode,
+    delay: DelayNode,
+    midi: number,
+    time: number,
+    durationSec: number,
+    peakGain: number,
+    panVal: number,
+    isLead = false
+  ): void {
+    const freq = midiTo432Hz(midi);
+    const oscSaw = ctx.createOscillator();
+    const oscTri = ctx.createOscillator();
+    const triGain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const env = ctx.createGain();
+    const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+
+    oscSaw.type = 'sawtooth';
+    oscSaw.frequency.setValueAtTime(freq, time);
+    oscTri.type = 'triangle';
+    oscTri.frequency.setValueAtTime(isLead ? freq * 2 : freq, time);
+    triGain.gain.value = isLead ? 0.24 : 0.62;
+
+    filter.type = 'lowpass';
+    filter.Q.value = isLead ? 1.4 : 0.85;
+    filter.frequency.setValueAtTime(isLead ? 720 : 440, time);
+    filter.frequency.exponentialRampToValueAtTime(isLead ? 2150 : 1280, time + Math.min(0.28, durationSec * 0.3));
+    filter.frequency.exponentialRampToValueAtTime(isLead ? 880 : 540, time + durationSec);
+
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(peakGain, time + (isLead ? 0.04 : 0.14));
+    env.gain.exponentialRampToValueAtTime(peakGain * 0.58, time + durationSec * 0.55);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + durationSec);
+
+    oscSaw.connect(filter);
+    oscTri.connect(triGain);
+    triGain.connect(filter);
+    filter.connect(env);
+
+    if (pan) {
+      pan.pan.value = panVal;
+      env.connect(pan);
+      pan.connect(dest);
+      pan.connect(delay);
+    } else {
+      env.connect(dest);
+      env.connect(delay);
+    }
+
+    oscSaw.start(time);
+    oscTri.start(time);
+    oscSaw.stop(time + durationSec + 0.05);
+    oscTri.stop(time + durationSec + 0.05);
+  }
+
+  /** Dreamy crystalline melodic glass-synth lead voice (pure 432Hz). */
+  private playGlassLeadNote(
+    ctx: AudioContext,
+    dest: AudioNode,
+    delay: DelayNode,
+    midi: number,
+    time: number,
+    peakGain: number,
+    panVal: number
+  ): void {
+    const freq = midiTo432Hz(midi);
+    const dur = 1.45;
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const osc4 = ctx.createOscillator();
+    const g2 = ctx.createGain();
+    const g4 = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    const env = ctx.createGain();
+    const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, time);
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(freq * 2, time);
+    osc4.type = 'sine';
+    osc4.frequency.setValueAtTime(freq * 4, time);
+
+    g2.gain.setValueAtTime(0.22, time);
+    g2.gain.exponentialRampToValueAtTime(0.02, time + 0.52);
+    g4.gain.setValueAtTime(0.09, time);
+    g4.gain.exponentialRampToValueAtTime(0.003, time + 0.24);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2900, time);
+    filter.frequency.exponentialRampToValueAtTime(1050, time + dur);
+
+    env.gain.setValueAtTime(0.0001, time);
+    env.gain.linearRampToValueAtTime(peakGain, time + 0.024);
+    env.gain.exponentialRampToValueAtTime(peakGain * 0.44, time + 0.42);
+    env.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+
+    osc1.connect(filter);
+    osc2.connect(g2);
+    g2.connect(filter);
+    osc4.connect(g4);
+    g4.connect(filter);
+    filter.connect(env);
+
+    if (pan) {
+      pan.pan.value = panVal;
+      env.connect(pan);
+      pan.connect(dest);
+      pan.connect(delay);
+    } else {
+      env.connect(dest);
+      env.connect(delay);
+    }
+
+    osc1.start(time);
+    osc2.start(time);
+    osc4.start(time);
+    osc1.stop(time + dur + 0.05);
+    osc2.stop(time + dur + 0.05);
+    osc4.stop(time + dur + 0.05);
+  }
+
   private playPluckNote(
     ctx: AudioContext,
     dest: AudioNode,
     delay: DelayNode,
     midi: number,
     time: number,
-    style: 'harp' | 'marimba' | 'guitar',
+    style: 'harp' | 'marimba' | 'guitar' | 'felt-piano' | 'poly-arp',
     peakGain: number,
     panVal: number
   ): void {
+    if (style === 'felt-piano') {
+      this.playFeltPianoNote(ctx, dest, delay, midi, time, 2.2, peakGain * 1.05, panVal);
+      return;
+    }
+    if (style === 'poly-arp') {
+      this.playPolySynthNote(ctx, dest, delay, midi, time, 0.72, peakGain * 0.72, panVal, true);
+      return;
+    }
     const freq = midiTo432Hz(midi);
     const osc = ctx.createOscillator();
     const harm = ctx.createOscillator();
@@ -971,10 +1613,22 @@ class UiAudioEngine {
     delay: DelayNode,
     midi: number,
     time: number,
-    style: 'bell' | 'kalimba' | 'strings',
+    style: 'bell' | 'kalimba' | 'strings' | 'felt-piano' | 'poly-synth' | 'glass-lead',
     peakGain: number,
     panVal: number
   ): void {
+    if (style === 'felt-piano') {
+      this.playFeltPianoNote(ctx, dest, delay, midi, time, 2.9, peakGain * 1.15, panVal);
+      return;
+    }
+    if (style === 'poly-synth') {
+      this.playPolySynthNote(ctx, dest, delay, midi, time, 1.35, peakGain * 0.88, panVal, true);
+      return;
+    }
+    if (style === 'glass-lead') {
+      this.playGlassLeadNote(ctx, dest, delay, midi, time, peakGain * 1.02, panVal);
+      return;
+    }
     const freq = midiTo432Hz(midi);
     const osc = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
@@ -1100,13 +1754,15 @@ class UiAudioEngine {
     this.songRunning = true;
     this.songBarIdx = 0;
     this.songStepIdx = 0;
+    this.activeBuiltInTrackId = trackId;
 
+    // Always fade music in smoothly (~2.0s) from near-zero so boot & track changes feel silky
     const now = ctx.currentTime;
-    bus.gain.setTargetAtTime(
-      this.isDucked() ? 0.0001 : this.SONG_TARGET_GAIN,
-      now,
-      0.42
-    );
+    bus.gain.cancelScheduledValues(now);
+    bus.gain.setValueAtTime(0.0001, now);
+    if (!this.isDucked()) {
+      bus.gain.setTargetAtTime(this.SONG_TARGET_GAIN, now + 0.02, this.FADE_IN_TIME_CONSTANT);
+    }
 
     const eighthNoteSec = 60 / song.bpm / 2;
     const barDurationSec = eighthNoteSec * 8;
@@ -1126,11 +1782,11 @@ class UiAudioEngine {
       const bar = song.bars[this.songBarIdx % song.bars.length];
       const step = this.songStepIdx;
 
-      // Downbeat warm string/bass pad + Rhodes/Guitar chord voicing
+      // Downbeat warm string/bass pad + Chord voicing
       if (step === 0) {
         this.playWarmPadSwell(this.ctx, this.musicBusGain, bar.chord, bar.bass, t, barDurationSec);
         bar.chord.slice(0, 4).forEach((m, i) => {
-          const strum = i * 0.028;
+          const strum = i * (song.chordInstrument === 'felt-piano' ? 0.045 : 0.028);
           const pan = -0.35 + i * 0.22;
           if (song.chordInstrument === 'rhodes') {
             this.playRhodesNote(
@@ -1142,6 +1798,29 @@ class UiAudioEngine {
               barDurationSec * 0.72,
               0.088,
               pan
+            );
+          } else if (song.chordInstrument === 'felt-piano') {
+            this.playFeltPianoNote(
+              this.ctx!,
+              this.musicBusGain!,
+              this.delayLeft!,
+              m,
+              t + strum,
+              barDurationSec * 0.92,
+              0.095,
+              pan
+            );
+          } else if (song.chordInstrument === 'poly-synth') {
+            this.playPolySynthNote(
+              this.ctx!,
+              this.musicBusGain!,
+              this.delayLeft!,
+              m,
+              t + strum,
+              barDurationSec * 0.86,
+              0.056,
+              pan,
+              false
             );
           } else {
             this.playPluckNote(
@@ -1158,8 +1837,8 @@ class UiAudioEngine {
         });
       }
 
-      // Gentle mid-bar Rhodes comp on beat 3 (step 4) for warm breathing momentum
-      if (step === 4 && song.chordInstrument === 'rhodes') {
+      // Gentle mid-bar Rhodes/Poly comp on beat 3 (step 4) for warm breathing momentum
+      if (step === 4 && !song.sparsePad && song.chordInstrument === 'rhodes') {
         bar.chord.slice(1, 4).forEach((m, i) => {
           this.playRhodesNote(
             this.ctx!,
@@ -1339,15 +2018,17 @@ class UiAudioEngine {
     const { ctx, bus, delayLeft } = audioBus;
 
     this.sanctuaryRunning = true;
+    this.activeBuiltInTrackId = 'pure-432-sanctuary';
     const now = ctx.currentTime;
     const preset = MOOD_PRESETS[this.mood];
     const initialChordMidi = preset.chordsMidi[this.chordIndex % preset.chordsMidi.length];
 
-    bus.gain.setTargetAtTime(
-      this.isDucked() ? 0.0001 : this.SANCTUARY_TARGET_GAIN,
-      now,
-      0.65
-    );
+    // Smooth ~2.0s fade-in from near-zero
+    bus.gain.cancelScheduledValues(now);
+    bus.gain.setValueAtTime(0.0001, now);
+    if (!this.isDucked()) {
+      bus.gain.setTargetAtTime(this.SANCTUARY_TARGET_GAIN, now + 0.02, this.FADE_IN_TIME_CONSTANT);
+    }
 
     const padFilter = ctx.createBiquadFilter();
     padFilter.type = 'lowpass';
@@ -1505,6 +2186,154 @@ class UiAudioEngine {
   // =========================================================================
   // MODERN, CLASSY PS5 / XBOX SERIES X INSPIRED UI FOLEY (432Hz-HARMONIZED)
   // =========================================================================
+
+  /**
+   * Cinematic Xbox Series X / PlayStation 5 console startup boot chime (~2.45s).
+   * Multi-layered sub-bass bloom + airy sweep + warm Maj9 swell + 432Hz glass harmonic shimmer.
+   */
+  playStartupSplashSound(): void {
+    if (!this.uiSoundsEnabled || this.classicUiMode) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime + 0.02;
+
+    // Layer 1: Deep resonant sub-bass foundation swell (C2 + C3 in 432Hz)
+    [36, 48].forEach((midi, idx) => {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(midiTo432Hz(midi), now);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(160, now);
+      filter.frequency.exponentialRampToValueAtTime(380, now + 0.65);
+      filter.frequency.exponentialRampToValueAtTime(150, now + 2.35);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(idx === 0 ? 0.24 : 0.14, now + 0.34);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.38);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(now);
+      osc.stop(now + 2.45);
+    });
+
+    // Layer 2: Soft cinematic air-whoosh bloom sweeping open with the logo reveal
+    const air = ctx.createBufferSource();
+    air.buffer = this.getNoiseBuffer(ctx);
+    air.loop = true;
+    const airFilter = ctx.createBiquadFilter();
+    airFilter.type = 'bandpass';
+    airFilter.Q.value = 1.6;
+    airFilter.frequency.setValueAtTime(300, now + 0.02);
+    airFilter.frequency.exponentialRampToValueAtTime(1850, now + 0.55);
+    airFilter.frequency.exponentialRampToValueAtTime(720, now + 1.25);
+
+    const airGain = ctx.createGain();
+    airGain.gain.setValueAtTime(0.0001, now + 0.02);
+    airGain.gain.linearRampToValueAtTime(0.036, now + 0.38);
+    airGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.28);
+
+    air.connect(airFilter);
+    airFilter.connect(airGain);
+    airGain.connect(this.masterGain);
+    air.start(now + 0.02);
+    air.stop(now + 1.32);
+
+    // Layer 3: Lush warm console Maj9 chord bloom (C4 · G4 · B4 · D5 · E5 in 432Hz)
+    const chordFilter = ctx.createBiquadFilter();
+    chordFilter.type = 'lowpass';
+    chordFilter.Q.value = 0.85;
+    chordFilter.frequency.setValueAtTime(480, now + 0.18);
+    chordFilter.frequency.exponentialRampToValueAtTime(2450, now + 0.82);
+    chordFilter.frequency.exponentialRampToValueAtTime(860, now + 2.35);
+    chordFilter.connect(this.masterGain);
+
+    const chordNotes: Array<{ midi: number; delay: number; peak: number; pan: number }> = [
+      { midi: 60, delay: 0.18, peak: 0.095, pan: -0.32 },
+      { midi: 67, delay: 0.24, peak: 0.088, pan: 0.28 },
+      { midi: 71, delay: 0.31, peak: 0.072, pan: -0.18 },
+      { midi: 74, delay: 0.38, peak: 0.068, pan: 0.38 },
+      { midi: 76, delay: 0.44, peak: 0.076, pan: 0 },
+    ];
+
+    chordNotes.forEach(({ midi, delay, peak, pan }) => {
+      const t = now + delay;
+      const oscA = ctx.createOscillator();
+      const oscB = ctx.createOscillator();
+      const bGain = ctx.createGain();
+      const env = ctx.createGain();
+      const panner =
+        typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+
+      oscA.type = 'sine';
+      oscA.frequency.setValueAtTime(midiTo432Hz(midi), t);
+      oscB.type = 'triangle';
+      oscB.frequency.setValueAtTime(midiTo432Hz(midi), t);
+      bGain.gain.value = 0.28;
+
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(peak, t + 0.22);
+      env.gain.exponentialRampToValueAtTime(peak * 0.45, t + 0.95);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 1.98);
+
+      oscA.connect(env);
+      oscB.connect(bGain);
+      bGain.connect(env);
+
+      if (panner) {
+        panner.pan.value = pan;
+        env.connect(panner);
+        panner.connect(chordFilter);
+      } else {
+        env.connect(chordFilter);
+      }
+
+      oscA.start(t);
+      oscB.start(t);
+      oscA.stop(t + 2.04);
+      oscB.stop(t + 2.04);
+    });
+
+    // Layer 4: Crystalline 432Hz glass harmonic shimmer tail (G5 -> D6 -> E6)
+    const shimmers: Array<{ midi: number; delay: number; peak: number; pan: number }> = [
+      { midi: 79, delay: 0.56, peak: 0.056, pan: -0.35 },
+      { midi: 86, delay: 0.72, peak: 0.044, pan: 0.35 },
+      { midi: 88, delay: 0.88, peak: 0.038, pan: 0.08 },
+    ];
+
+    shimmers.forEach(({ midi, delay, peak, pan }) => {
+      const t = now + delay;
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      const panner =
+        typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(midiTo432Hz(midi), t);
+
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(peak, t + 0.035);
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 1.48);
+
+      osc.connect(env);
+      if (panner) {
+        panner.pan.value = pan;
+        env.connect(panner);
+        panner.connect(this.masterGain!);
+      } else {
+        env.connect(this.masterGain!);
+      }
+
+      osc.start(t);
+      osc.stop(t + 1.54);
+    });
+  }
 
   /** Crisp, soft woody/glassy micro-tick for horizontal left/right focus moves. */
   playNavHorizontal(): void {

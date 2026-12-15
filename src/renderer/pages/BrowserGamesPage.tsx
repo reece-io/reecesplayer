@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { uiAudio } from '../utils/uiAudio';
+import { createWebviewMouseActions, WebviewMouseActions } from '../utils/webviewMouse';
 import { AnimatedHeading } from '../components/AnimatedHeading';
 import { TileArtwork, TileArtworkVariant } from '../components/TileArtwork';
 import { XboxButtonGlyph, XboxGlyphCombo } from '../components/XboxButtonGlyph';
@@ -84,11 +85,6 @@ export const BROWSER_GAME_PORTALS: BrowserGamePortal[] = [
 const DESKTOP_GAMING_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 
-interface WebviewInputEvent {
-  type: 'keyDown' | 'keyUp';
-  keyCode: string;
-}
-
 interface WebviewElement extends HTMLElement {
   src: string;
   loadURL: (url: string) => void;
@@ -96,7 +92,7 @@ interface WebviewElement extends HTMLElement {
   reload: () => void;
   canGoBack: () => boolean;
   focus: () => void;
-  sendInputEvent?: (event: WebviewInputEvent) => void;
+  sendInputEvent?: (event: Record<string, unknown>) => void;
   executeJavaScript: (code: string) => Promise<unknown>;
 }
 
@@ -116,10 +112,8 @@ interface BrowserGamesPageProps {
   onGameSessionChange?: (active: boolean) => void;
   registerBackHandler?: (handler: (() => boolean) | null) => void;
   registerQuickActionHandler?: (handler: (() => boolean) | null) => void;
-  registerWebviewActions: (actions: {
-    onVirtualClick: (x: number, y: number) => void;
-    onVirtualScroll: (deltaY: number) => void;
-  } | null) => void;
+  registerOpenMenuHandler?: (handler: (() => void) | null) => void;
+  registerWebviewActions: (actions: WebviewMouseActions | null) => void;
 }
 
 interface BridgedKeySpec {
@@ -204,6 +198,7 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
   onGameSessionChange,
   registerBackHandler,
   registerQuickActionHandler,
+  registerOpenMenuHandler,
   registerWebviewActions,
 }) => {
   const webviewRef = useRef<WebviewElement | null>(null);
@@ -385,37 +380,24 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
     return () => registerQuickActionHandler(null);
   }, [activeSite, registerQuickActionHandler]);
 
-  // Register virtual cursor click & scroll injection for the game <webview>
+  // Allow Xbox Guide's "Games & Controls" shortcut to open this drawer directly over a fullscreen game
+  useEffect(() => {
+    if (!registerOpenMenuHandler) return;
+    registerOpenMenuHandler(() => {
+      if (!activeSite) return;
+      uiAudio.playMenuOpen();
+      setMenuOpen(true);
+    });
+    return () => registerOpenMenuHandler(null);
+  }, [activeSite, registerOpenMenuHandler]);
+
+  // Register real-OS-mouse virtual cursor actions for the game <webview> (windowed & fullscreen)
   useEffect(() => {
     if (!activeSite) {
       registerWebviewActions(null);
       return;
     }
-    registerWebviewActions({
-      onVirtualClick: (x, y) => {
-        const wv = webviewRef.current;
-        if (!wv) return;
-        const rect = wv.getBoundingClientRect();
-        const relX = Math.max(0, Math.round(x - rect.left));
-        const relY = Math.max(0, Math.round(y - rect.top));
-        wv.executeJavaScript(`
-          (() => {
-            const el = document.elementFromPoint(${relX}, ${relY});
-            if (el) {
-              el.focus && el.focus();
-              el.click && el.click();
-            }
-          })();
-        `).catch(() => undefined);
-      },
-      onVirtualScroll: (deltaY) => {
-        const wv = webviewRef.current;
-        if (!wv) return;
-        wv.executeJavaScript(`window.scrollBy({ top: ${Math.round(deltaY)}, behavior: 'auto' });`).catch(
-          () => undefined
-        );
-      },
-    });
+    registerWebviewActions(createWebviewMouseActions(() => webviewRef.current));
     return () => registerWebviewActions(null);
   }, [activeSite, registerWebviewActions]);
 
@@ -649,11 +631,11 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
                 setMenuOpen(true);
               }}
               className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-100 text-xs font-bold flex items-center gap-1.5"
-              title="Open Games & Controller Menu (Y)"
+              title="Open Games & Controller Menu (or press Xbox Guide)"
             >
               <Gamepad2 className="h-3.5 w-3.5" />
               <span>{activeModeBadge}</span>
-              <XboxButtonGlyph button="Y" size="xs" />
+              <XboxButtonGlyph button="GUIDE" size="xs" />
             </button>
             <button
               type="button"

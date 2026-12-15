@@ -41,6 +41,18 @@ export type TileCornerStyle = 'sharp' | 'rounded' | 'pill-soft';
 
 export type GlassSurfaceStyle = 'minimal' | 'smoked' | 'deep-frost';
 
+export type SurfaceMaterial =
+  | 'matte-obsidian'
+  | 'brushed-carbon'
+  | 'ceramic-slate'
+  | 'oled-contrast'
+  | 'ps3-clear-glass'
+  | 'smoked-glass';
+
+export type ShadowDepthIntensity = 'subtle' | 'console' | 'dramatic';
+
+export type TileBorderStyle = 'clean' | 'luminous' | 'beveled';
+
 export type UiScaleMode = 'compact' | 'tv-10ft' | 'tv-xl';
 
 export type AnimationIntensity = 'full' | 'reduced' | 'instant';
@@ -97,7 +109,10 @@ export type CyberWallpaperId =
   | 'cyber-holo-skyline'
   | 'cyber-quantum-monolith';
 
+export type SolarSystemId = 'sol' | 'trappist-1' | 'alpha-centauri' | 'kepler-186';
+
 export type BackgroundPreset =
+  | 'solar-system'
   | 'silk-ribbons'
   | 'space-starfield'
   | 'synthwave-grid'
@@ -112,6 +127,10 @@ export type BuiltInMusicTrackId =
   | 'morning-horizon'
   | 'starlight-lounge'
   | 'sunny-courtyard'
+  | 'blockworld-dawn'
+  | 'quiet-meadow'
+  | 'nebula-drift'
+  | 'velvet-horizon'
   | 'pure-432-sanctuary';
 
 export type MusicSourceMode = 'built-in' | 'custom-library';
@@ -125,6 +144,7 @@ export interface MusicTrackItem {
 export interface MusicLibrarySettings {
   sourceMode: MusicSourceMode;
   builtInTrack: BuiltInMusicTrackId;
+  cycleMenuMusic: boolean;
   folderPath: string | null;
   tracks: MusicTrackItem[];
   activeCustomTrackId: string | null;
@@ -318,6 +338,9 @@ export interface AppSettings {
   focusGlow: FocusGlowIntensity;
   tileCorners: TileCornerStyle;
   glassStyle: GlassSurfaceStyle;
+  surfaceMaterial: SurfaceMaterial;
+  shadowDepth: ShadowDepthIntensity;
+  tileBorderStyle: TileBorderStyle;
   ps3GlassMode: boolean;
   uiScale: UiScaleMode;
   showWeatherWidget: boolean;
@@ -327,6 +350,7 @@ export interface AppSettings {
   autoConfigureControllers: boolean;
   preferExternalMpv: boolean;
   backgroundPreset: BackgroundPreset;
+  solarSystemId: SolarSystemId;
   customWallpaperPath: string | null;
   customWallpaperType: 'image' | 'video' | null;
   backgroundBlur: number;
@@ -337,6 +361,7 @@ export interface AppSettings {
   audioVolume: number;
   showSplashScreen: boolean;
   classicUiMode: boolean;
+  xboxOneUiMode: boolean;
   controllerMapping: ControllerMapping;
   virtualCursor: VirtualCursorSettings;
   mediaWebSite: MediaWebSiteSettings;

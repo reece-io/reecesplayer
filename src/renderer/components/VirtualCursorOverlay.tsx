@@ -8,7 +8,7 @@ import {
 
 interface VirtualCursorOverlayProps {
   visible: boolean;
-  subscribeCursorMove: (listener: (x: number, y: number) => void) => () => void;
+  subscribeCursorMove: (listener: (x: number, y: number, pressed?: boolean) => void) => () => void;
   cursorSettings: VirtualCursorSettings;
   reduceMotion?: boolean;
 }
@@ -155,12 +155,13 @@ export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = React.m
 
     useEffect(() => {
       if (!visible) return;
-      return subscribeCursorMove((x, y) => {
+      return subscribeCursorMove((x, y, pressed) => {
         if (cursorElRef.current) {
-          cursorElRef.current.style.transform = `translate3d(${Math.round(x - offset)}px, ${Math.round(y - offset)}px, 0)`;
+          const scale = pressed && !reduceMotion ? ' scale(0.88)' : '';
+          cursorElRef.current.style.transform = `translate3d(${Math.round(x - offset)}px, ${Math.round(y - offset)}px, 0)${scale}`;
         }
       });
-    }, [offset, subscribeCursorMove, visible]);
+    }, [offset, reduceMotion, subscribeCursorMove, visible]);
 
     if (!visible) return null;
 

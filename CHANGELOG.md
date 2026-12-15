@@ -4,6 +4,30 @@ All notable changes to **Reece's Player** are documented in this file.
 
 ---
 
+## [0.0.9] — 2026-12-16
+
+### Pass 1 — Real-Mouse Webview Cursor, Strict Fullscreen Game Isolation, Text-Field Focus Trap Fix & Control Audit
+- **Real-OS-Mouse Virtual Cursor Inside Webviews (`useGamepadNavigation.ts`, `StreamPortalPage.tsx`, `BrowserGamesPage.tsx`, `MediaPlayerPage.tsx`):** Dispatches native Electron `<webview>.sendInputEvent` events (`mouseMove` hover tracking, true `mouseDown`/`mouseUp` click-and-drag on `A`, `right` click on `X`, and `mouseWheel` scrolling at cursor coordinates via `Right Stick`) in both windowed and fullscreen modes.
+- **Strict Fullscreen Game Isolation:** Locked out all competing UI controller shortcuts (`LB`, `RB`, `B`, `Y`, `Menu`, `View`, D-Pad/Stick nav & scroll) during fullscreen Browser Games sessions so only **Xbox Guide** and **`L3 + R3`** remain active, surfacing top-of-Guide **Games & Controls** and **Exit Game Fullscreen** shortcuts when opened over a game.
+- **Text-Field Focus Trap Fix & Workflow Audit:** Made `<input>` and `<textarea>` controls cleanly steppable via D-Pad/Stick Up/Down without trapping navigation, entering active text-editing mode (`data-nav-editing="true"`) only on explicit `A` press or pointer click and exiting cleanly via `B`, `Enter`, or `Esc`.
+
+### Pass 2 — Full-Screen Decluttered Settings Tab, Minimalist Tile Art, Console Depth & Non-Glass Surface Materials
+- **Full-Screen Settings Tab & Top-Right Cleanup (`ConsoleTopBar.tsx`, `SettingsPage.tsx`, `App.tsx`):** Restored the spacious dedicated **Settings** tab (ordered strictly most → least important across 8 categories: Appearance & Display, Audio & Feedback, Controller & Virtual Cursor, Fullscreen & Window, Media/ROMs/BIOS, Connected Streaming Sites, Hardware & Performance, System & About) and removed the redundant top-right quick-settings icon so controls stay cleanly organized.
+- **Minimalist Tile Artwork & Console Depth (`TileArtwork.tsx`, `index.css`, `ContentRail.tsx`, `GameCard.tsx`, `HeroStage.tsx`):** Rebuilt `TileArtwork.tsx` with clean, restrained dark-studio surfaces and crisp centered monograms, paired with multi-stop ambient/contact shadows, beveled top-edge highlights, and selectable **Shadow & Depth Intensity** + **Tile Border Style**.
+- **6 Console Surface Materials (`types.ts`, `defaults.ts`, `configStore.ts`, `SettingsPage.tsx`):** Added **Matte Obsidian**, **Brushed Carbon**, **Ceramic Slate**, and **Pure OLED Contrast** non-glass architectural finishes alongside **PS3 Clear Glass** and **Smoked Studio Glass**.
+
+### Pass 3 — Real Solar Systems Space Engine, Dynamic Moving Backgrounds, Xbox/PS5 Splash & Chime, Felt Piano & Music Cycling
+- **High-Res Moving Space Background (`SolarSystemBackground.tsx`, `DynamicBackground.tsx`):** Added `'solar-system'` background engine with locked 60 FPS DPR-1 canvas rendering of **4 real astronomical solar systems** (**Sol**, **TRAPPIST-1**, **Alpha Centauri**, and **Kepler-186**), complete with glowing multi-layer stars, volumetric star coronas, sunlit shaded planets, atmospheric limb glow, and Saturn/exoplanet rings.
+- **All Backgrounds Dynamic & Animated (`DynamicBackground.tsx`, `index.css`):** Added GPU-composited volumetric aura breathing and diagonal light-beam sweeps across all 6 Cyber & Sci-Fi wallpapers, custom image wallpapers, Retro Synthwave horizon glow, and Obsidian Minimal (frozen cleanly under `reduceMotion`, `instant`, and `paused`).
+- **Xbox/PS5-Style Console Boot Splash & Startup Sound (`SplashScreen.tsx`, `uiAudio.ts`, `App.tsx`):** Upgraded the boot sequence (~2.72s, dark-to-light stage illumination, expanding energy pulse rings, diagonal light blades, anamorphic horizon flare, 3D split-prism emblem) paired with `playStartupSplashSound()` (warm 432Hz sub-bass bloom + Maj9 pad + crystalline harmonic tail) and `'splash'` music ducking.
+- **Minecraft-Inspired Felt Piano, Poly-Synths, ~2.0s Fade-In & Cycling (`uiAudio.ts`, `SettingsPage.tsx`, `XboxGuideOverlay.tsx`):** Added 4 new pure-432Hz 8-bar compositions (**Blockworld Dawn** & **Quiet Meadow** felt piano, **Nebula Drift** & **Velvet Horizon** synths), smoothed music fade-in (~2.0s), and added persisted **Cycle Through All Menu Music** (~2.5-minute automatic crossfades across all 7 musical soundtracks + local tracks, skipping the continuous drone).
+
+### Pass 4 — 1-to-1 Xbox One UI Mode & v0.0.9 Release Sync
+- **1-to-1 Xbox One UI Mode (`XboxOneHomeDashboard.tsx`, `ConsoleTopBar.tsx`, `XboxGuideOverlay.tsx`, `SettingsPage.tsx`, `index.css`):** Added persisted `xboxOneUiMode` toggle in **Settings → Appearance & Display** (mutually exclusive with `classicUiMode`) enabling `[data-xbox-one-ui='true']`: sharp `2px` corners, flat `#171717`/`#1F1F1F` charcoal Metro surfaces, luminous `3px` emerald/accent outer focus borders with `1.03x` pop, Profile Avatar + Gamertag flat underlined top ribbon, the signature Xbox One Dashboard (**Active/Recent Hero Tile + 2×2 quick-launch grid** + sharp horizontal strips), and a 5-tab flat-row **Xbox One Guide**.
+- **v0.0.9 Version & Documentation Alignment:** Bumped and synced all version strings across `package.json`, `package-lock.json`, `emulatorManager.ts`, `App.tsx`, `HomePage.tsx`, `scripts/installer-template/`, `docs/EXTERNAL-DRIVE-SETUP.md`, `AGENTS.md`, `README.md`, and `CHANGELOG.md`.
+
+---
+
 ## [0.0.8] — 2026-12-15
 
 ### Pass 1 — 60 FPS Performance Overhaul, Security Hardening, Multi-Profile System, Sleek Split-Prism Logo & Boot Flow

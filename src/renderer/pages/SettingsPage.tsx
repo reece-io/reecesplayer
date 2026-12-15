@@ -10,6 +10,7 @@ import {
   CloudSun,
   Compass,
   Cpu,
+  EyeOff,
   Film,
   FolderOpen,
   Gamepad2,
@@ -25,6 +26,7 @@ import {
   LayoutGrid,
   Loader2,
   Maximize2,
+  Minimize2,
   Minus,
   Monitor,
   MousePointerClick,
@@ -61,13 +63,16 @@ import {
   ConsolePlatform,
   FlushMissingRomsResult,
   FocusGlowIntensity,
-  GlassSurfaceStyle,
+  FullscreenSettings,
   HardwareProfileId,
   HardwareTierId,
   MusicLibrarySettings,
   NavTab,
+  ShadowDepthIntensity,
   StreamBookmark,
+  SurfaceMaterial,
   ThemeAccent,
+  TileBorderStyle,
   TileCornerStyle,
   UiScaleMode,
   VirtualCursorGlow,
@@ -85,6 +90,7 @@ import { GamepadLiveState } from '../hooks/useGamepadNavigation';
 import { useSystemStats } from '../hooks/useSystemStats';
 import { AmbientMood, BUILT_IN_MUSIC_TRACKS, uiAudio } from '../utils/uiAudio';
 import { CYBER_WALLPAPERS } from '../utils/cyberWallpapers';
+import { SOLAR_SYSTEM_CATALOG } from '../components/SolarSystemBackground';
 import { AnimatedHeading } from '../components/AnimatedHeading';
 import { ConsoleSlider } from '../components/ConsoleSlider';
 import { XboxButtonGlyph, XboxGlyphCombo, XboxGlyphType } from '../components/XboxButtonGlyph';
@@ -93,16 +99,21 @@ import { ControllerProfileSyncButton } from '../components/ControllerProfileSync
 
 export type SettingsSectionId =
   | 'appearance'
-  | 'hardware'
   | 'audio'
   | 'controller'
+  | 'fullscreen'
   | 'libraries'
   | 'streaming'
+  | 'hardware'
   | 'system';
 
 export type SettingsTargetId =
   | 'accent-theme'
+  | 'xbox-one-ui'
+  | 'surface-material'
+  | 'surface-depth'
   | 'background-engine'
+  | 'solar-systems'
   | 'cyber-wallpapers'
   | 'ps3-glass'
   | 'glass-surface'
@@ -111,6 +122,11 @@ export type SettingsTargetId =
   | 'ui-scale'
   | 'animation-intensity'
   | 'topbar-widgets'
+  | 'fullscreen-mode'
+  | 'fullscreen-launch'
+  | 'fullscreen-cursor'
+  | 'fullscreen-bars'
+  | 'fullscreen-awake'
   | 'detected-hardware'
   | 'hardware-profile'
   | 'performance-expectations'
@@ -145,6 +161,7 @@ interface SettingsPageProps {
   gamepadState: GamepadLiveState;
   xboxStatus: XboxSystemStatus | null;
   indexedGamesCount: number;
+  isFullscreen?: boolean;
   appVersion: string;
   reduceMotion?: boolean;
   initialSection?: SettingsSectionId | null;
@@ -155,6 +172,7 @@ interface SettingsPageProps {
   onUpdateSettings: (partial: Partial<AppSettings>) => Promise<void>;
   onSaveBookmarks: (bookmarks: StreamBookmark[]) => Promise<void>;
   onToggleAdBlock: (enabled: boolean) => Promise<void>;
+  onToggleFullscreen?: () => Promise<void> | void;
   onFlushMissingRoms: () => Promise<FlushMissingRomsResult>;
   onRefreshStatuses: () => Promise<void>;
   registerBackHandler?: (handler: (() => boolean) | null) => void;
@@ -202,6 +220,7 @@ const DYNAMIC_ACCENTS: Array<{
 
 const BG_PRESETS: Array<{
   id:
+    | 'solar-system'
     | 'silk-ribbons'
     | 'space-starfield'
     | 'synthwave-grid'
@@ -213,6 +232,13 @@ const BG_PRESETS: Array<{
   desc: string;
   preview: string;
 }> = [
+  {
+    id: 'solar-system',
+    label: 'Real Solar Systems',
+    desc: '4 real astronomical worlds with glowy stars & orbiting planets',
+    preview:
+      'radial-gradient(circle at 18% 50%, rgba(251,191,36,0.9) 0%, rgba(249,115,22,0.45) 18%, transparent 38%), radial-gradient(circle at 64% 44%, #38bdf8 0%, #1d4ed8 7%, transparent 11%), radial-gradient(circle at 82% 58%, #fde68a 0%, #b45309 6%, transparent 11%), linear-gradient(155deg, #020512 0%, #07142b 58%, #02040a 100%)',
+  },
   {
     id: 'silk-ribbons',
     label: 'Silk Ribbons',
@@ -275,10 +301,69 @@ const TILE_CORNER_OPTIONS: Array<{ id: TileCornerStyle; label: string; hint: str
   { id: 'pill-soft', label: 'Pill-Soft', hint: 'Extra soft' },
 ];
 
-const GLASS_STYLE_OPTIONS: Array<{ id: GlassSurfaceStyle; label: string; hint: string }> = [
-  { id: 'minimal', label: 'Minimal', hint: 'Dark & crisp' },
-  { id: 'smoked', label: 'Smoked Glass', hint: 'Balanced' },
-  { id: 'deep-frost', label: 'Deep Frost', hint: 'Heavy frost' },
+const SURFACE_MATERIALS: Array<{
+  id: SurfaceMaterial;
+  label: string;
+  badge: string;
+  desc: string;
+  swatch: string;
+}> = [
+  {
+    id: 'matte-obsidian',
+    label: 'Matte Obsidian',
+    badge: 'Non-Glass',
+    desc: 'Velvety matte dark anodized console finish with zero blur and crisp depth',
+    swatch: 'linear-gradient(155deg, #1b2230 0%, #0b0e16 100%)',
+  },
+  {
+    id: 'brushed-carbon',
+    label: 'Brushed Carbon',
+    badge: 'Non-Glass',
+    desc: 'Micro-textured carbon weave with sharp machined metallic bevel edges',
+    swatch:
+      'repeating-linear-gradient(135deg, rgba(255,255,255,0.08) 0 1px, transparent 1px 5px), linear-gradient(160deg, #1d2536 0%, #0b0f18 100%)',
+  },
+  {
+    id: 'ceramic-slate',
+    label: 'Ceramic Slate',
+    badge: 'Non-Glass',
+    desc: 'Sculpted satin-ceramic dark panels with soft top-lit architectural rim',
+    swatch: 'radial-gradient(ellipse at 50% 0%, rgba(255,255,255,0.16), transparent 65%), linear-gradient(165deg, #212b3d 0%, #0f1420 100%)',
+  },
+  {
+    id: 'oled-contrast',
+    label: 'Pure OLED Contrast',
+    badge: 'OLED Black',
+    desc: 'True pitch-black #000000 surfaces with razor-sharp high-contrast rims',
+    swatch: 'linear-gradient(150deg, #000000 0%, #05070c 100%)',
+  },
+  {
+    id: 'ps3-clear-glass',
+    label: 'PS3 Clear Glass',
+    badge: 'Reflective',
+    desc: 'Crystal-clear architectural glass with sharp diagonal reflections and etched headers',
+    swatch:
+      'linear-gradient(126deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.06) 28%, rgba(12,18,34,0.65) 100%)',
+  },
+  {
+    id: 'smoked-glass',
+    label: 'Smoked Studio Glass',
+    badge: 'Classic',
+    desc: 'Balanced dark translucent console surfaces tinted subtly by your accent color',
+    swatch: 'linear-gradient(155deg, rgba(56,189,248,0.22) 0%, rgba(14,19,32,0.92) 75%)',
+  },
+];
+
+const SHADOW_DEPTH_OPTIONS: Array<{ id: ShadowDepthIntensity; label: string; hint: string }> = [
+  { id: 'subtle', label: 'Subtle', hint: 'Light elevation' },
+  { id: 'console', label: 'Console Depth', hint: 'Layered shadows' },
+  { id: 'dramatic', label: 'Dramatic', hint: 'Deep floating lift' },
+];
+
+const TILE_BORDER_OPTIONS: Array<{ id: TileBorderStyle; label: string; hint: string }> = [
+  { id: 'clean', label: 'Clean', hint: 'Minimal hairline' },
+  { id: 'luminous', label: 'Luminous', hint: 'Accent rim glow' },
+  { id: 'beveled', label: 'Beveled', hint: 'Top-lit edge' },
 ];
 
 const UI_SCALE_OPTIONS: Array<{ id: UiScaleMode; label: string; hint: string }> = [
@@ -411,6 +496,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   gamepadState,
   xboxStatus,
   indexedGamesCount,
+  isFullscreen = false,
   appVersion,
   reduceMotion = false,
   initialSection,
@@ -421,6 +507,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onUpdateSettings,
   onSaveBookmarks,
   onToggleAdBlock,
+  onToggleFullscreen,
   onFlushMissingRoms,
   onRefreshStatuses,
   registerBackHandler,
@@ -490,9 +577,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [playingCustomTrackId, setPlayingCustomTrackId] = useState<string | null>(() =>
     uiAudio.getActiveCustomTrackId()
   );
+  const [playingBuiltInTrackId, setPlayingBuiltInTrackId] = useState<BuiltInMusicTrackId>(() =>
+    uiAudio.getActiveBuiltInTrackId()
+  );
 
   useEffect(() => {
-    return uiAudio.subscribeCustomTrackChange(setPlayingCustomTrackId);
+    const unsubCustom = uiAudio.subscribeCustomTrackChange(setPlayingCustomTrackId);
+    const unsubBuiltIn = uiAudio.subscribeBuiltInTrackChange(setPlayingBuiltInTrackId);
+    return () => {
+      unsubCustom();
+      unsubBuiltIn();
+    };
   }, []);
 
   const musicLib: MusicLibrarySettings = {
@@ -610,6 +705,30 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     HARDWARE_PROFILES[effectiveHardwareTier] ?? HARDWARE_PROFILES['balanced-1030'];
   const hwReport = telemetry.hardwareReport;
 
+  const activeMaterial: SurfaceMaterial =
+    settings.surfaceMaterial || (settings.ps3GlassMode ? 'ps3-clear-glass' : 'smoked-glass');
+  const activeMaterialLabel =
+    SURFACE_MATERIALS.find((m) => m.id === activeMaterial)?.label ?? 'Smoked Studio Glass';
+  const fsSettings: FullscreenSettings = settings.fullscreenSettings ?? {
+    launchInFullscreen: false,
+    autoHideCursor: true,
+    hideBarsInFullscreen: false,
+    keepScreenAwake: true,
+  };
+  const updateFullscreenSetting = <K extends keyof FullscreenSettings>(
+    key: K,
+    value: FullscreenSettings[K]
+  ) => {
+    uiAudio.playConfirm();
+    void onUpdateSettings({
+      fullscreenSettings: {
+        ...fsSettings,
+        [key]: value,
+      },
+    });
+  };
+
+  // Strictly ordered from Most Important → Least Important
   const categories: Array<{
     id: SettingsSectionId;
     label: string;
@@ -618,24 +737,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   }> = [
     {
       id: 'appearance',
-      label: 'Appearance & Themes',
-      subtitle: `${
-        settings.ps3GlassMode
-          ? 'Clear PS3 Glass'
-          : CYBER_WALLPAPERS.find((w) => w.id === settings.backgroundPreset)?.label ??
-            BG_PRESETS.find((b) => b.id === settings.backgroundPreset)?.label ??
-            'Custom'
-      } · ${settings.uiScale === 'tv-xl' ? 'Extra Large' : settings.uiScale === 'compact' ? 'Compact' : '10-Foot'}`,
+      label: 'Appearance & Display',
+      subtitle: `${activeMaterialLabel} · ${settings.uiScale === 'tv-xl' ? 'Extra Large' : settings.uiScale === 'compact' ? 'Compact' : '10-Foot'}`,
       icon: Palette,
-    },
-    {
-      id: 'hardware',
-      label: 'Hardware & Performance',
-      subtitle:
-        settings.hardwareProfile === 'auto'
-          ? `Auto · ${effectivePreset.shortLabel}`
-          : effectivePreset.label,
-      icon: Cpu,
     },
     {
       id: 'audio',
@@ -647,9 +751,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     },
     {
       id: 'controller',
-      label: 'Controller & Cursor',
+      label: 'Controller & Virtual Cursor',
       subtitle: `${gamepadState.connected ? 'Controller Ready' : 'Keyboard / Mouse'} · ${settings.virtualCursor.size.toUpperCase()}`,
       icon: Gamepad2,
+    },
+    {
+      id: 'fullscreen',
+      label: 'Fullscreen & Window',
+      subtitle: `${isFullscreen ? 'Fullscreen Active' : 'Windowed'} · ${fsSettings.keepScreenAwake ? 'Keep Awake ON' : 'Sleep Default'}`,
+      icon: Maximize2,
     },
     {
       id: 'libraries',
@@ -662,6 +772,15 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       label: 'Connected Streaming Sites',
       subtitle: `${bookmarks.length} Sites · Ad Shield ${settings.adBlockEnabled ? 'ON' : 'OFF'}`,
       icon: Globe,
+    },
+    {
+      id: 'hardware',
+      label: 'Hardware & Performance',
+      subtitle:
+        settings.hardwareProfile === 'auto'
+          ? `Auto · ${effectivePreset.shortLabel}`
+          : effectivePreset.label,
+      icon: Cpu,
     },
     {
       id: 'system',
@@ -942,10 +1061,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             transition={
               reduceMotion ? { duration: 0 } : { duration: 0.17, ease: [0.23, 1, 0.32, 1] }
             }
-            className="space-y-5"
+            className="space-y-6"
           >
             {/* ============================================================
-                SUB-PAGE 1: APPEARANCE & THEMES
+                SUB-PAGE 1: APPEARANCE & DISPLAY
                ============================================================ */}
             {activeSection === 'appearance' && (
               <>
@@ -953,9 +1072,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <AnimatedHeading
                     as="h2"
                     size="app"
-                    title="Appearance & Themes"
+                    title="Appearance & Display"
                     icon={<Palette className="h-6 w-6 text-slate-200" />}
-                    subtitle="Personalize your living-room color theme, glass reflections, animated backgrounds, and TV text size."
+                    subtitle="Choose your console material finish, shadow depth, color palette, wallpapers, and TV scale."
                     reduceMotion={reduceMotion}
                   />
                   <button
@@ -975,6 +1094,45 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     <span>{appearanceNotice}</span>
                   </div>
                 )}
+
+                {/* 0. 1-to-1 Xbox One UI Mode */}
+                <SectionPanel
+                  settingId="xbox-one-ui"
+                  title="Xbox One UI Mode"
+                  subtitle="Switch to an authentic 1-to-1 Xbox One Dashboard with sharp 2px corners, active Hero + 2x2 quick tile grid, emerald/accent focus rims, and Xbox One Guide."
+                  icon={<LayoutGrid className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                  action={
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        const next = !settings.xboxOneUiMode;
+                        if (next) uiAudio.playConfirm();
+                        else uiAudio.playBack();
+                        void onUpdateSettings({
+                          xboxOneUiMode: next,
+                          ...(next ? { classicUiMode: false } : {}),
+                        });
+                      }}
+                      className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
+                        settings.xboxOneUiMode && !settings.classicUiMode
+                          ? 'bg-[#F8FAFC] border-white text-slate-950'
+                          : 'glass-pill text-[#F8FAFC] hover:border-white/30'
+                      }`}
+                    >
+                      {settings.xboxOneUiMode && !settings.classicUiMode
+                        ? 'Xbox One UI ON'
+                        : 'Enable Xbox One UI'}
+                    </button>
+                  }
+                >
+                  <div className="text-xs lg:text-sm text-slate-300">
+                    {settings.xboxOneUiMode && !settings.classicUiMode
+                      ? '1-to-1 Xbox One Dashboard, flat Metro header, sharp 2px tiles, and tabbed Xbox One Guide are active. You can switch back anytime.'
+                      : 'Currently using the modern PS5 / Studio Console interface. Enable to transform every screen into an Xbox One experience.'}
+                  </div>
+                </SectionPanel>
 
                 {/* 1. Accent & Dynamic Themes */}
                 <SectionPanel
@@ -1060,48 +1218,189 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 2. PS3 Full Glass & Reflections */}
+                {/* 2. Console Surface Material (Non-Glass & Glass Finishes) */}
                 <SectionPanel
-                  settingId="ps3-glass"
-                  title="PS3 Clear Reflective Glass"
-                  subtitle="Crystal-clear dark-tinted architectural glass (zero frosted blur) with crisp specular top edges, diagonal reflections, and sharp etched header bars."
+                  settingId="surface-material"
+                  title="Console Surface Material"
+                  subtitle="Switch between matte, carbon, ceramic, pitch-black OLED, clear reflective PS3 glass, or smoked studio panels."
                   icon={<Gem className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
-                  action={
-                    <button
-                      type="button"
-                      data-nav-item
-                      onClick={() => {
-                        const next = !settings.ps3GlassMode;
-                        void onUpdateSettings({ ps3GlassMode: next });
-                        if (next) uiAudio.playConfirm();
-                        else uiAudio.playBack();
-                      }}
-                      className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
-                        settings.ps3GlassMode
-                          ? 'bg-[#F8FAFC] border-white text-slate-950'
-                          : 'glass-pill text-[#F8FAFC] hover:border-white/30'
-                      }`}
-                    >
-                      {settings.ps3GlassMode ? 'Clear Glass ON' : 'Enable Clear Glass'}
-                    </button>
-                  }
                 >
-                  <div className="rounded-2xl bg-[#07090e]/45 border border-white/12 px-4 py-3 text-xs lg:text-sm text-slate-200 flex items-center justify-between gap-3">
-                    <span>
-                      {settings.ps3GlassMode
-                        ? 'Clear architectural glass reflections, razor-thin white rims, and glass panel header bars are active so wallpapers shine through sharply.'
-                        : 'Standard studio panels are active. Turn on PS3 Clear Glass for sharp crystal transparency and crisp angled reflections without blur.'}
-                    </span>
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-mono uppercase shrink-0 ${
-                        settings.ps3GlassMode
-                          ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/35'
-                          : 'bg-white/10 text-slate-300'
-                      }`}
-                    >
-                      {settings.ps3GlassMode ? 'Active' : 'Off'}
-                    </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                    {SURFACE_MATERIALS.map((mat) => {
+                      const active = activeMaterial === mat.id;
+                      return (
+                        <button
+                          key={mat.id}
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playConfirm();
+                            void onUpdateSettings({
+                              surfaceMaterial: mat.id,
+                              ps3GlassMode: mat.id === 'ps3-clear-glass',
+                            });
+                          }}
+                          className={`console-tile text-left rounded-2xl overflow-hidden border ${
+                            active
+                              ? 'bg-white/[0.16] border-white/45 text-[#F8FAFC]'
+                              : 'bg-[#07090e]/60 border-white/12 text-slate-300 hover:border-white/30'
+                          }`}
+                        >
+                          <div
+                            className="h-14 w-full relative border-b border-white/12"
+                            style={{ background: mat.swatch }}
+                          >
+                            <span className="absolute top-2 left-2.5 px-2 py-0.5 rounded-md bg-black/60 border border-white/15 text-[10px] font-mono uppercase text-slate-200">
+                              {mat.badge}
+                            </span>
+                            {active && (
+                              <span className="absolute top-2 right-2.5 px-2 py-0.5 rounded-full bg-[#F8FAFC] text-slate-950 text-[10px] font-extrabold uppercase">
+                                Active
+                              </span>
+                            )}
+                          </div>
+                          <div className="p-3.5">
+                            <div className="text-sm font-extrabold text-[#F8FAFC]">{mat.label}</div>
+                            <div className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                              {mat.desc}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </SectionPanel>
+
+                {/* 2b. Depth, Shadows & Borders */}
+                <SectionPanel
+                  settingId="surface-depth"
+                  title="Depth, Shadows & Tile Borders"
+                  subtitle="Dial in how boldly panels and tiles float off the background."
+                  icon={<Layers className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <div className="text-xs font-mono uppercase tracking-[0.12em] text-slate-400">
+                        Shadow &amp; Depth Intensity
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {SHADOW_DEPTH_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playNavHorizontal();
+                              void onUpdateSettings({ shadowDepth: opt.id });
+                            }}
+                            className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                              (settings.shadowDepth || 'console') === opt.id
+                                ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                                : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                            }`}
+                          >
+                            <div className="text-sm font-bold">{opt.label}</div>
+                            <div className="text-xs text-slate-400">{opt.hint}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="text-xs font-mono uppercase tracking-[0.12em] text-slate-400">
+                        Tile Border Style
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {TILE_BORDER_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playNavHorizontal();
+                              void onUpdateSettings({ tileBorderStyle: opt.id });
+                            }}
+                            className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                              (settings.tileBorderStyle || 'beveled') === opt.id
+                                ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                                : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                            }`}
+                          >
+                            <div className="text-sm font-bold">{opt.label}</div>
+                            <div className="text-xs text-slate-400">{opt.hint}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </SectionPanel>
+
+                {/* 2a. Real Astronomical Solar Systems (4 Living Space Worlds) */}
+                <SectionPanel
+                  settingId="solar-systems"
+                  title="Real Solar Systems — Deep Space Worlds"
+                  subtitle="High-resolution moving space engine with glowy stars, atmospheric planet shading, rings, and 4 real astronomical systems."
+                  icon={<Globe className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {SOLAR_SYSTEM_CATALOG.map((sys) => {
+                      const active =
+                        settings.backgroundPreset === 'solar-system' &&
+                        (settings.solarSystemId || 'sol') === sys.id;
+                      return (
+                        <button
+                          key={sys.id}
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playConfirm();
+                            void onUpdateSettings({
+                              backgroundPreset: 'solar-system',
+                              solarSystemId: sys.id,
+                            });
+                          }}
+                          className={`console-tile text-left rounded-2xl overflow-hidden border ${
+                            active
+                              ? 'bg-white/[0.16] border-white/45 text-[#F8FAFC]'
+                              : 'bg-[#07090e]/60 border-white/12 text-slate-300 hover:border-white/30'
+                          }`}
+                        >
+                          <div
+                            className="h-24 w-full relative overflow-hidden border-b border-white/12"
+                            style={{ background: sys.preview }}
+                          >
+                            <span className="absolute top-2.5 left-3 px-2.5 py-0.5 rounded-full bg-black/60 border border-white/18 text-[10px] font-mono uppercase tracking-wider text-slate-100">
+                              {sys.starLabel}
+                            </span>
+                            {active && (
+                              <span className="absolute top-2.5 right-3 px-2.5 py-0.5 rounded-full bg-[#F8FAFC] text-slate-950 text-[10px] font-extrabold uppercase shadow-lg">
+                                Active
+                              </span>
+                            )}
+                            <div className="absolute bottom-2 left-3 right-3 text-[11px] font-mono text-slate-200/90 truncate drop-shadow">
+                              {sys.planetsSummary}
+                            </div>
+                          </div>
+                          <div className="p-3.5 space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="h-2.5 w-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: sys.accent }}
+                              />
+                              <span className="text-sm lg:text-[15px] font-extrabold text-[#F8FAFC] truncate">
+                                {sys.name}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-400 leading-relaxed">
+                              {sys.description}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </SectionPanel>
 
@@ -1294,38 +1593,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 4. Glass Surface Opacity & Blur */}
-                <SectionPanel
-                  settingId="glass-surface"
-                  title="Glass Surface Opacity & Blur"
-                  subtitle="Control how translucent or frosted panels look when PS3 Full Glass mode is off."
-                  icon={<Layers className="h-5 w-5" />}
-                  highlightedId={highlightedSettingId}
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {GLASS_STYLE_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-nav-item
-                        onClick={() => {
-                          uiAudio.playNavHorizontal();
-                          void onUpdateSettings({ glassStyle: opt.id });
-                        }}
-                        className={`console-btn text-left px-4 py-3 rounded-2xl border ${
-                          settings.glassStyle === opt.id
-                            ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
-                            : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
-                        }`}
-                      >
-                        <div className="text-sm font-bold">{opt.label}</div>
-                        <div className="text-xs text-slate-400">{opt.hint}</div>
-                      </button>
-                    ))}
-                  </div>
-                </SectionPanel>
-
-                {/* 5. Focus Glow Intensity */}
+                {/* 4. Focus Glow Intensity */}
                 <SectionPanel
                   settingId="focus-glow"
                   title="Focus Glow Intensity"
@@ -1516,6 +1784,163 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         ))}
                       </div>
                     </div>
+                  </div>
+                </SectionPanel>
+              </>
+            )}
+
+            {/* ============================================================
+                SUB-PAGE 4: FULLSCREEN & WINDOW
+               ============================================================ */}
+            {activeSection === 'fullscreen' && (
+              <>
+                <div className="glass-panel p-6 flex flex-wrap items-center justify-between gap-4">
+                  <AnimatedHeading
+                    as="h2"
+                    size="app"
+                    title="Fullscreen & Window"
+                    icon={<Maximize2 className="h-6 w-6 text-slate-200" />}
+                    subtitle="True OS-level fullscreen, display sleep protection, cursor auto-hide, and borderless bar visibility."
+                    reduceMotion={reduceMotion}
+                  />
+                  {onToggleFullscreen && (
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playConfirm();
+                        void onToggleFullscreen();
+                      }}
+                      className={`console-btn px-5 py-3 rounded-2xl text-sm font-extrabold border flex items-center gap-2 ${
+                        isFullscreen
+                          ? 'bg-[#F8FAFC] border-white text-slate-950'
+                          : 'glass-pill text-[#F8FAFC] hover:border-white/30'
+                      }`}
+                    >
+                      {isFullscreen ? (
+                        <Minimize2 className="h-4 w-4" />
+                      ) : (
+                        <Maximize2 className="h-4 w-4" />
+                      )}
+                      <span>{isFullscreen ? 'Exit Fullscreen Now' : 'Enter Fullscreen Now'}</span>
+                    </button>
+                  )}
+                </div>
+
+                <SectionPanel
+                  settingId="fullscreen-launch"
+                  title="Launch in Fullscreen Automatically"
+                  subtitle="Enter true OS-level fullscreen automatically whenever Reece's Player starts."
+                  icon={<Monitor className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                  action={
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() =>
+                        updateFullscreenSetting('launchInFullscreen', !fsSettings.launchInFullscreen)
+                      }
+                      className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
+                        fsSettings.launchInFullscreen
+                          ? 'bg-[#F8FAFC] border-white text-slate-950'
+                          : 'glass-pill text-[#F8FAFC] hover:border-white/30'
+                      }`}
+                    >
+                      {fsSettings.launchInFullscreen ? 'Auto-Launch ON' : 'Auto-Launch OFF'}
+                    </button>
+                  }
+                >
+                  <div className="text-xs lg:text-sm text-slate-300">
+                    {fsSettings.launchInFullscreen
+                      ? 'Reece’s Player will launch straight into full-screen TV mode.'
+                      : 'Starts in a resizable borderless desktop window (press F11 anytime for fullscreen).'}
+                  </div>
+                </SectionPanel>
+
+                <SectionPanel
+                  settingId="fullscreen-cursor"
+                  title="Auto-Hide Mouse Cursor in Fullscreen"
+                  subtitle="Hides the Windows pointer after 2.5 seconds of inactivity in fullscreen."
+                  icon={<MousePointerClick className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                  action={
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() =>
+                        updateFullscreenSetting('autoHideCursor', !fsSettings.autoHideCursor)
+                      }
+                      className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
+                        fsSettings.autoHideCursor
+                          ? 'bg-[#F8FAFC] border-white text-slate-950'
+                          : 'glass-pill text-[#F8FAFC] hover:border-white/30'
+                      }`}
+                    >
+                      {fsSettings.autoHideCursor ? 'Auto-Hide ON' : 'Auto-Hide OFF'}
+                    </button>
+                  }
+                >
+                  <div className="text-xs lg:text-sm text-slate-300">
+                    Pointer reappears instantly as soon as you move your mouse.
+                  </div>
+                </SectionPanel>
+
+                <SectionPanel
+                  settingId="fullscreen-bars"
+                  title="Hide Top & Bottom Bars in Fullscreen"
+                  subtitle="Ultra-clean borderless console view; press Xbox Guide or move to the top edge anytime."
+                  icon={<EyeOff className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                  action={
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() =>
+                        updateFullscreenSetting(
+                          'hideBarsInFullscreen',
+                          !fsSettings.hideBarsInFullscreen
+                        )
+                      }
+                      className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
+                        fsSettings.hideBarsInFullscreen
+                          ? 'bg-[#F8FAFC] border-white text-slate-950'
+                          : 'glass-pill text-[#F8FAFC] hover:border-white/30'
+                      }`}
+                    >
+                      {fsSettings.hideBarsInFullscreen ? 'Hide Bars ON' : 'Hide Bars OFF'}
+                    </button>
+                  }
+                >
+                  <div className="text-xs lg:text-sm text-slate-300">
+                    Keep your 4K TV edge-to-edge while keeping all apps one Guide press away.
+                  </div>
+                </SectionPanel>
+
+                <SectionPanel
+                  settingId="fullscreen-awake"
+                  title="Keep Screen Awake in Fullscreen"
+                  subtitle="Prevents Windows from dimming or sleeping your TV during movies, streams, or games."
+                  icon={<Sun className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                  action={
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() =>
+                        updateFullscreenSetting('keepScreenAwake', !fsSettings.keepScreenAwake)
+                      }
+                      className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
+                        fsSettings.keepScreenAwake
+                          ? 'bg-[#F8FAFC] border-white text-slate-950'
+                          : 'glass-pill text-[#F8FAFC] hover:border-white/30'
+                      }`}
+                    >
+                      {fsSettings.keepScreenAwake ? 'Keep Awake ON' : 'Keep Awake OFF'}
+                    </button>
+                  }
+                >
+                  <div className="text-xs lg:text-sm text-slate-300">
+                    Automatically releases sleep lock as soon as you exit fullscreen or close the app.
                   </div>
                 </SectionPanel>
               </>
@@ -1870,15 +2295,69 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     </button>
                   }
                 >
-                  <div className="text-xs lg:text-sm text-slate-300">
-                    {settings.ambientAudioEnabled
-                      ? musicLib.sourceMode === 'custom-library' && musicLib.tracks.length > 0
-                        ? `Playing your open-source / local music library (${musicLib.tracks.length} track${musicLib.tracks.length === 1 ? '' : 's'}).`
-                        : `Playing built-in soundtrack: ${
-                            BUILT_IN_MUSIC_TRACKS.find((t) => t.id === musicLib.builtInTrack)
-                              ?.title ?? 'Morning Horizon'
-                          }.`
-                      : 'Background console music is currently off. Turn it on to enjoy calm, cheerful multi-instrument songs or custom open-source tracks.'}
+                  <div className="space-y-3">
+                    <div className="text-xs lg:text-sm text-slate-300">
+                      {settings.ambientAudioEnabled
+                        ? musicLib.sourceMode === 'custom-library' && musicLib.tracks.length > 0
+                          ? `Playing your open-source / local music library (${musicLib.tracks.length} track${musicLib.tracks.length === 1 ? '' : 's'}) with smooth fade-in.`
+                          : `Playing built-in soundtrack: ${
+                              BUILT_IN_MUSIC_TRACKS.find(
+                                (t) =>
+                                  t.id ===
+                                  (musicLib.cycleMenuMusic
+                                    ? playingBuiltInTrackId
+                                    : musicLib.builtInTrack)
+                              )?.title ?? 'Morning Horizon'
+                            }${musicLib.cycleMenuMusic ? ' · Auto-cycling every ~2.5 min' : ''}.`
+                        : 'Background console music is currently off. Turn it on to enjoy calm, cheerful multi-instrument songs, Minecraft-inspired felt piano, or your own tracks.'}
+                    </div>
+
+                    {/* Cycle Through All Menu Music Toggle + Next Song Skip */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#07090e]/55 border border-white/12">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-sm font-extrabold text-[#F8FAFC] flex items-center gap-2">
+                          <Repeat className="h-4 w-4 text-sky-300 shrink-0" />
+                          <span>Cycle Through All Menu Music</span>
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          Automatically crossfades smoothly every ~2.5 minutes across all 7 musical
+                          built-in soundtracks{musicLib.tracks.length > 0 ? ` + ${musicLib.tracks.length} local tracks` : ''} (skips continuous ambient drone).
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {musicLib.cycleMenuMusic && settings.ambientAudioEnabled && !settings.classicUiMode && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playTabSwitch();
+                              uiAudio.advanceCycleTrack();
+                            }}
+                            className="console-btn glass-pill px-3.5 py-2 rounded-xl text-xs font-bold text-[#F8FAFC] flex items-center gap-1.5"
+                          >
+                            <SkipForward className="h-3.5 w-3.5" />
+                            <span>Next Song</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            const nextCycle = !musicLib.cycleMenuMusic;
+                            if (nextCycle) uiAudio.playConfirm();
+                            else uiAudio.playBack();
+                            void updateMusicLibrary({ cycleMenuMusic: nextCycle }, nextCycle);
+                          }}
+                          className={`console-btn px-4 py-2 rounded-xl text-xs lg:text-sm font-extrabold border ${
+                            musicLib.cycleMenuMusic
+                              ? 'bg-[#F8FAFC] border-white text-slate-950'
+                              : 'glass-pill text-[#F8FAFC] hover:border-white/30'
+                          }`}
+                        >
+                          {musicLib.cycleMenuMusic ? 'Cycle ON' : 'Cycle OFF'}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </SectionPanel>
 
@@ -1886,14 +2365,17 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <SectionPanel
                   settingId="music-soundtracks"
                   title="Built-In Console Soundtracks"
-                  subtitle="Structured, peaceful, uplifting multi-instrument compositions tuned warmly to 432Hz — pick any song to listen right away."
+                  subtitle="7 peaceful, uplifting multi-instrument compositions — including Minecraft-inspired felt piano & lush poly-synths — plus Pure 432Hz Sanctuary."
                   icon={<Sparkles className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
                 >
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {BUILT_IN_MUSIC_TRACKS.map((track) => {
+                      const effectiveBuiltInId = musicLib.cycleMenuMusic
+                        ? playingBuiltInTrackId
+                        : musicLib.builtInTrack;
                       const isSelected =
-                        musicLib.sourceMode === 'built-in' && musicLib.builtInTrack === track.id;
+                        musicLib.sourceMode === 'built-in' && effectiveBuiltInId === track.id;
                       const isPlaying =
                         isSelected && settings.ambientAudioEnabled && !settings.classicUiMode;
                       return (
@@ -2123,7 +2605,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     <div className="rounded-2xl bg-[#07090e]/45 border border-white/10 p-4 text-xs lg:text-sm text-slate-300">
                       No local tracks added yet. Use <strong>Add Tracks</strong> or{' '}
                       <strong>Choose Folder</strong> above to load royalty-free or open-source
-                      music (MP3, OGG, WAV, FLAC, M4A) — or enjoy the 4 built-in multi-instrument
+                      music (MP3, OGG, WAV, FLAC, M4A) — or enjoy the 7 built-in multi-instrument
                       songs above.
                     </div>
                   )}
@@ -3366,7 +3848,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       data-nav-item
                       onClick={() => {
                         const next = !settings.classicUiMode;
-                        void onUpdateSettings({ classicUiMode: next });
+                        void onUpdateSettings({
+                          classicUiMode: next,
+                          ...(next ? { xboxOneUiMode: false } : {}),
+                        });
                         if (!next) uiAudio.playConfirm();
                       }}
                       className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${

@@ -59,7 +59,20 @@
   --glass-pill-bottom: rgba(12, 15, 24, 0.6);
   --radius-panel: 24px;
   --radius-tile: 16px;
-  --rail-focus-scale: 1.04;
+  --rail-focus-scale: 1.045;
+  --console-panel-shadow:
+    0 22px 46px -14px rgba(0, 0, 0, 0.84),
+    0 8px 18px -6px rgba(0, 0, 0, 0.68),
+    0 1px 3px rgba(0, 0, 0, 0.8);
+  --console-tile-shadow:
+    0 18px 38px -12px rgba(0, 0, 0, 0.85),
+    0 6px 14px -4px rgba(0, 0, 0, 0.72);
+  --console-bevel-inset:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.3),
+    inset 1px 0 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.58);
+  --console-tile-border: rgba(255, 255, 255, 0.2);
+  --console-tile-extra-glow: 0 0 0 0 transparent;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -146,6 +159,61 @@ html[data-ui-scale='tv-xl'] {
 [data-tile-corners='pill-soft'] {
   --radius-panel: 32px;
   --radius-tile: 24px;
+}
+
+/* Shadow & Depth Intensity */
+[data-shadow-depth='subtle'] {
+  --console-panel-shadow:
+    0 10px 22px -12px rgba(0, 0, 0, 0.66),
+    0 3px 8px -2px rgba(0, 0, 0, 0.48);
+  --console-tile-shadow:
+    0 10px 22px -10px rgba(0, 0, 0, 0.68),
+    0 3px 8px -2px rgba(0, 0, 0, 0.52);
+}
+
+[data-shadow-depth='console'] {
+  --console-panel-shadow:
+    0 22px 46px -14px rgba(0, 0, 0, 0.84),
+    0 8px 18px -6px rgba(0, 0, 0, 0.68),
+    0 1px 3px rgba(0, 0, 0, 0.8);
+  --console-tile-shadow:
+    0 18px 38px -12px rgba(0, 0, 0, 0.85),
+    0 6px 14px -4px rgba(0, 0, 0, 0.72);
+}
+
+[data-shadow-depth='dramatic'] {
+  --console-panel-shadow:
+    0 32px 68px -14px rgba(0, 0, 0, 0.94),
+    0 14px 28px -6px rgba(0, 0, 0, 0.84),
+    0 0 34px -12px var(--accent-glow);
+  --console-tile-shadow:
+    0 26px 54px -12px rgba(0, 0, 0, 0.94),
+    0 10px 22px -4px rgba(0, 0, 0, 0.82),
+    0 0 24px -10px var(--accent-glow);
+}
+
+/* Tile Border Styles */
+[data-tile-border='clean'] {
+  --console-tile-border: rgba(255, 255, 255, 0.14);
+  --console-bevel-inset: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --console-tile-extra-glow: 0 0 0 0 transparent;
+}
+
+[data-tile-border='luminous'] {
+  --console-tile-border: var(--accent-border-tint);
+  --console-bevel-inset:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.34),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --console-tile-extra-glow: 0 0 22px -10px var(--accent-glow);
+}
+
+[data-tile-border='beveled'] {
+  --console-tile-border: rgba(255, 255, 255, 0.22);
+  --console-bevel-inset:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.36),
+    inset 1px 0 0 rgba(255, 255, 255, 0.12),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.62);
+  --console-tile-extra-glow: 0 0 0 0 transparent;
 }
 
 /* Focus Glow Intensity */
@@ -417,24 +485,23 @@ body,
 }
 
 /* =========================================================================
-   ACCENT-TINTED TRANSLUCENT SURFACES (ZERO STACKED BACKDROP-FILTER STALLS!)
-   Lightweight studio glass for scrolling cards/tiles; backdrop-filter reserved
-   strictly for top-level overlays, headers, footers & PS3 liquid glass panels.
+   CONSOLE-GRADE DEPTH, SHADOWS & 6 SURFACE MATERIALS (60 FPS SAFE)
    ========================================================================= */
 .glass-panel {
   position: relative;
   background:
     linear-gradient(150deg, var(--accent-tint-top) 0%, var(--accent-tint-bottom) 48%, transparent 100%),
-    linear-gradient(165deg, rgba(19, 25, 38, 0.82), rgba(10, 14, 22, 0.9));
-  border: 1px solid var(--accent-border-tint);
+    linear-gradient(168deg, rgba(22, 29, 44, 0.88), rgba(10, 14, 22, 0.94));
+  border: 1px solid var(--console-tile-border);
   border-radius: var(--radius-panel);
   box-shadow:
-    0 16px 36px -16px rgba(0, 0, 0, 0.72),
-    inset 0 1px 0 var(--console-specular);
+    var(--console-panel-shadow),
+    var(--console-tile-extra-glow),
+    var(--console-bevel-inset);
   contain: layout style;
 }
 
-/* Reserve GPU backdrop-filter blur strictly for top-level modal/drawer overlays */
+/* Reserve GPU backdrop-filter blur strictly for top-level modal/drawer overlays (smoked-glass default) */
 [data-nav-overlay='true'] .glass-panel,
 .glass-overlay-surface {
   background:
@@ -447,9 +514,135 @@ body,
 .glass-pill {
   background:
     linear-gradient(135deg, var(--accent-tint-top) 0%, transparent 72%),
-    linear-gradient(180deg, rgba(24, 30, 44, 0.78), rgba(13, 17, 27, 0.86));
-  border: 1px solid var(--accent-border-tint);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    linear-gradient(180deg, rgba(26, 33, 49, 0.86), rgba(13, 17, 27, 0.92));
+  border: 1px solid var(--console-tile-border);
+  box-shadow:
+    0 10px 22px -10px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+/* MATERIAL 1: MATTE OBSIDIAN — Velvety anodized dark console finish, zero blur */
+[data-surface-material='matte-obsidian'] .glass-panel:not(.console-tile),
+[data-surface-material='matte-obsidian'] [data-nav-overlay='true'] .glass-panel {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, transparent 24%),
+    linear-gradient(168deg, #131823 0%, #0b0e16 100%);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+[data-surface-material='matte-obsidian'] .glass-pill {
+  background: linear-gradient(180deg, #1a202e 0%, #10141f 100%);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+[data-surface-material='matte-obsidian'] header,
+[data-surface-material='matte-obsidian'] footer {
+  background: #090c13 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+/* MATERIAL 2: BRUSHED CARBON — Micro-textured carbon weave & machined metallic bevels */
+[data-surface-material='brushed-carbon'] .glass-panel:not(.console-tile),
+[data-surface-material='brushed-carbon'] [data-nav-overlay='true'] .glass-panel {
+  background:
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.032) 0px,
+      rgba(255, 255, 255, 0.032) 1px,
+      transparent 1px,
+      transparent 5px
+    ),
+    repeating-linear-gradient(
+      45deg,
+      rgba(0, 0, 0, 0.24) 0px,
+      rgba(0, 0, 0, 0.24) 1px,
+      transparent 1px,
+      transparent 5px
+    ),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.08) 0%, transparent 32%),
+    linear-gradient(170deg, #161c28 0%, #0a0e16 100%);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(226, 232, 240, 0.22);
+}
+
+[data-surface-material='brushed-carbon'] .glass-pill {
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 4px),
+    linear-gradient(180deg, #1d2433 0%, #10141f 100%);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(226, 232, 240, 0.24);
+}
+
+[data-surface-material='brushed-carbon'] header,
+[data-surface-material='brushed-carbon'] footer {
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.028) 0 1px, transparent 1px 5px),
+    #0b0f18 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(226, 232, 240, 0.18) !important;
+}
+
+/* MATERIAL 3: CERAMIC SLATE — Sculpted satin-ceramic architectural surfaces */
+[data-surface-material='ceramic-slate'] .glass-panel:not(.console-tile),
+[data-surface-material='ceramic-slate'] [data-nav-overlay='true'] .glass-panel {
+  background:
+    radial-gradient(ellipse 90% 40% at 50% 0%, rgba(255, 255, 255, 0.09), transparent 68%),
+    linear-gradient(165deg, #1c2434 0%, #121825 58%, #0d121d 100%);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(226, 232, 240, 0.22);
+}
+
+[data-surface-material='ceramic-slate'] .glass-pill {
+  background: linear-gradient(180deg, #252f42 0%, #161d2c 100%);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(226, 232, 240, 0.24);
+}
+
+[data-surface-material='ceramic-slate'] header,
+[data-surface-material='ceramic-slate'] footer {
+  background: linear-gradient(180deg, #161d2b 0%, #0f141f 100%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(226, 232, 240, 0.18) !important;
+}
+
+/* MATERIAL 4: PURE OLED CONTRAST — Deep pitch-black #000000 with razor-sharp luminous borders */
+[data-surface-material='oled-contrast'] .glass-panel:not(.console-tile),
+[data-surface-material='oled-contrast'] [data-nav-overlay='true'] .glass-panel {
+  background: #000000 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow:
+    0 20px 44px -10px rgba(0, 0, 0, 0.96),
+    0 0 22px -10px var(--accent-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+[data-surface-material='oled-contrast'] .glass-pill {
+  background: #040508 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+[data-surface-material='oled-contrast'] header,
+[data-surface-material='oled-contrast'] footer {
+  background: #000000 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
 }
 
 /* Off-screen content-visibility skipping for silky 60 FPS vertical scrolling */
@@ -754,6 +947,17 @@ svg.lucide {
   z-index: 20;
 }
 
+/* Active text-editing mode ring (entered via A or pointer click; exited cleanly via B / Enter / Esc) */
+[data-nav-item][data-nav-editing='true'] {
+  border-color: var(--accent-primary) !important;
+  background-color: rgba(6, 10, 20, 0.94) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 0 0 2.5px var(--accent-primary),
+    0 0 0 7px var(--accent-tint-top),
+    0 0 28px -2px var(--accent-glow) !important;
+}
+
 .console-btn {
   min-height: 44px;
 }
@@ -769,6 +973,11 @@ svg.lucide {
 
 .console-tile {
   border-radius: var(--radius-tile);
+  border-color: var(--console-tile-border);
+  box-shadow:
+    var(--console-tile-shadow),
+    var(--console-tile-extra-glow),
+    var(--console-bevel-inset);
   transition:
     transform 165ms var(--ease-out),
     border-color 150ms ease,
@@ -778,7 +987,7 @@ svg.lucide {
 
 .console-tile:focus-visible,
 .console-tile[data-nav-focused='true'] {
-  transform: scale(var(--rail-focus-scale)) translateY(-3px);
+  transform: scale(var(--rail-focus-scale)) translateY(-4px);
   will-change: transform;
 }
 
@@ -947,6 +1156,71 @@ svg.lucide {
   will-change: transform;
 }
 
+@keyframes cyber-beam-sweep {
+  0% {
+    transform: translate3d(-45vw, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.72;
+  }
+  52% {
+    opacity: 0.45;
+  }
+  82% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(135vw, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes cyber-aura-pulse {
+  0% {
+    transform: scale(1) translate3d(0%, 0%, 0);
+    opacity: 0.52;
+  }
+  50% {
+    transform: scale(1.07) translate3d(0%, -1.5%, 0);
+    opacity: 0.92;
+  }
+  100% {
+    transform: scale(1) translate3d(0%, 0%, 0);
+    opacity: 0.52;
+  }
+}
+
+@keyframes obsidian-spotlight-drift {
+  0% {
+    transform: translate3d(-6%, 0%, 0) scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(6%, 3%, 0) scale(1.08);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(-6%, 0%, 0) scale(1);
+    opacity: 0.55;
+  }
+}
+
+.cyber-beam-sweep {
+  animation: cyber-beam-sweep 24s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.cyber-aura-pulse {
+  animation: cyber-aura-pulse 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.obsidian-spotlight-drift {
+  animation: obsidian-spotlight-drift 26s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 [data-bg-paused='true'] .ps5-ribbon-motion-a,
 [data-bg-paused='true'] .ps5-ribbon-motion-b,
 [data-bg-paused='true'] .ps5-ribbon-motion-c,
@@ -954,13 +1228,171 @@ svg.lucide {
 [data-bg-paused='true'] .aurora-curtain-a,
 [data-bg-paused='true'] .aurora-curtain-b,
 [data-bg-paused='true'] .cyber-wallpaper-motion,
+[data-bg-paused='true'] .cyber-beam-sweep,
+[data-bg-paused='true'] .cyber-aura-pulse,
+[data-bg-paused='true'] .obsidian-spotlight-drift,
 [data-reduce-motion='true'] .ps5-ribbon-motion-a,
 [data-reduce-motion='true'] .ps5-ribbon-motion-b,
 [data-reduce-motion='true'] .ps5-ribbon-motion-c,
 [data-reduce-motion='true'] .synthwave-grid-plane,
 [data-reduce-motion='true'] .aurora-curtain-a,
 [data-reduce-motion='true'] .aurora-curtain-b,
-[data-reduce-motion='true'] .cyber-wallpaper-motion {
+[data-reduce-motion='true'] .cyber-wallpaper-motion,
+[data-reduce-motion='true'] .cyber-beam-sweep,
+[data-reduce-motion='true'] .cyber-aura-pulse,
+[data-reduce-motion='true'] .obsidian-spotlight-drift {
   animation: none !important;
   will-change: auto;
+}
+
+/* =========================================================================
+   1-TO-1 XBOX ONE DASHBOARD VISUAL LANGUAGE ([data-xbox-one-ui='true'])
+   Sharp 2px corners, flat charcoal #171717/#1F1F1F tiles, Segoe UI type,
+   & signature 3px luminous emerald/accent outer focus rim with 1.03x pop.
+   ========================================================================= */
+[data-xbox-one-ui='true'] {
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  --radius-panel: 2px;
+  --radius-tile: 2px;
+  --rail-focus-scale: 1.03;
+  --console-bg: #101010;
+  --console-focus-ring: var(--accent-primary);
+  --console-focus-halo: var(--accent-glow);
+  --console-focus-glow: var(--accent-glow);
+}
+
+[data-xbox-one-ui='true'][data-accent='console-ice'] {
+  --accent-primary: #22c55e;
+  --accent-secondary: #107c10;
+  --accent-tint-top: rgba(16, 124, 16, 0.24);
+  --accent-tint-bottom: rgba(23, 23, 23, 0.65);
+  --accent-border-tint: rgba(34, 197, 94, 0.52);
+  --accent-glow: rgba(34, 197, 94, 0.44);
+}
+
+[data-xbox-one-ui='true'] .glass-panel:not(.console-tile),
+[data-xbox-one-ui='true'] [data-nav-overlay='true'] .glass-panel {
+  border-radius: 2px !important;
+  background: rgba(23, 23, 23, 0.92) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.88);
+}
+
+[data-xbox-one-ui='true'] .glass-panel:not(.console-tile)::before {
+  display: none !important;
+}
+
+[data-xbox-one-ui='true'] .settings-panel-header {
+  margin: 0 0 0.25rem 0 !important;
+  padding: 0 0 0.75rem 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: none !important;
+}
+
+[data-xbox-one-ui='true'] .glass-pill {
+  border-radius: 2px !important;
+  background: rgba(31, 31, 31, 0.94) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.78);
+}
+
+[data-xbox-one-ui='true'] header,
+[data-xbox-one-ui='true'] footer {
+  background: rgba(16, 16, 16, 0.92) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  box-shadow: none !important;
+}
+
+[data-xbox-one-ui='true'] .console-btn,
+[data-xbox-one-ui='true'] .console-tile,
+[data-xbox-one-ui='true'] .xb1-tile,
+[data-xbox-one-ui='true'] .rounded-lg,
+[data-xbox-one-ui='true'] .rounded-xl,
+[data-xbox-one-ui='true'] .rounded-2xl,
+[data-xbox-one-ui='true'] .rounded-3xl {
+  border-radius: 2px !important;
+}
+
+[data-xbox-one-ui='true'] .console-tile,
+[data-xbox-one-ui='true'] .xb1-tile {
+  background-color: rgba(26, 26, 26, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.82);
+}
+
+[data-xbox-one-ui='true'] [data-nav-item]:focus-visible,
+[data-xbox-one-ui='true'] [data-nav-item][data-nav-focused='true'] {
+  outline: 3px solid var(--accent-primary) !important;
+  outline-offset: 2px;
+  border-color: rgba(255, 255, 255, 0.94) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.42),
+    0 0 22px -2px var(--accent-glow),
+    0 14px 28px -8px rgba(0, 0, 0, 0.9) !important;
+}
+
+[data-xbox-one-ui='true'] .console-btn:focus-visible,
+[data-xbox-one-ui='true'] .console-btn[data-nav-focused='true'],
+[data-xbox-one-ui='true'] .console-tile:focus-visible,
+[data-xbox-one-ui='true'] .console-tile[data-nav-focused='true'],
+[data-xbox-one-ui='true'] .xb1-tile:focus-visible,
+[data-xbox-one-ui='true'] .xb1-tile[data-nav-focused='true'] {
+  transform: scale(1.03) !important;
+}
+
+[data-xbox-one-ui='true'][data-reduce-motion='true'] .console-btn:focus-visible,
+[data-xbox-one-ui='true'][data-reduce-motion='true'] .console-btn[data-nav-focused='true'],
+[data-xbox-one-ui='true'][data-reduce-motion='true'] .console-tile:focus-visible,
+[data-xbox-one-ui='true'][data-reduce-motion='true'] .console-tile[data-nav-focused='true'],
+[data-xbox-one-ui='true'][data-reduce-motion='true'] .xb1-tile:focus-visible,
+[data-xbox-one-ui='true'][data-reduce-motion='true'] .xb1-tile[data-nav-focused='true'] {
+  transform: none !important;
+}
+
+/* Xbox One Guide stacked rows: flat dark charcoal + crisp left accent bar on focus */
+[data-xbox-one-ui='true'] .xb1-guide-row {
+  position: relative;
+  border-radius: 2px !important;
+  background: rgba(31, 31, 31, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background-color 120ms ease, transform 140ms var(--ease-out);
+}
+
+[data-xbox-one-ui='true'] .xb1-guide-row[data-nav-focused='true'],
+[data-xbox-one-ui='true'] .xb1-guide-row:focus-visible {
+  background: rgba(45, 45, 45, 0.98) !important;
+  transform: scale(1.015) !important;
+}
+
+[data-xbox-one-ui='true'] .xb1-guide-row[data-nav-focused='true']::before,
+[data-xbox-one-ui='true'] .xb1-guide-row:focus-visible::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--accent-primary);
+}
+
+@keyframes xb1-focus-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+[data-xbox-one-ui='true']:not([data-reduce-motion='true']) .xb1-focus-accent-pulse {
+  animation: xb1-focus-glow-pulse 1.9s ease-in-out infinite;
 }

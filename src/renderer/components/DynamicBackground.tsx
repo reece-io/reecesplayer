@@ -4,12 +4,15 @@ import {
   BackgroundPreset,
   HardwareTierId,
   NavTab,
+  SolarSystemId,
 } from '@shared/types';
 import { HARDWARE_PROFILES } from '@shared/defaults';
 import { getCyberWallpaper } from '../utils/cyberWallpapers';
+import { SolarSystemBackground } from './SolarSystemBackground';
 
 interface DynamicBackgroundProps {
   preset: BackgroundPreset;
+  solarSystemId?: SolarSystemId;
   customWallpaperPath: string | null;
   customWallpaperType: 'image' | 'video' | null;
   blur: number;
@@ -259,6 +262,7 @@ const CanvasBackgroundEngine: React.FC<{
 
 const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
   preset,
+  solarSystemId = 'sol',
   customWallpaperPath,
   customWallpaperType,
   blur,
@@ -311,7 +315,18 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
       data-bg-paused={paused ? 'true' : 'false'}
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#07090e]"
     >
-      {/* Cyber & Sci-Fi 4K Crisp Architectural Wallpapers */}
+      {/* Real Astronomical Solar Systems (4 High-Res Moving Space Worlds) */}
+      {preset === 'solar-system' && (
+        <SolarSystemBackground
+          systemId={solarSystemId}
+          animate={shouldAnimate}
+          particleBudget={tierPreset.particleBudget}
+          lowSpec={isLowSpec}
+          glowFactor={glowFactor}
+        />
+      )}
+
+      {/* Cyber & Sci-Fi 4K Crisp Architectural Wallpapers (with Dynamic GPU Light-Beam & Shimmer) */}
       {cyberWallpaper && (
         <div className="absolute inset-0 overflow-hidden">
           <img
@@ -322,17 +337,39 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
               shouldAnimate ? 'cyber-wallpaper-motion' : ''
             }`}
             style={{
-              opacity: Math.min(0.96, 0.72 + glowFactor * 0.28),
+              opacity: Math.min(0.96, 0.74 + glowFactor * 0.24),
             }}
           />
-          <div className="absolute inset-0 bg-[#050811]/24" />
+          {shouldAnimate && (
+            <>
+              {/* Subtle volumetric atmospheric aura breathing */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-12 cyber-aura-pulse"
+                style={{
+                  background: `radial-gradient(ellipse 68% 42% at 50% 24%, ${cyberWallpaper.accent}28, transparent 70%)`,
+                }}
+              />
+              {/* Slow diagonal GPU-composited specular light-beam sweep */}
+              {!isLowSpec && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-[-25%] w-[36vw] cyber-beam-sweep"
+                  style={{
+                    background: `linear-gradient(90deg, transparent 0%, ${cyberWallpaper.accent}1a 42%, rgba(248,250,252,0.12) 52%, ${cyberWallpaper.accent}12 64%, transparent 100%)`,
+                  }}
+                />
+              )}
+            </>
+          )}
+          <div className="absolute inset-0 bg-[#050811]/22" />
         </div>
       )}
 
       {/* Mode 8: Custom Image or Video Wallpaper */}
       {preset === 'custom' && customWallpaperPath && (
         <div
-          className="absolute inset-0"
+          className="absolute inset-0 overflow-hidden"
           style={{
             filter: `blur(${Math.min(isLowSpec ? 12 : 34, blur)}px)`,
             transform: 'scale(1.04)',
@@ -352,7 +389,9 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
               src={`local-media://file?path=${encodeURIComponent(customWallpaperPath)}`}
               alt=""
               aria-hidden="true"
-              className="w-full h-full object-cover opacity-52"
+              className={`w-full h-full object-cover opacity-52 ${
+                shouldAnimate ? 'cyber-wallpaper-motion' : ''
+              }`}
             />
           )}
           <div className="absolute inset-0 bg-[#07090e]/58" />
@@ -360,7 +399,7 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
       )}
 
       {/* GPU-Friendly Built-In Background Engines */}
-      {preset !== 'custom' && !cyberWallpaper && (
+      {preset !== 'custom' && preset !== 'solar-system' && !cyberWallpaper && (
         <div
           className="absolute -inset-8"
           style={{
@@ -444,7 +483,9 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
               />
               {/* Warm Retro Horizon Glow */}
               <div
-                className="absolute left-1/2 top-[46%] -translate-x-1/2 -translate-y-1/2 h-64 w-[62vw] rounded-full"
+                className={`absolute left-1/2 top-[46%] -translate-x-1/2 -translate-y-1/2 h-64 w-[62vw] rounded-full ${
+                  shouldAnimate ? 'cyber-aura-pulse' : ''
+                }`}
                 style={{
                   background: `radial-gradient(ellipse, ${primaryTint}42 0%, rgba(236,72,153,0.22) 46%, transparent 74%)`,
                   filter: `blur(${Math.round(ribbonBlurPx * 0.85)}px)`,
@@ -559,15 +600,26 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
             </>
           )}
 
-          {/* Mode 7: Obsidian Minimal (Ultra-clean studio dark gradient) */}
+          {/* Mode 7: Obsidian Minimal (Ultra-clean studio dark gradient with subtle breathing spotlight) */}
           {preset === 'obsidian-minimal' && (
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(ellipse 72% 48% at 50% 10%, rgba(30,41,59,0.28), rgba(6,8,13,0.98) 74%)',
-              }}
-            />
+            <>
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(ellipse 72% 48% at 50% 10%, rgba(30,41,59,0.28), rgba(6,8,13,0.98) 74%)',
+                }}
+              />
+              {shouldAnimate && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-24 left-[18%] h-[52vh] w-[64vw] rounded-full obsidian-spotlight-drift"
+                  style={{
+                    background: `radial-gradient(ellipse, ${primaryTint}1c 0%, rgba(148,163,184,0.08) 44%, transparent 74%)`,
+                  }}
+                />
+              )}
+            </>
           )}
         </div>
       )}
