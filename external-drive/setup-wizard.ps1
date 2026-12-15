@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Guided external-drive installer & setup wizard for Reece's Player (v0.0.3).
+  Guided external-drive installer & setup wizard for Reece's Player (v0.0.5).
 
 .DESCRIPTION
   Runs from any drive letter or folder using $PSScriptRoot. Launches the packaged

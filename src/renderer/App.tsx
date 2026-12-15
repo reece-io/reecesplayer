@@ -48,7 +48,7 @@ const TAB_ORDER: NavTab[] = ['home', 'vault', 'media', 'stream', 'setup', 'setti
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [appVersion, setAppVersion] = useState('0.0.3');
+  const [appVersion, setAppVersion] = useState('0.0.5');
   const [runtimesDir, setRuntimesDir] = useState('./runtimes/');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [streamLaunchUrl, setStreamLaunchUrl] = useState<string | null>(null);
