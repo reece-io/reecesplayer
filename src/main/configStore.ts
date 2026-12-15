@@ -199,7 +199,7 @@ export class ConfigStore {
             ? savedProfile
             : DEFAULT_HARDWARE_PROFILE;
 
-        // Migrate legacy v0.0.1–0.0.5 theme accent ids cleanly to v0.0.6 palettes
+        // Migrate legacy v0.0.1–0.0.5 theme accent ids cleanly to v0.0.6+ palettes
         const accentMap: Record<string, ThemeAccent> = {
           cyan: 'console-ice',
           violet: 'violet-pulse',
@@ -212,6 +212,11 @@ export class ConfigStore {
           'crimson-cinema': 'crimson-cinema',
           'amber-gold': 'amber-gold',
           'violet-pulse': 'violet-pulse',
+          'rose-quartz': 'rose-quartz',
+          'arctic-mint': 'arctic-mint',
+          'dynamic-aurora': 'dynamic-aurora',
+          'dynamic-prism': 'dynamic-prism',
+          'dynamic-sunset': 'dynamic-sunset',
         };
         const rawAccent = parsed.settings?.themeAccent as string | undefined;
         const migratedAccent: ThemeAccent =
@@ -245,8 +250,12 @@ export class ConfigStore {
         if (mergedControllerMapping.quickMenu === 'Y / Triangle') {
           mergedControllerMapping.quickMenu = defaultSettings.controllerMapping.quickMenu;
         }
-        // Migrate earlier virtual cursor label to reflect Start + Select chord + R3 support.
-        if (mergedControllerMapping.virtualCursorToggle === 'RS Click / R3') {
+        // Migrate earlier virtual cursor labels to L3 + R3 simultaneous stick-click toggle.
+        if (
+          mergedControllerMapping.virtualCursorToggle === 'RS Click / R3' ||
+          mergedControllerMapping.virtualCursorToggle === 'View + Menu / R3' ||
+          mergedControllerMapping.virtualCursorToggle === 'Start + Select / R3'
+        ) {
           mergedControllerMapping.virtualCursorToggle =
             defaultSettings.controllerMapping.virtualCursorToggle;
         }

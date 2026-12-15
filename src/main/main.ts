@@ -292,15 +292,27 @@ function setupStreamPortalSession(): void {
   });
 }
 
+function resolveAppIconPath(): string | undefined {
+  const candidates = [
+    path.join(app.getAppPath(), 'build', 'icon.ico'),
+    path.join(app.getAppPath(), 'build', 'icon.png'),
+    path.join(process.cwd(), 'build', 'icon.ico'),
+    path.join(process.cwd(), 'build', 'icon.png'),
+  ];
+  return candidates.find((p) => fs.existsSync(p));
+}
+
 function createMainWindow(): void {
   const isWin11 =
     process.platform === 'win32' && parseInt(os.release().split('.')[2] || '0', 10) >= 22000;
+  const windowIcon = resolveAppIconPath();
 
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 1120,
     minHeight: 700,
+    icon: windowIcon,
     frame: false,
     show: false,
     backgroundColor: '#00000000',

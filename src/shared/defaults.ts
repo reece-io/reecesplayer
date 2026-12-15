@@ -104,7 +104,7 @@ export const DEFAULT_CONTROLLER_MAPPING: ControllerMapping = {
   nextTab: 'RB / R1',
   quickSearch: 'Y / Triangle',
   quickMenu: 'Menu / Start',
-  virtualCursorToggle: 'View + Menu / R3',
+  virtualCursorToggle: 'L3 + R3',
   deadzone: 0.25,
 };
 
@@ -127,6 +127,7 @@ export const DEFAULT_APPEARANCE_SETTINGS: Pick<
   | 'focusGlow'
   | 'tileCorners'
   | 'glassStyle'
+  | 'ps3GlassMode'
   | 'uiScale'
   | 'showWeatherWidget'
   | 'clockFormat'
@@ -142,6 +143,7 @@ export const DEFAULT_APPEARANCE_SETTINGS: Pick<
   focusGlow: 'balanced',
   tileCorners: 'rounded',
   glassStyle: 'smoked',
+  ps3GlassMode: false,
   uiScale: 'tv-10ft',
   showWeatherWidget: true,
   clockFormat: '12h',
@@ -175,6 +177,7 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     focusGlow: overrides?.focusGlow ?? DEFAULT_APPEARANCE_SETTINGS.focusGlow,
     tileCorners: overrides?.tileCorners ?? DEFAULT_APPEARANCE_SETTINGS.tileCorners,
     glassStyle: overrides?.glassStyle ?? DEFAULT_APPEARANCE_SETTINGS.glassStyle,
+    ps3GlassMode: overrides?.ps3GlassMode ?? DEFAULT_APPEARANCE_SETTINGS.ps3GlassMode,
     uiScale: overrides?.uiScale ?? DEFAULT_APPEARANCE_SETTINGS.uiScale,
     showWeatherWidget:
       overrides?.showWeatherWidget ?? DEFAULT_APPEARANCE_SETTINGS.showWeatherWidget,

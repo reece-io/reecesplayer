@@ -4,6 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import { uiAudio } from '../utils/uiAudio';
 import { AnimatedHeading } from './AnimatedHeading';
 import { HeroTone } from './HeroStage';
+import { TileArtwork, TileArtworkVariant } from './TileArtwork';
 
 export type RailAspect = '2:3' | '16:9' | '1:1';
 
@@ -14,6 +15,7 @@ export interface RailTileItem {
   badge?: string;
   badgeTone?: HeroTone;
   artworkUrl?: string | null;
+  artworkVariant?: TileArtworkVariant;
   glyph?: React.ReactNode;
   accentColor?: string;
   progressPercent?: number;
@@ -142,7 +144,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
                 isHighlighted ? 'border-white/35' : 'border-white/[0.11] hover:border-white/28'
               }`}
             >
-              {/* Edge-to-Edge Artwork or Smoked-Glass App Surface */}
+              {/* Edge-to-Edge Artwork, Bespoke Console TileArtwork, or Smoked-Glass Fallback */}
               {item.artworkUrl ? (
                 <img
                   src={item.artworkUrl}
@@ -153,6 +155,13 @@ export const ContentRail: React.FC<ContentRailProps> = ({
                       ? ''
                       : 'transition-transform duration-300 ease-out group-hover:scale-[1.035] group-focus-visible:scale-[1.035]'
                   }`}
+                />
+              ) : item.artworkVariant ? (
+                <TileArtwork
+                  variant={item.artworkVariant}
+                  accentColor={item.accentColor}
+                  active={isHighlighted}
+                  reduceMotion={reduceMotion}
                 />
               ) : (
                 <div className="absolute inset-0 bg-gradient-to-br from-[#161d2f]/88 via-[#0d121e]/90 to-[#06080e]/95">

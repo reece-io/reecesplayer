@@ -19,19 +19,31 @@ interface UseGamepadOptions {
   onToggleFullscreen?: () => void;
   onVirtualClick?: (x: number, y: number) => void;
   onVirtualScroll?: (deltaY: number) => void;
-  onVirtualCursorChange?: (enabled: boolean, source: 'chord' | 'r3' | 'back' | 'manual') => void;
+  onVirtualCursorChange?: (enabled: boolean, source: 'l3r3' | 'back' | 'manual') => void;
   onStartMenu?: () => void;
   onGuideMenu?: () => void;
+  /** Logical page scope (e.g. activeTab) used to remember & restore the user's last focused control */
+  pageKey?: string;
+  /** True when a modal/drawer overlay owns navigation */
+  overlayOpen?: boolean;
+  /** Optional explicit focus trigger (e.g. emulator exit or splash end) */
   focusKey?: string;
   enableDiagnostics?: boolean;
 }
 
 type Direction = 'up' | 'down' | 'left' | 'right';
 
+interface SavedFocusEntry {
+  el: HTMLElement | null;
+  fingerprint: string;
+}
+
 function getNavItems(): HTMLElement[] {
   const overlay = document.querySelector<HTMLElement>('[data-nav-overlay="true"]');
   const root: ParentNode = overlay ?? document;
   return Array.from(root.querySelectorAll<HTMLElement>('[data-nav-item]')).filter((el) => {
+    if (el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true') return false;
+    if (el.closest('[aria-hidden="true"]')) return false;
     const style = window.getComputedStyle(el);
     if (
       style.display === 'none' ||
@@ -41,27 +53,62 @@ function getNavItems(): HTMLElement[] {
     ) {
       return false;
     }
-    if (el.hasAttribute('disabled')) return false;
     const rect = el.getBoundingClientRect();
-    return rect.width > 0 && rect.height > 0;
+    return rect.width > 1 && rect.height > 1;
   });
 }
 
+function getElementFingerprint(el: HTMLElement): string {
+  const tag = el.tagName.toLowerCase();
+  const explicitId =
+    el.id ||
+    el.getAttribute('data-nav-id') ||
+    el.getAttribute('data-settings-cat') ||
+    el.getAttribute('aria-label') ||
+    el.getAttribute('title') ||
+    '';
+  if (explicitId) return `${tag}::${explicitId.trim()}`;
+  const text = (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 48);
+  return `${tag}::${text}`;
+}
+
+function getLogicalGroup(el: HTMLElement): HTMLElement | null {
+  return el.closest<HTMLElement>(
+    '[data-console-rail="true"], [data-nav-group], nav, header, footer, aside, section, [role="tablist"]'
+  );
+}
+
+/**
+ * High-precision directional spatial navigation solver.
+ * Strongly penalizes off-axis drift, evaluates edge-to-edge gaps and orthogonal overlap,
+ * and prioritizes same-row / same-rail / same-panel neighbors before jumping sections.
+ */
 function findNextFocus(current: HTMLElement | null, dir: Direction): HTMLElement | null {
   const items = getNavItems();
   if (items.length === 0) return null;
   if (!current || !items.includes(current)) {
-    return items[0];
+    const mainRoot =
+      document.querySelector<HTMLElement>('[data-nav-overlay="true"]') ??
+      document.querySelector<HTMLElement>('main');
+    return items.find((el) => !mainRoot || mainRoot.contains(el)) ?? items[0];
   }
 
   const curRect = current.getBoundingClientRect();
   const cx = curRect.left + curRect.width / 2;
   const cy = curRect.top + curRect.height / 2;
+  const curGroup = getLogicalGroup(current);
 
-  let best: HTMLElement | null = null;
-  let bestScore = Infinity;
-  let fallback: HTMLElement | null = null;
-  let fallbackScore = Infinity;
+  const isHorizontal = dir === 'left' || dir === 'right';
+
+  // 4-tier candidate buckets so closely aligned same-container / overlapping items always beat diagonal jumps
+  let tier1Best: HTMLElement | null = null;
+  let tier1Score = Infinity;
+  let tier2Best: HTMLElement | null = null;
+  let tier2Score = Infinity;
+  let tier3Best: HTMLElement | null = null;
+  let tier3Score = Infinity;
+  let tier4Best: HTMLElement | null = null;
+  let tier4Score = Infinity;
 
   for (const item of items) {
     if (item === current) continue;
@@ -72,70 +119,194 @@ function findNextFocus(current: HTMLElement | null, dir: Direction): HTMLElement
     const dy = iy - cy;
 
     let valid = false;
-    let primaryDist = 0;
-    let crossDist = 0;
+    let centerPrimary = 0;
+    let edgeGapPrimary = 0;
+    let centerCross = 0;
+    let edgeGapCross = 0;
+    let overlapCross = 0;
 
-    if (dir === 'right' && dx > 10) {
-      valid = true;
-      primaryDist = dx;
-      crossDist = Math.abs(dy);
-    } else if (dir === 'left' && dx < -10) {
-      valid = true;
-      primaryDist = -dx;
-      crossDist = Math.abs(dy);
-    } else if (dir === 'down' && dy > 10) {
-      valid = true;
-      primaryDist = dy;
-      crossDist = Math.abs(dx);
-    } else if (dir === 'up' && dy < -10) {
-      valid = true;
-      primaryDist = -dy;
-      crossDist = Math.abs(dx);
+    if (dir === 'right') {
+      if (dx > 6 && r.right > curRect.right - 2) {
+        valid = true;
+        centerPrimary = dx;
+        edgeGapPrimary = Math.max(0, r.left - curRect.right);
+        centerCross = Math.abs(dy);
+        overlapCross = Math.max(0, Math.min(curRect.bottom, r.bottom) - Math.max(curRect.top, r.top));
+        edgeGapCross =
+          overlapCross > 0
+            ? 0
+            : Math.min(Math.abs(r.top - curRect.bottom), Math.abs(curRect.top - r.bottom));
+      }
+    } else if (dir === 'left') {
+      if (dx < -6 && r.left < curRect.left + 2) {
+        valid = true;
+        centerPrimary = -dx;
+        edgeGapPrimary = Math.max(0, curRect.left - r.right);
+        centerCross = Math.abs(dy);
+        overlapCross = Math.max(0, Math.min(curRect.bottom, r.bottom) - Math.max(curRect.top, r.top));
+        edgeGapCross =
+          overlapCross > 0
+            ? 0
+            : Math.min(Math.abs(r.top - curRect.bottom), Math.abs(curRect.top - r.bottom));
+      }
+    } else if (dir === 'down') {
+      if (dy > 6 && r.bottom > curRect.bottom - 2) {
+        valid = true;
+        centerPrimary = dy;
+        edgeGapPrimary = Math.max(0, r.top - curRect.bottom);
+        centerCross = Math.abs(dx);
+        overlapCross = Math.max(0, Math.min(curRect.right, r.right) - Math.max(curRect.left, r.left));
+        edgeGapCross =
+          overlapCross > 0
+            ? 0
+            : Math.min(Math.abs(r.left - curRect.right), Math.abs(curRect.left - r.right));
+      }
+    } else if (dir === 'up') {
+      if (dy < -6 && r.top < curRect.top + 2) {
+        valid = true;
+        centerPrimary = -dy;
+        edgeGapPrimary = Math.max(0, curRect.top - r.bottom);
+        centerCross = Math.abs(dx);
+        overlapCross = Math.max(0, Math.min(curRect.right, r.right) - Math.max(curRect.left, r.left));
+        edgeGapCross =
+          overlapCross > 0
+            ? 0
+            : Math.min(Math.abs(r.left - curRect.right), Math.abs(curRect.left - r.right));
+      }
     }
 
     if (!valid) continue;
 
-    // Prefer items aligned on the orthogonal axis, with a relaxed fallback so wide rows never dead-end
-    const aligned =
-      dir === 'left' || dir === 'right'
-        ? crossDist < Math.max(curRect.height, r.height) * 1.45
-        : crossDist < Math.max(curRect.width, r.width) * 2.2;
+    const sameGroup = Boolean(curGroup && getLogicalGroup(item) === curGroup);
+    const minCrossSpan = isHorizontal
+      ? Math.min(curRect.height, r.height)
+      : Math.min(curRect.width, r.width);
+    const hasMeaningfulOverlap = overlapCross > Math.min(12, minCrossSpan * 0.2);
 
-    const score = primaryDist + crossDist * (aligned ? 1.85 : 2.6);
-    if (aligned && score < bestScore) {
-      bestScore = score;
-      best = item;
-    } else if (score < fallbackScore) {
-      fallbackScore = score;
-      fallback = item;
+    // Primary distance blends leading-edge gap (72%) + center distance (28%) so wide tiles directly adjacent win cleanly
+    const primaryMetric = edgeGapPrimary * 0.72 + centerPrimary * 0.28;
+
+    // Tier 1: Same row / same rail / same logical container with orthogonal overlap or <= 16px cross gap
+    if (sameGroup && (hasMeaningfulOverlap || edgeGapCross <= 16)) {
+      const score = primaryMetric + edgeGapCross * 5.0 + centerCross * (isHorizontal ? 2.2 : 0.9);
+      if (score < tier1Score) {
+        tier1Score = score;
+        tier1Best = item;
+      }
+      continue;
+    }
+
+    // Tier 2: Strict orthogonal band across containers (overlapping cross-axis or very tight cross gap)
+    if (hasMeaningfulOverlap || edgeGapCross <= (isHorizontal ? 14 : 24)) {
+      const groupPenalty = sameGroup ? 0 : 22;
+      const score =
+        primaryMetric +
+        groupPenalty +
+        edgeGapCross * 6.0 +
+        centerCross * (isHorizontal ? 2.6 : 1.15);
+      if (score < tier2Score) {
+        tier2Score = score;
+        tier2Best = item;
+      }
+      continue;
+    }
+
+    // Tier 3: Tight directional cone (prevents huge diagonal skips across distant columns/rows)
+    const maxConeRatio = isHorizontal ? 0.85 : 1.15;
+    if (edgeGapCross <= Math.max(edgeGapPrimary, centerPrimary) * maxConeRatio) {
+      const score = primaryMetric + edgeGapCross * 7.2 + centerCross * 2.4;
+      if (score < tier3Score) {
+        tier3Score = score;
+        tier3Best = item;
+      }
+      continue;
+    }
+
+    // Tier 4: Relaxed dead-end prevention fallback (heavily penalizes off-axis drift)
+    const score = primaryMetric + edgeGapCross * 9.5 + centerCross * 3.8;
+    if (score < tier4Score) {
+      tier4Score = score;
+      tier4Best = item;
     }
   }
 
-  return best ?? fallback;
+  return tier1Best ?? tier2Best ?? tier3Best ?? tier4Best;
+}
+
+/**
+ * Finds the best scrollable container for Right-Stick smooth scrolling.
+ */
+function findScrollContainer(
+  anchor: HTMLElement | null,
+  axis: 'vertical' | 'horizontal'
+): HTMLElement | null {
+  const overlay = document.querySelector<HTMLElement>('[data-nav-overlay="true"]');
+  const isScrollable = (el: HTMLElement): boolean => {
+    const style = window.getComputedStyle(el);
+    if (axis === 'vertical') {
+      const oy = style.overflowY;
+      return (oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 4;
+    }
+    const ox = style.overflowX;
+    return (ox === 'auto' || ox === 'scroll') && el.scrollWidth > el.clientWidth + 4;
+  };
+
+  // Walk upward from anchor element first (stays inside overlay if overlay is open)
+  let node: HTMLElement | null = anchor;
+  while (node && node !== document.body) {
+    if (overlay && !overlay.contains(node)) break;
+    if (isScrollable(node)) return node;
+    node = node.parentElement;
+  }
+
+  // If an overlay is open, search inside the overlay for a scrollable drawer/list
+  if (overlay) {
+    if (isScrollable(overlay)) return overlay;
+    const inner = Array.from(overlay.querySelectorAll<HTMLElement>('*')).find(isScrollable);
+    return inner ?? null;
+  }
+
+  // For vertical scrolling on regular pages, prefer <main> or any prominent scrollable pane
+  if (axis === 'vertical') {
+    const main = document.querySelector<HTMLElement>('main');
+    if (main && isScrollable(main)) return main;
+    const candidates = Array.from(document.querySelectorAll<HTMLElement>('main *')).filter(
+      isScrollable
+    );
+    if (candidates.length > 0) {
+      candidates.sort(
+        (a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight
+      );
+      return candidates[0];
+    }
+  }
+
+  return null;
 }
 
 /**
  * Normalizes D-Pad / Stick / Trigger inputs across standard XInput AND non-standard
  * third-party DirectInput/USB controllers (including Windows hat-switch axes[9]).
  */
-function readNormalizedDirections(pad: Gamepad, dz: number): {
+function readNormalizedInputs(pad: Gamepad, dz: number): {
   up: boolean;
   down: boolean;
   left: boolean;
   right: boolean;
   ltPressed: boolean;
   rtPressed: boolean;
+  lx: number;
+  ly: number;
   rx: number;
   ry: number;
 } {
-  const ax0 = pad.axes[0] || 0;
-  const ax1 = pad.axes[1] || 0;
+  const lx = pad.axes[0] || 0;
+  const ly = pad.axes[1] || 0;
 
-  // Standard mapping uses axes[2], axes[3] for right stick; some DirectInput pads use axes[2/5] or [3/4]
+  // Standard mapping uses axes[2], axes[3] for right stick; some DirectInput pads use axes[3/4]
   let rawRx = pad.axes[2] || 0;
   let rawRy = pad.axes[3] || 0;
   if (pad.mapping !== 'standard' && pad.axes.length >= 6) {
-    // Common Windows DirectInput Xbox clone layout: 0/1 Left, 3/4 Right, 2/5 Triggers
     if (Math.abs(pad.axes[3] || 0) > dz || Math.abs(pad.axes[4] || 0) > dz) {
       rawRx = pad.axes[3] || 0;
       rawRy = pad.axes[4] || 0;
@@ -170,17 +341,17 @@ function readNormalizedDirections(pad: Gamepad, dz: number): {
     }
   }
 
-  // Left stick directional fallback
+  // Left stick directional fallback (used when Virtual Cursor is OFF)
   const threshold = dz + 0.15;
-  if (ax1 < -threshold) up = true;
-  if (ax1 > threshold) down = true;
-  if (ax0 < -threshold) left = true;
-  if (ax0 > threshold) right = true;
+  if (ly < -threshold) up = true;
+  if (ly > threshold) down = true;
+  if (lx < -threshold) left = true;
+  if (lx > threshold) right = true;
 
   const ltPressed = Boolean(pad.buttons[6]?.pressed || (pad.buttons[6]?.value || 0) > 0.4);
   const rtPressed = Boolean(pad.buttons[7]?.pressed || (pad.buttons[7]?.value || 0) > 0.4);
 
-  return { up, down, left, right, ltPressed, rtPressed, rx, ry };
+  return { up, down, left, right, ltPressed, rtPressed, lx, ly, rx, ry };
 }
 
 export function getConnectedControllerIds(): string[] {
@@ -204,6 +375,8 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     onVirtualCursorChange,
     onStartMenu,
     onGuideMenu,
+    pageKey = 'home',
+    overlayOpen = false,
     focusKey,
     enableDiagnostics = false,
   } = options;
@@ -223,7 +396,13 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
   });
 
   const focusedElRef = useRef<HTMLElement | null>(null);
-  const focusFirstRef = useRef<() => void>(() => undefined);
+  const pageFocusMemoryRef = useRef<Map<string, SavedFocusEntry>>(new Map());
+  const preOverlayFocusRef = useRef<SavedFocusEntry | null>(null);
+  const prevOverlayOpenRef = useRef<boolean>(overlayOpen);
+  const pageKeyRef = useRef<string>(pageKey);
+  const restoreFocusRef = useRef<(opts?: { forceOverlay?: boolean; fromOverlayClose?: boolean }) => void>(
+    () => undefined
+  );
   const virtualCursorRef = useRef(virtualCursorEnabled);
   const cursorPosRef = useRef(cursorPos);
   const cursorVelRef = useRef({ vx: 0, vy: 0 });
@@ -246,6 +425,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
 
   virtualCursorRef.current = virtualCursorEnabled;
   cursorPosRef.current = cursorPos;
+  pageKeyRef.current = pageKey;
   optionsRef.current = {
     deadzone,
     suspended,
@@ -262,10 +442,32 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     enableDiagnostics,
   };
 
+  // Preserve & restore focus smoothly on page changes or overlay open/close — never reset valid focus!
   useEffect(() => {
-    const timer = window.setTimeout(() => focusFirstRef.current(), 80);
-    return () => window.clearTimeout(timer);
-  }, [focusKey]);
+    const wasOverlayOpen = prevOverlayOpenRef.current;
+    prevOverlayOpenRef.current = overlayOpen;
+
+    if (!wasOverlayOpen && overlayOpen) {
+      // Snapshot the page element right before entering an overlay so closing returns cleanly to it
+      if (focusedElRef.current && !focusedElRef.current.closest('[data-nav-overlay="true"]')) {
+        preOverlayFocusRef.current = {
+          el: focusedElRef.current,
+          fingerprint: getElementFingerprint(focusedElRef.current),
+        };
+      }
+      const t1 = window.setTimeout(() => restoreFocusRef.current({ forceOverlay: true }), 90);
+      return () => window.clearTimeout(t1);
+    }
+
+    if (wasOverlayOpen && !overlayOpen) {
+      const t1 = window.setTimeout(() => restoreFocusRef.current({ fromOverlayClose: true }), 90);
+      return () => window.clearTimeout(t1);
+    }
+
+    // Page changed or explicit focusKey refresh: wait briefly for AnimatePresence mount without clobbering user focus
+    const t1 = window.setTimeout(() => restoreFocusRef.current(), 230);
+    return () => window.clearTimeout(t1);
+  }, [pageKey, overlayOpen, focusKey]);
 
   useEffect(() => {
     const syncConnected = () => {
@@ -289,24 +491,35 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     let lastDiagAt = 0;
     let lastHotplugCheck = 0;
     let lastTickAt = performance.now();
-    let pendingChordBtn: 8 | 9 | null = null;
-    let pendingChordAt = 0;
-    let chordConsumedUntilRelease = false;
-    let lastChordToggleAt = 0;
+    let l3r3ChordLatched = false;
+    let lastL3R3ToggleAt = 0;
+    let l3PressedAt = 0;
+    let r3PressedAt = 0;
     let rafId = 0;
 
-    const CHORD_WINDOW_MS = 145;
-    const CHORD_DEBOUNCE_MS = 320;
+    const L3R3_CHORD_WINDOW_MS = 220;
+    const L3R3_DEBOUNCE_MS = 340;
 
     const applyVirtualCursorState = (
       nextEnabled: boolean,
-      source: 'chord' | 'r3' | 'back' | 'manual'
+      source: 'l3r3' | 'back' | 'manual'
     ) => {
       if (virtualCursorRef.current === nextEnabled) return;
       virtualCursorRef.current = nextEnabled;
       cursorVelRef.current = { vx: 0, vy: 0 };
       setVirtualCursorEnabled(nextEnabled);
       optionsRef.current.onVirtualCursorChange?.(nextEnabled, source);
+    };
+
+    const rememberFocusForCurrentPage = (el: HTMLElement | null) => {
+      if (!el) return;
+      if (el.closest('[data-nav-overlay="true"]')) return;
+      const scope = pageKeyRef.current;
+      if (!scope) return;
+      pageFocusMemoryRef.current.set(scope, {
+        el,
+        fingerprint: getElementFingerprint(el),
+      });
     };
 
     const clearFocusedMarker = () => {
@@ -326,8 +539,9 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
       }
       focusedElRef.current = el;
       if (el) {
-        const reduceMotion = document.documentElement
-          .querySelector('[data-reduce-motion="true"]') !== null;
+        rememberFocusForCurrentPage(el);
+        const reduceMotion =
+          document.documentElement.querySelector('[data-reduce-motion="true"]') !== null;
         el.setAttribute('data-nav-focused', 'true');
         el.focus({ preventScroll: true });
         const insideRail = Boolean(el.closest('[data-console-rail="true"]'));
@@ -346,13 +560,64 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
       }
     };
 
-    focusFirstRef.current = () => {
+    const findMatchingSavedElement = (
+      saved: SavedFocusEntry | null | undefined,
+      items: HTMLElement[]
+    ): HTMLElement | null => {
+      if (!saved) return null;
+      if (saved.el && saved.el.isConnected && items.includes(saved.el)) {
+        return saved.el;
+      }
+      if (saved.fingerprint) {
+        return items.find((item) => getElementFingerprint(item) === saved.fingerprint) ?? null;
+      }
+      return null;
+    };
+
+    restoreFocusRef.current = (opts) => {
       const items = getNavItems();
-      const root =
-        document.querySelector<HTMLElement>('[data-nav-overlay="true"]') ??
-        document.querySelector<HTMLElement>('main');
-      const first = items.find((el) => !root || root.contains(el)) ?? items[0] ?? null;
-      if (first) setFocusedElement(first, true);
+      if (items.length === 0) return;
+
+      const overlay = document.querySelector<HTMLElement>('[data-nav-overlay="true"]');
+      if (overlay || opts?.forceOverlay) {
+        // Inside an overlay, keep current focus if it's already inside the overlay
+        if (focusedElRef.current && overlay?.contains(focusedElRef.current) && items.includes(focusedElRef.current)) {
+          return;
+        }
+        const firstOverlayItem = items[0] ?? null;
+        if (firstOverlayItem) setFocusedElement(firstOverlayItem, true);
+        return;
+      }
+
+      // If closing an overlay, restore the element that was focused right before the overlay opened
+      if (opts?.fromOverlayClose) {
+        const restored = findMatchingSavedElement(preOverlayFocusRef.current, items);
+        if (restored) {
+          setFocusedElement(restored, true);
+          return;
+        }
+      }
+
+      // If the user already has a valid, visible focused item on this page, preserve it!
+      const current = focusedElRef.current;
+      if (current && current.isConnected && items.includes(current)) {
+        return;
+      }
+
+      // Otherwise restore the last remembered element for this page (even across unmount/remount)
+      const remembered = findMatchingSavedElement(
+        pageFocusMemoryRef.current.get(pageKeyRef.current),
+        items
+      );
+      if (remembered) {
+        setFocusedElement(remembered, true);
+        return;
+      }
+
+      // First visit to this page: prefer the first interactive item inside <main> rather than the top nav bar
+      const mainRoot = document.querySelector<HTMLElement>('main');
+      const firstMainItem = items.find((el) => !mainRoot || mainRoot.contains(el)) ?? items[0] ?? null;
+      if (firstMainItem) setFocusedElement(firstMainItem, true);
     };
 
     const syncFocusFromPointer = (event: PointerEvent) => {
@@ -403,9 +668,19 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
         const step = Number(input.step) || 1;
         const min = Number(input.min) || 0;
         const max = Number(input.max) || 100;
-        const next = Math.max(min, Math.min(max, Number(input.value) + delta * step));
+        const rawNext = Math.max(min, Math.min(max, Number(input.value) + delta * step));
+        // Avoid floating point drift like 0.30000000000000004 on 0.05-step sliders
+        const next = Math.round(rawNext * 1000) / 1000;
         if (next !== Number(input.value)) {
-          input.value = String(next);
+          const nativeSetter = Object.getOwnPropertyDescriptor(
+            window.HTMLInputElement.prototype,
+            'value'
+          )?.set;
+          if (nativeSetter) {
+            nativeSetter.call(input, String(next));
+          } else {
+            input.value = String(next);
+          }
           input.dispatchEvent(new Event('input', { bubbles: true }));
           input.dispatchEvent(new Event('change', { bubbles: true }));
           uiAudio.playNavHorizontal();
@@ -435,7 +710,6 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
         syncConnected();
       }
 
-      // Accept input from ANY connected controller (supports multiple plugged-in Xbox / 3rd-party pads)
       const activePad =
         pads.find((p) => p.buttons.some((b) => b.pressed) || p.axes.some((a) => Math.abs(a) > 0.35)) ||
         pads[0];
@@ -445,6 +719,11 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
         const pressedNow = activePad.buttons.map((b) => b.pressed || b.value > 0.55);
         const prevButtons = prevButtonsByPad[activePad.index] || [];
         const justPressed = (idx: number) => Boolean(pressedNow[idx] && !prevButtons[idx]);
+
+        // Unlock Web Audio cleanly on first controller button interaction too
+        if (pressedNow.some(Boolean)) {
+          uiAudio.unlock();
+        }
 
         if (optionsRef.current.enableDiagnostics && now - lastDiagAt > 50) {
           lastDiagAt = now;
@@ -461,8 +740,6 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
           });
         }
 
-        // Do not steal input while the user is typing. B blurs the field so
-        // controller navigation can continue without changing layouts.
         const editable = document.activeElement as HTMLElement | null;
         const editableTag = editable?.tagName.toLowerCase();
         const editableInputType =
@@ -474,65 +751,53 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
               editableInputType
             ));
 
-        const selectDown = Boolean(pressedNow[8]);
-        const startDown = Boolean(pressedNow[9]);
+        const overlayIsOpen = Boolean(document.querySelector('[data-nav-overlay="true"]'));
 
         // Xbox Guide / Home button (W3C standard index 16) opens Global Guide Menu from anywhere
         if (justPressed(16)) {
           if (isTyping) editable?.blur();
-          uiAudio.playTabSwitch();
+          uiAudio.playMenuOpen();
           optionsRef.current.onGuideMenu?.();
           prevButtonsByPad[activePad.index] = pressedNow;
           rafId = requestAnimationFrame(tick);
           return;
         }
 
-        // Reset chord latch once both Start (9) and Select/Back (8) are released
-        if (chordConsumedUntilRelease && !selectDown && !startDown) {
-          chordConsumedUntilRelease = false;
+        // L3 (10) + R3 (11) simultaneous thumbstick click chord toggles Virtual Cursor
+        const l3Down = Boolean(pressedNow[10]);
+        const r3Down = Boolean(pressedNow[11]);
+        if (justPressed(10)) l3PressedAt = now;
+        if (justPressed(11)) r3PressedAt = now;
+
+        if (l3r3ChordLatched && !l3Down && !r3Down) {
+          l3r3ChordLatched = false;
         }
 
-        // Simultaneous Start (9) + Select/Back (8) chord toggles Virtual Cursor without firing Start alone
         if (
-          selectDown &&
-          startDown &&
-          !chordConsumedUntilRelease &&
-          now - lastChordToggleAt > CHORD_DEBOUNCE_MS
+          l3Down &&
+          r3Down &&
+          !l3r3ChordLatched &&
+          Math.abs(l3PressedAt - r3PressedAt) <= L3R3_CHORD_WINDOW_MS &&
+          now - lastL3R3ToggleAt > L3R3_DEBOUNCE_MS
         ) {
-          pendingChordBtn = null;
-          chordConsumedUntilRelease = true;
-          lastChordToggleAt = now;
+          l3r3ChordLatched = true;
+          lastL3R3ToggleAt = now;
           if (isTyping) editable?.blur();
           uiAudio.playTabSwitch();
-          applyVirtualCursorState(!virtualCursorRef.current, 'chord');
-        } else if (!chordConsumedUntilRelease) {
-          if (justPressed(9)) {
-            pendingChordBtn = 9;
-            pendingChordAt = now;
-          } else if (justPressed(8)) {
-            pendingChordBtn = 8;
-            pendingChordAt = now;
-          }
+          applyVirtualCursorState(!virtualCursorRef.current, 'l3r3');
         }
 
-        const overlayOpen = Boolean(document.querySelector('[data-nav-overlay="true"]'));
+        // Menu / Start (button 9) opens Control Center immediately
+        if (justPressed(9)) {
+          if (isTyping) editable?.blur();
+          uiAudio.playMenuOpen();
+          optionsRef.current.onStartMenu?.();
+        }
 
-        // Fire deferred single-button Start (Control Center) or Select (Fullscreen) once chord window closes
-        if (pendingChordBtn !== null && !chordConsumedUntilRelease) {
-          const btn = pendingChordBtn;
-          const released = !pressedNow[btn];
-          const elapsed = now - pendingChordAt >= CHORD_WINDOW_MS;
-          if (released || elapsed) {
-            pendingChordBtn = null;
-            if (btn === 9) {
-              if (isTyping) editable?.blur();
-              uiAudio.playTabSwitch();
-              optionsRef.current.onStartMenu?.();
-            } else if (btn === 8 && !isTyping && !overlayOpen) {
-              uiAudio.playTabSwitch();
-              optionsRef.current.onToggleFullscreen?.();
-            }
-          }
+        // View / Back (button 8) toggles Fullscreen immediately
+        if (!isTyping && !overlayIsOpen && justPressed(8)) {
+          uiAudio.playTabSwitch();
+          optionsRef.current.onToggleFullscreen?.();
         }
 
         if (isTyping && !virtualCursorRef.current) {
@@ -546,54 +811,105 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
         }
 
         // LB / RB tab cycling is disabled while an overlay owns navigation.
-        if (!overlayOpen && justPressed(4)) {
+        if (!overlayIsOpen && justPressed(4)) {
           uiAudio.playTabSwitch();
           optionsRef.current.onPrevTab?.();
         }
-        if (!overlayOpen && justPressed(5)) {
+        if (!overlayIsOpen && justPressed(5)) {
           uiAudio.playTabSwitch();
           optionsRef.current.onNextTab?.();
         }
 
         // Y (button 3) Quick Action / Search
-        if (!overlayOpen && justPressed(3)) {
+        if (!overlayIsOpen && justPressed(3)) {
           uiAudio.playConfirm();
           optionsRef.current.onQuickAction?.();
         }
 
-        // Right Stick Click (R3, button 11) also toggles Virtual Cursor
-        if (justPressed(11)) {
-          uiAudio.playTabSwitch();
-          applyVirtualCursorState(!virtualCursorRef.current, 'r3');
+        const norm = readNormalizedInputs(activePad, dz);
+
+        // ============================================================
+        // RIGHT STICK: Global Smooth Page / Rail / Overlay Scrolling
+        // Works whether Virtual Cursor is ON or OFF
+        // ============================================================
+        const rMag = Math.hypot(norm.rx, norm.ry);
+        if (rMag > dz) {
+          const normRx =
+            Math.abs(norm.rx) > dz
+              ? Math.sign(norm.rx) *
+                Math.pow(Math.min(1, (Math.abs(norm.rx) - dz) / Math.max(0.05, 1 - dz)), 1.55)
+              : 0;
+          const normRy =
+            Math.abs(norm.ry) > dz
+              ? Math.sign(norm.ry) *
+                Math.pow(Math.min(1, (Math.abs(norm.ry) - dz) / Math.max(0.05, 1 - dz)), 1.55)
+              : 0;
+
+          const scrollDeltaY = normRy * 1080 * dt;
+          const scrollDeltaX = normRx * 960 * dt;
+
+          let scrolledWebview = false;
+          if (Math.abs(scrollDeltaY) > 0.2 && virtualCursorRef.current && !overlayIsOpen) {
+            const underCursor = document.elementFromPoint(
+              cursorPosRef.current.x,
+              cursorPosRef.current.y
+            ) as HTMLElement | null;
+            if (underCursor?.tagName.toLowerCase() === 'webview') {
+              optionsRef.current.onVirtualScroll?.(scrollDeltaY);
+              scrolledWebview = true;
+            }
+          }
+
+          if (!scrolledWebview) {
+            const anchorEl =
+              virtualCursorRef.current && !overlayIsOpen
+                ? ((document.elementFromPoint(
+                    cursorPosRef.current.x,
+                    cursorPosRef.current.y
+                  ) as HTMLElement | null) ?? focusedElRef.current)
+                : focusedElRef.current;
+
+            if (Math.abs(scrollDeltaY) > 0.2) {
+              const vContainer = findScrollContainer(anchorEl, 'vertical');
+              if (vContainer) {
+                vContainer.scrollTop += scrollDeltaY;
+              } else if (optionsRef.current.onVirtualScroll && !overlayIsOpen) {
+                optionsRef.current.onVirtualScroll(scrollDeltaY);
+              }
+            }
+
+            if (Math.abs(scrollDeltaX) > 0.2) {
+              const hContainer = findScrollContainer(anchorEl, 'horizontal');
+              if (hContainer) {
+                hContainer.scrollLeft += scrollDeltaX;
+              }
+            }
+          }
         }
 
-        const norm = readNormalizedDirections(activePad, dz);
-
-        if (virtualCursorRef.current && !overlayOpen) {
-          // Precision analog cursor: lower max speed + exponential response curve + velocity damping
-          const rawLx = activePad.axes[0] || 0;
-          const rawLy = activePad.axes[1] || 0;
-          const rawRx = norm.rx;
-          const rawRy = norm.ry;
-          const useRight = Math.hypot(rawRx, rawRy) > dz;
-          const sx = useRight ? rawRx : rawLx;
-          const sy = useRight ? rawRy : rawLy;
+        // ============================================================
+        // LEFT STICK: Virtual Cursor (when ON) OR Spatial Nav (when OFF)
+        // ============================================================
+        if (virtualCursorRef.current && !overlayIsOpen) {
+          // Left Stick ONLY drives the precision damped Virtual Cursor
+          const sx = norm.lx;
+          const sy = norm.ly;
           const mag = Math.hypot(sx, sy);
 
           let targetVx = 0;
           let targetVy = 0;
           if (mag > dz) {
             const normMag = Math.min(1, (mag - dz) / Math.max(0.05, 1 - dz));
-            // Non-linear curve: fine aiming on small tilts, controlled sweep at full deflection
-            const curvedSpeed = (110 + Math.pow(normMag, 1.85) * 510); // px/sec (smooth & controlled)
+            const curvedSpeed = 110 + Math.pow(normMag, 1.85) * 510;
             targetVx = (sx / mag) * curvedSpeed;
             targetVy = (sy / mag) * curvedSpeed;
           }
 
-          // Exponential velocity damping for smooth inertia-free control
           const smoothAlpha = 1 - Math.exp(-16 * dt);
-          const nextVx = cursorVelRef.current.vx + (targetVx - cursorVelRef.current.vx) * smoothAlpha;
-          const nextVy = cursorVelRef.current.vy + (targetVy - cursorVelRef.current.vy) * smoothAlpha;
+          const nextVx =
+            cursorVelRef.current.vx + (targetVx - cursorVelRef.current.vx) * smoothAlpha;
+          const nextVy =
+            cursorVelRef.current.vy + (targetVy - cursorVelRef.current.vy) * smoothAlpha;
           cursorVelRef.current = {
             vx: Math.abs(nextVx) < 0.8 ? 0 : nextVx,
             vy: Math.abs(nextVy) < 0.8 ? 0 : nextVy,
@@ -606,7 +922,10 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
             );
             const nextY = Math.max(
               6,
-              Math.min(window.innerHeight - 6, cursorPosRef.current.y + cursorVelRef.current.vy * dt)
+              Math.min(
+                window.innerHeight - 6,
+                cursorPosRef.current.y + cursorVelRef.current.vy * dt
+              )
             );
             cursorPosRef.current = { x: nextX, y: nextY };
             setCursorPos({ x: nextX, y: nextY });
@@ -678,7 +997,6 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
       const activeEl = document.activeElement as HTMLElement | null;
       const activeTag = activeEl?.tagName.toLowerCase();
 
-      // Keyboard shortcut for Global Xbox Guide Menu: Home or Shift+Tab (when not typing in a field)
       const isTextField =
         activeTag === 'textarea' ||
         (activeTag === 'input' &&
@@ -688,7 +1006,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
 
       if (!isTextField && (e.key === 'Home' || (e.key === 'Tab' && e.shiftKey))) {
         e.preventDefault();
-        uiAudio.playTabSwitch();
+        uiAudio.playMenuOpen();
         optionsRef.current.onGuideMenu?.();
         return;
       }
@@ -720,24 +1038,17 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
 
       if (dir) {
         e.preventDefault();
-        const next = findNextFocus(
-          (document.activeElement as HTMLElement) || focusedElRef.current,
-          dir
-        );
+        const anchor =
+          (activeEl?.closest<HTMLElement>('[data-nav-item]') ?? null) || focusedElRef.current;
+        const next = findNextFocus(anchor, dir);
         if (next) setFocusedElement(next, false, dir);
       }
     };
 
     const onWindowFocus = () => {
-      // Clear previous button edges so buttons held while closing an emulator don't trigger UI actions.
       prevButtonsByPad = {};
       syncConnected();
-      const current = focusedElRef.current;
-      if (current && current.isConnected && getNavItems().includes(current)) {
-        setFocusedElement(current, true);
-      } else {
-        focusFirstRef.current();
-      }
+      restoreFocusRef.current();
     };
 
     window.addEventListener('keydown', onKeyDown);

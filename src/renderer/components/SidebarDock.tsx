@@ -5,6 +5,7 @@ import {
   Gamepad2,
   Globe,
   Home,
+  Joystick,
   Settings,
   Wrench,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ const NAV_ITEMS: Array<{
   { id: 'vault', label: 'Retro Vault', subtitle: 'PS2 · PS1 · GC · Xbox · Atari', icon: Gamepad2 },
   { id: 'media', label: 'Media Player', subtitle: 'Universal 4K Local', icon: Film },
   { id: 'stream', label: 'Stream Portal', subtitle: 'Live Web & Ad Shield', icon: Globe },
+  { id: 'games', label: 'Browser Games', subtitle: 'Beta · Free Web Games', icon: Joystick },
   { id: 'setup', label: 'Engine Setup', subtitle: 'Emulators & Media', icon: Wrench },
   { id: 'settings', label: 'Settings', subtitle: 'Audio, BG & Pad', icon: Settings },
 ];
@@ -115,7 +117,7 @@ export const SidebarDock: React.FC<SidebarDockProps> = ({
           D-Pad / Stick focus · <span className="text-slate-200">A</span> Launch ·{' '}
           <span className="text-slate-200">Start</span> Menu ·{' '}
           <span className="text-slate-200">Select</span> Fullscreen ·{' '}
-          <span className="text-slate-200">R3</span> Cursor
+          <span className="text-slate-200">L3+R3</span> Cursor
         </p>
       </div>
     </aside>

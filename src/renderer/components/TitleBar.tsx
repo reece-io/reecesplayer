@@ -52,7 +52,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             type="button"
             data-nav-item
             onClick={onToggleVirtualCursor}
-            title="Click or press Start + Select (or R3) on controller to toggle Virtual Cursor"
+            title="Click or press L3 + R3 together on controller to toggle Virtual Cursor"
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition ${
               virtualCursorEnabled
                 ? 'bg-[#F4F7FB] border-white text-slate-950 font-semibold'

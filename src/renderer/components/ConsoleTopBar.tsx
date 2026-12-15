@@ -9,6 +9,7 @@ import {
   Gamepad2,
   Globe,
   Home,
+  Joystick,
   Maximize2,
   Minimize2,
   Minus,
@@ -44,6 +45,7 @@ interface ConsoleTopBarProps {
   weather: WeatherData & { refresh: () => void };
   reduceMotion: boolean;
   appVersion: string;
+  onOpenHardwareSettings?: () => void;
   onOpenGuideMenu: () => void;
   onOpenControlCenter: () => void;
 }
@@ -51,12 +53,14 @@ interface ConsoleTopBarProps {
 const HUB_TABS: Array<{
   id: Exclude<NavTab, 'setup'>;
   label: string;
+  badge?: string;
   icon: React.FC<{ className?: string }>;
 }> = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'vault', label: 'Retro Vault', icon: Gamepad2 },
   { id: 'media', label: '4K Media', icon: Film },
   { id: 'stream', label: 'Stream Portal', icon: Globe },
+  { id: 'games', label: 'Browser Games', badge: 'BETA', icon: Joystick },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -88,6 +92,7 @@ export const ConsoleTopBar: React.FC<ConsoleTopBarProps> = ({
   weather,
   reduceMotion,
   appVersion,
+  onOpenHardwareSettings,
   onOpenGuideMenu,
   onOpenControlCenter,
 }) => {
@@ -127,7 +132,7 @@ export const ConsoleTopBar: React.FC<ConsoleTopBarProps> = ({
           aria-label="Open Main Guide Menu"
           title={`Open Main Guide Menu (Xbox Button / Home / Shift+Tab) — Reece's Player v${appVersion}`}
           onClick={() => {
-            uiAudio.playTabSwitch();
+            uiAudio.playMenuOpen();
             onOpenGuideMenu();
           }}
           className="console-btn glass-pill h-11 w-11 rounded-2xl flex items-center justify-center hover:bg-white/[0.12] shrink-0"
@@ -181,6 +186,11 @@ export const ConsoleTopBar: React.FC<ConsoleTopBarProps> = ({
                   }`}
                 />
                 <span className="relative z-10">{tab.label}</span>
+                {tab.badge && (
+                  <span className="relative z-10 px-1.5 py-0.5 text-[9px] font-mono font-extrabold uppercase tracking-wider rounded-md bg-white/[0.14] border border-white/25 text-[#F8FAFC] leading-none">
+                    {tab.badge}
+                  </span>
+                )}
                 {tab.id === 'vault' && missingEmulatorsCount > 0 && (
                   <span
                     className="relative z-10 h-5 min-w-[20px] px-1.5 text-[11px] font-bold rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/35 inline-flex items-center justify-center leading-none"
@@ -220,9 +230,13 @@ export const ConsoleTopBar: React.FC<ConsoleTopBarProps> = ({
           data-nav-item
           onClick={() => {
             uiAudio.playTabSwitch();
-            onSelectTab('settings');
+            if (onOpenHardwareSettings) {
+              onOpenHardwareSettings();
+            } else {
+              onSelectTab('settings');
+            }
           }}
-          title="Active Hardware Profile (click to configure)"
+          title="Active Hardware Profile (click to open Hardware & Performance)"
           className="console-btn hidden 2xl:flex items-center gap-2 glass-pill rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-100 hover:bg-white/[0.1]"
         >
           <span className="h-2 w-2 rounded-full bg-emerald-400" />
@@ -234,7 +248,7 @@ export const ConsoleTopBar: React.FC<ConsoleTopBarProps> = ({
             type="button"
             data-nav-item
             onClick={onToggleVirtualCursor}
-            title="Press View + Menu (or R3) to toggle Virtual Cursor"
+            title="Click L3 + R3 together to toggle Virtual Cursor"
             className={`console-btn flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs lg:text-sm font-semibold border ${
               virtualCursorEnabled
                 ? 'bg-[#F8FAFC] border-white text-slate-950'
@@ -293,7 +307,7 @@ export const ConsoleTopBar: React.FC<ConsoleTopBarProps> = ({
           aria-label="Open Control Center"
           title="Open Quick Control Center (Menu)"
           onClick={() => {
-            uiAudio.playTabSwitch();
+            uiAudio.playMenuOpen();
             onOpenControlCenter();
           }}
           className="console-btn glass-pill h-11 w-11 rounded-full flex items-center justify-center text-slate-200 hover:bg-white/[0.12] hover:text-white"

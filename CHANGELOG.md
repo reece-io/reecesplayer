@@ -4,6 +4,32 @@ All notable changes to **Reece's Player** are documented in this file.
 
 ---
 
+## [0.0.7] — 2026-12-15
+
+### Pass 1 — Controller Input & Navigation Overhaul, Pure 432Hz Synth, Classy Foley & Audio & Feedback Settings
+- **Analog Stick Overhaul & `L3 + R3` Cursor Toggle:** Rebound Virtual Cursor toggle to simultaneous **`L3 + R3`** thumbstick clicks (`220ms` chord window + `340ms` debounce + release latch), removing chord delay from `Menu` and `View`. Assigned **Left Stick** exclusively to damped Virtual Cursor aiming when active and **Right Stick** to smooth frame-rate-independent global scrolling across pages, rails, overlays, and `<webview>` surfaces (works whether Cursor is on or off). Updated all on-screen prompts to monochrome `L3 + R3` `XboxButtonGlyph` combos.
+- **Precision Spatial Navigation & Per-Page Focus Persistence:** Replaced center-only spatial scoring with a 4-tier edge-gap, orthogonal-overlap, and container-affinity solver that strongly penalizes diagonal drift. Added per-page focus memory (`pageKey` + element fingerprinting) and pre-overlay focus restoration so returning to a view or re-rendering preserves the user's highlighted control instead of resetting focus.
+- **Pure 432Hz-Only Ambient Synth:** Retuned every single voice, sub-bass octave, crystalline shimmer, and mood progression in `uiAudio.ts` strictly to `midiTo432Hz(midi) = 432 * Math.pow(2, (midi - 69) / 12)` with zero 440Hz tones and zero off-432Hz detune, keeping multi-source auto-ducking intact.
+- **Classy PS5/Xbox UI Click & Foley Sounds:** Redesigned `playNavHorizontal`, `playNavVertical`, `playConfirm`, `playBack`, `playTabSwitch`, `playToast`, and `playError`, plus added a 3-voice velvet `playMenuOpen` swell for Xbox Guide and Control Center opens.
+- **Audio & Feedback Settings Overhaul:** Renamed the audio section to **Audio & Feedback**, added optimistic synchronous audio updates with race-safe IPC persistence, gamepad audio-context unlock (`uiAudio.unlock()`), always-audible `uiAudio.previewMood()` buttons, Classic UI mute notice, and expanded cue audition buttons synced 100% across Settings, Xbox Guide, and Control Center.
+
+### Pass 2 — Isolated Settings Panels, Working Sliders, Dynamic Accent Themes, PS3 Full Glass, Deep-Link Burst Glow & Custom App Icon
+- **100% Working Console Sliders (`ConsoleSlider.tsx`):** Replaced raw range inputs across Settings, Xbox Guide, and Control Center with custom accent-filled `.console-slider` controls supporting mouse drag/click, keyboard arrows, and gamepad D-Pad Left/Right with exact live formatted value badges.
+- **Isolated Per-Heading Settings Panels with Icons:** Refactored all 7 Settings sub-pages so every single heading/setting group lives inside its own dedicated `<SectionPanel>` glass card paired with an accent-tinted `.settings-icon-badge` Lucide icon.
+- **11 Accent Themes Tinting Glass Globally:** Expanded `ThemeAccent` to **8 static palettes** (`Console Ice`, `PlayStation Cobalt`, `Xbox Emerald`, `Crimson Cinema`, `Amber Gold`, `Violet Pulse`, `Rose Quartz`, `Arctic Mint`) plus **3 Dynamic Cycling Gradient Themes** (`Dynamic Aurora`, `Dynamic Prism`, `Dynamic Sunset`) using CSS Houdini `@property` animations (paused in `reduceMotion` / `instant`) that tint `.glass-panel`, borders, pills, sliders, and focus halos globally.
+- **PS3 Full Glass & Reflections Mode:** Added persisted `ps3GlassMode` toggle in **Settings → Appearance & Themes** enabling PS3 XMB-inspired liquid crystal transparency, diagonal specular glass reflections, and bright top-edge bevel highlights.
+- **Deep-Link Burst-Glow Highlight:** Wired Settings links across 4K Media, Stream Portal, Home, and Top Bar to jump directly to the exact Settings sub-page and panel (`targetSettingId`), smoothly scroll, focus its primary control, and play a `1.45s` `.settings-deep-link-burst` luminous highlight.
+- **Custom Multi-Size App Icon:** Added `scripts/generate-icon.mjs` generating `build/icon.ico` (`16/32/48/64/128/256px`), `build/icon.png` (`512x512`), and `public/icon.png` (`256x256`), wired into `package.json` (`build.win.icon` & NSIS icons), `BrowserWindow.icon` in `main.ts`, and `index.html`.
+- **Friendly Everyday Wording:** Renamed `"Plain-English Performance Expectations..."` to **"Performance Expectations for this PC"** and refreshed headings/descriptions across Settings, `systemMonitor.ts`, and Home into friendly everyday language.
+
+### Pass 3 — Collapsible Centered Stream Portal, Bespoke Non-Game Tile Cover Art, Browser Games (Beta) & v0.0.7 Sync
+- **Stream Portal Collapsible Menu & Centered Viewport:** Collapsed Stream Portal tabs and controls into a glassy **Sites & Controls** slide-over drawer (`data-nav-overlay="true"`, opens via compact top-left pill or `Y`, closes with `B`), centering and maximizing the active streaming viewport without permanent browser chrome.
+- **Bespoke Console Cover Art (`TileArtwork.tsx`):** Added rich layered vector console cover art (with subtle GPU kinetic motion frozen under `reduceMotion`) for all non-game tiles: Quick App Hubs, all 5 Retro Console Stations (PS2, PS1, GameCube, Atari 2600, Original Xbox), 4K Cinema Actions, Streaming Portals, and Browser Game Portals across Home, `ContentRail`, `RetroVaultPage`, `StreamPortalPage`, and `BrowserGamesPage`.
+- **New "Browser Games (Beta)" Portal (`BrowserGamesPage.tsx`):** Added top-level **Browser Games** (`BETA`) tab right after Stream Portal in `ConsoleTopBar` (included in `LB`/`RB` cycling), `XboxGuideOverlay`, and Home Quick Apps, featuring an initial launcher grid and collapsible **Games & Controls** drawer for the **Top 5 Free Browser Game Sites** (**Poki**, **CrazyGames**, **itch.io Web Games**, **Armor Games**, **Coolmath Games**), full-bleed `persist:streamportal` webview with Ad Shield, `L3 + R3` Virtual Cursor hints, Fullscreen toggle, and automatic 432Hz ambient synth ducking (`uiAudio.setDuckReason('browser-games', true)`).
+- **v0.0.7 Version & Docs Alignment:** Bumped and synchronized all version references across `package.json`, `package-lock.json`, `emulatorManager.ts`, `App.tsx`, `scripts/installer-template/`, `docs/EXTERNAL-DRIVE-SETUP.md`, `AGENTS.md`, `README.md`, and `CHANGELOG.md`.
+
+---
+
 ## [0.0.6] — 2026-12-15
 
 ### Pass 1 — Animated Splash, Monochrome Xbox Glyphs, Persistent Top Nav & Xbox Guide Menu

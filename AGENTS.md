@@ -4,11 +4,11 @@ Context for future sessions. Read this before changing code.
 
 ## What this app is
 
-Reece's Player is a Windows 10/11 10-foot living-room console OS and 4K multimedia hub for retro gaming, local 4K media, dedicated web media, and TV streaming portals. It is an Electron app with a React renderer with dynamic hardware auto-optimization (`auto` mode by default, scoring actual CPU, GPU, VRAM, and RAM into `low-spec`, `balanced-1030`, or `high-end` tiers while allowing manual overrides).
+Reece's Player is a Windows 10/11 10-foot living-room console OS and 4K multimedia hub for retro gaming, local 4K cinema, dedicated web media, TV streaming portals, and instant-play browser games. It is an Electron app with a React renderer and dynamic hardware auto-optimization (`auto` mode by default, scoring actual CPU, GPU, VRAM, and RAM into `low-spec`, `balanced-1030`, `mid-range`, or `high-end` tiers while allowing manual overrides).
 
-Supported consoles: PlayStation 2 (PCSX2), PlayStation 1 (DuckStation), GameCube/Wii (Dolphin), Atari 2600 (Stella), and Original Xbox (xemu).
+Supported retro consoles: PlayStation 2 (PCSX2), PlayStation 1 (DuckStation), GameCube/Wii (Dolphin), Atari 2600 (Stella), and Original Xbox (xemu).
 
-- **Version:** 0.0.6
+- **Version:** 0.0.7
 - **Stack:** Electron 33, React 18, TypeScript 5, Vite 7, Tailwind CSS 3, Framer Motion 11, Lucide React, hls.js, systeminformation, 7zip-bin
 - **Main process:** Node/CommonJS, compiled by `tsc -p tsconfig.node.json` to `dist-electron/`
 - **Renderer:** React/ES modules, built by Vite to `dist/`
@@ -21,7 +21,7 @@ Supported consoles: PlayStation 2 (PCSX2), PlayStation 1 (DuckStation), GameCube
 | `npm run dev` | Vite dev server + TypeScript watch + Electron. Waits for `dist-electron/main/main.js`. |
 | `npm run build` | Type-checks renderer, compiles main/preload, builds renderer. |
 | `npm run electron:start` | Build, then run Electron once. |
-| `npm run package` | Build, then `electron-builder --win` (NSIS) into `release/`. |
+| `npm run package` | Build, then `electron-builder --win` (NSIS with custom `build/icon.ico`) into `release/`. |
 | `npm run package:drive` | Clean stale Setup EXEs in `release/`, build NSIS installer, and stage USB/external-drive wizard bundle into `release/external-drive/`. |
 | `npm run package:drive:full` | Same as above, also staging portable `runtimes/` and `bios/`. |
 
@@ -30,32 +30,39 @@ There is no test suite. Use `npm run build` (or `npx.cmd tsc --noEmit` + `npx.cm
 ## Folder structure
 
 ```text
+build/
+  icon.ico               Multi-resolution Windows icon (16/32/48/64/128/256px) for NSIS, EXE & BrowserWindow
+  icon.png               512x512 master app emblem
+public/
+  icon.png               256x256 favicon for renderer
 src/
   main/
-    main.ts              Electron lifecycle, window, IPC handlers, local-media protocol, ad block
+    main.ts              Electron lifecycle, BrowserWindow (with custom icon), IPC handlers, local-media protocol, ad block
     preload.ts           contextBridge API (window.electronAPI)
-    configStore.ts       JSON persistence, default settings, app root/runtimes/BIOS paths, bookmarks, mediaWebSite
+    configStore.ts       JSON persistence, default settings, app root/runtimes/BIOS paths, bookmarks, mediaWebSite, ps3GlassMode
     emulatorManager.ts   Downloads, extracts, launches emulators; VC++, BIOS, controller profiles, dynamic hardware tier
     libraryManager.ts    ROM/media scanning, flushMissingRoms, clearMediaLibrary, emulator launch
     mediaEngine.ts       FFmpeg stream server (NVENC/AMF/QSV + SW fallback), probe, subtitles, mpv
     pathSecurity.ts      Authorized local media/stream path validation & traversal protection
-    systemMonitor.ts     Live CPU/RAM/GPU/VRAM/OS telemetry & dynamic hardware auto-optimization scoring + plain-English report
+    systemMonitor.ts     Live CPU/RAM/GPU/VRAM/OS telemetry & dynamic hardware auto-optimization scoring + expectations
   shared/
-    types.ts             All shared types, including ElectronAPI, HardwareOptimizationReport, MediaWebSiteSettings, VirtualCursorSettings
+    types.ts             All shared types (NavTab incl. 'games', 11 ThemeAccent palettes, ps3GlassMode, MediaWebSiteSettings, VirtualCursorSettings)
     defaults.ts          Consolidated createBaseAppSettings(), DEFAULT_CONTROLLER_MAPPING, HARDWARE_PROFILES, DEFAULT_MEDIA_WEB_SITE
   renderer/
-    App.tsx              Console shell, animated splash, Xbox Guide menu, persistent top nav, synth ducking, toasts, cursor HUD
+    App.tsx              Console shell, animated splash, Xbox Guide menu, persistent 6-tab top nav, 432Hz synth ducking, deep-link Settings routing
     components/
       SplashScreen.tsx               Animated vector startup splash (~2.2s, instant skip, reduceMotion 400ms fade)
       XboxButtonGlyph.tsx            Global monochrome white Xbox button glyphs & XboxGlyphCombo (NO colored face buttons)
       XboxGuideOverlay.tsx           Global Xbox Guide / Main Menu overlay (Button 16, Home, Shift+Tab)
-      ConsoleTopBar.tsx              Persistent 5-tab top bar (Home, Retro Vault, 4K Media, Stream Portal, Settings) + non-interactive LB/RB glyphs
+      ConsoleTopBar.tsx              Persistent 6-tab top bar (Home, Retro Vault, 4K Media, Stream Portal, Browser Games BETA, Settings) + non-interactive LB/RB glyphs
       ConsoleAppChrome.tsx           Standalone full-screen app chrome with consistent Home (B) exit
-      ConsoleActionBar.tsx           Spacious 10-foot context-aware bottom action bar using XboxButtonGlyph
+      ConsoleActionBar.tsx           Spacious 10-foot context-aware bottom action bar using XboxButtonGlyph (L3 + R3 Cursor)
+      ConsoleSlider.tsx              Custom 10-foot range slider with live accent fill track, mouse/keyboard/D-Pad support
+      TileArtwork.tsx                Rich bespoke layered vector console cover art for all non-game tiles (Hubs, Consoles, Actions, Portals, Browser Games)
       ControlCenterDrawer.tsx        PS5-style Start slide-over drawer (telemetry, audio, profile, exit)
       AnimatedHeading.tsx            Reusable GPU-composited heading reveal (hero/app/section)
       HeroStage.tsx                  Full-bleed dynamic spotlight stage on Home
-      ContentRail.tsx                Dense horizontally-scrolling rails (2:3, 16:9, 1:1) & modern covers
+      ContentRail.tsx                Dense horizontally-scrolling rails (2:3, 16:9, 1:1) using TileArtwork & modern covers
       GameCard.tsx                   Full-bleed PS5/Xbox-style edge-to-edge console game cover
       DynamicBackground.tsx          8 GPU-scaled background engines (Silk Ribbons, Starfield, Synthwave, Aurora, Bokeh, Mesh, Minimal, Custom)
       VirtualCursorOverlay.tsx       GPU translate3d virtual cursor (4 styles, 4 sizes, 3 glow levels)
@@ -63,17 +70,19 @@ src/
       ControllerProfileSyncButton.tsx Shared SDL GameControllerDB + emulator profile sync button
       TitleBar.tsx, TopStatusBar.tsx, SidebarDock.tsx (preserved for classicUiMode)
     pages/
-      HomePage.tsx           Full-app animated hub (HeroStage + Quick Apps, Continue, Retro Consoles, 4K Cinema, Streaming Portals)
-      RetroVaultPage.tsx     Retro vault with internal Engine & BIOS Setup button and unconfigured-console setup callouts
+      HomePage.tsx           Full-app animated hub (HeroStage + Quick Apps incl. Browser Games, Continue, Retro Consoles, 4K Cinema, Streaming Portals)
+      RetroVaultPage.tsx     Retro vault with internal Engine & BIOS Setup button and unconfigured-console TileArtwork setup callouts
       MediaPlayerPage.tsx    4K Local Library (FFmpeg/mpv/subtitles/Clean) + Dedicated Web Media (zero browser chrome)
-      StreamPortalPage.tsx   5-tile saved-sites topbar + More overlay, Smart TV UA, Ad Shield, Widevine notice
+      StreamPortalPage.tsx   Centered maximized viewport + collapsible Sites & Controls overlay (Y), Smart TV Layout, Ad Shield, Widevine notice
+      BrowserGamesPage.tsx   Browser Games (Beta) portal with top 5 free web game sites (Poki, CrazyGames, itch.io, Armor Games, Coolmath) + collapsible Games menu
       EngineSetupPage.tsx    Portable emulator/FFmpeg/mpv downloader, BIOS/Xbox setup, targeted console jump
-      SettingsPage.tsx       Sectioned 7-page console Settings (Appearance, Hardware, Audio, Controller, Media/ROMs/BIOS, Streaming Sites, System)
-    hooks/               useGamepadNavigation, useSystemStats, useWeather
-    utils/               uiAudio (PS5-style generative ambient synth + Foley + automatic playback ducking), coverArt, srtToVtt (.srt/.vtt/.ass)
-    index.css            Obsidian/smoked-glass tokens, 6 accent palettes, tile/glass/scale/focus custom properties, --ease-out curves
+      SettingsPage.tsx       Sectioned 7-page Settings with isolated icon-badged panels, deep-link burst-glow highlight, Audio & Feedback, 11 accent themes, PS3 Full Glass
+    hooks/               useGamepadNavigation (L3+R3 cursor, Left Stick cursor, Right Stick scroll, 4-tier spatial solver, per-page focus persistence), useSystemStats, useWeather
+    utils/               uiAudio (Pure 432Hz-only generative ambient synth + classy PS5/Xbox Foley + multi-source auto-ducking), coverArt, srtToVtt (.srt/.vtt/.ass)
+    index.css            Obsidian/accent-tinted glass tokens, 8 static + 3 dynamic cycling palettes, PS3 Full Glass mode, custom sliders, burst-glow keyframes
 scripts/
   package-drive.ps1      External-drive packager (auto-cleans stale Setup EXEs in release/ and stages release/external-drive/)
+  generate-icon.mjs      Zero-dependency generator for build/icon.ico, build/icon.png & public/icon.png
   installer-template/    Source templates for USB bundle (Setup-Reeces-Player.bat, setup-wizard.ps1, README.txt)
 docs/                    EXTERNAL-DRIVE-SETUP.md
 .agents/skills/          Local UI/UX, motion (Emil Kowalski), and canvas design guidelines
@@ -117,7 +126,7 @@ bios/                    BIOS files (ps1/, ps2_bios/ or ps2/)
   - `library:flushMissingRoms()` — checks indexed ROMs against `fs.existsSync`, removes missing entries from Home & Retro Vault, persists, and returns `FlushMissingRomsResult` (`{ removedCount, remainingCount, games }`).
   - `library:clearMedia()` — clears the persisted local media queue cleanly (`MediaFile[]`).
 - Hardware optimization handler:
-  - `system:getHardwareReport()` — returns `HardwareOptimizationReport` (detected CPU/GPU/VRAM/RAM/OS, effective tier, auto-tuned parameters, and plain-English performance breakdown).
+  - `system:getHardwareReport()` — returns `HardwareOptimizationReport` (detected CPU/GPU/VRAM/RAM/OS, effective tier, auto-tuned parameters, and performance expectations).
 - Xbox system files: `emulators:importXboxSystemFile(kind)` opens a picker, copies the file into `runtimes/xemu/bios/`, and saves the path in settings. `emulators:applyXboxConfig(connectedIds)` rewrites `xemu.toml`. `emulators:getStatuses()` also returns `xbox: XboxSystemStatus` (exe + 3 file readiness).
 - Push events use `webContents.send` and preload subscription helpers that return an unsubscribe function:
   - `system:telemetry`
@@ -127,28 +136,28 @@ bios/                    BIOS files (ps1/, ps2_bios/ or ps2/)
   - `game:exited`
 - When you add an IPC method, update all three places: `src/shared/types.ts` (`ElectronAPI`), `src/main/preload.ts`, and `src/main/main.ts`.
 - The `local-media://` protocol and localhost FFmpeg server validate requested file paths via `src/main/pathSecurity.ts`.
-- Stream Portal and 4K Player's Dedicated Web Media share the `persist:streamportal` session (Ad Shield, OAuth sign-in popups, Smart TV UA switching). Dedicated Web Media renders zero browser chrome; URL settings live in Settings → **Media, ROMs & BIOS** (`mediaWebSite`) and **Connected Streaming Sites** (`bookmarks`).
+- Stream Portal, Browser Games (Beta), and 4K Player's Dedicated Web Media share the `persist:streamportal` session (Ad Shield, OAuth sign-in popups, Smart TV layout switching).
 
 ## Input architecture
 
 - `useGamepadNavigation` is the single input layer for mouse, keyboard, and controllers.
 - **100% coverage rule:** Every interactive `<button>`, `<input>`, `<select>`, and `<textarea>` must have `data-nav-item`. Purely visual bumper badges (`LB`/`RB` in `ConsoleTopBar.tsx`) MUST remain non-interactive `<span>` elements (`pointer-events-none`, `aria-hidden="true"`, NO `data-nav-item`).
-- Controls inside an element with `data-nav-overlay="true"` take over navigation. Use this for modals, Stream Portal's "More" drawer, the Xbox Guide Menu, and the Start Control Center.
+- **4-tier spatial navigation & per-page focus memory:** `findNextFocus` scores edge gaps, orthogonal overlap, and logical container affinity to avoid diagonal jumps, while `pageKey` + element fingerprinting preserve and restore the user's highlighted control across page entries, re-renders, and overlay closes.
+- Controls inside an element with `data-nav-overlay="true"` take over navigation (modals, Stream Portal menu, Browser Games menu, Xbox Guide Menu, Start Control Center).
 - Bindings:
   - A (0): confirm / click focused item (or click under Virtual Cursor)
   - B (1): back / exit sub-page / exit app to Home / close overlay / exit Virtual Cursor / blur text input
-  - LB (4) / RB (5): previous / next top-level app tab (`Home`, `Retro Vault`, `4K Media`, `Stream Portal`, `Settings`)
-  - Y (3): quick search
-  - View/Select (8): fullscreen toggle
-  - Menu/Start (9): Control Center drawer
+  - LB (4) / RB (5): previous / next top-level app tab (`Home`, `Retro Vault`, `4K Media`, `Stream Portal`, `Browser Games`, `Settings`)
+  - Y (3): context quick action (Sites & Controls menu in Stream Portal, Games & Controls menu in Browser Games, Quick Search elsewhere)
+  - View/Select (8): fullscreen toggle (immediate)
+  - Menu/Start (9): Control Center drawer (immediate)
   - **Guide (16)** or keyboard `Home` / `Shift+Tab`: global Xbox Guide Main Menu overlay
-  - **Menu (9) + View (8)** simultaneous chord (145ms window + 320ms debounce) or **R3 (11)**: toggle Virtual Cursor without misfiring Menu or View alone
-  - Right stick or left stick (when Virtual Cursor is on): smooth, velocity-damped non-linear analog cursor aiming
+  - **L3 (10) + R3 (11)** simultaneous thumbstick-click chord (`220ms` window + `340ms` debounce + full-release latch): toggle Virtual Cursor
+  - **Left Stick:** velocity-damped non-linear Virtual Cursor aiming when Virtual Cursor is ON; spatial focus navigation when OFF
+  - **Right Stick:** smooth frame-rate-independent global page / rail / overlay / webview scrolling (vertical & horizontal, works whether Virtual Cursor is ON or OFF)
 - Virtual Cursor settings (`AppSettings.virtualCursor`) persist `size` (`small` | `medium` | `large` | `tv-xl`), `glow` (`subtle` | `balanced` | `vivid`), and `style` (`console-ring` | `modern-pointer` | `precision-dot` | `luminous-halo`).
 - Keyboard arrows mirror D-Pad. Escape mirrors B. Enter activates the focused button natively.
-- Mouse and keyboard focus are mirrored into the same focus ref, so switching devices does not reset the selection.
 - When a text input or textarea has focus, global gamepad shortcuts are paused. B blurs the field.
-- Do not create separate controller layouts. One layout serves all input devices.
 - `classicUiMode` disables animations, UI sounds, ambient audio, standalone app chrome, and the modern tile layout. Keep that toggle working.
 
 ## Design, Motion & Audio Guidelines (`.agents/skills/`)
@@ -157,8 +166,8 @@ Follow the principles in `.agents/skills/` (`UI-UX Pro Max`, `Animate by Emile K
 - **GPU-composited properties only:** Animate `transform` and `opacity` only—never `width`/`height`/`margin`/`padding`/`top`/`left`. Never use `transition: all` or `scale(0)` entrances (start from `scale(0.95–0.985)`).
 - **Curves & timing:** Use `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` and keep UI transitions `140–240ms`. Gate pointer hover lift under `@media (hover: hover) and (pointer: fine)` and ship `reduceMotion` / `classicUiMode` support with every animation.
 - **Monochrome Xbox glyphs:** Always render controller hints via `XboxButtonGlyph` / `XboxGlyphCombo` in pure white (`#FFFFFF` / `#F8FAFC`) with sculpted dark shadow depth—never colored face buttons or plain-text `[A]`/`[B]` brackets.
-- **10-foot living-room craft:** Enforce `>= 44px` interactive targets (`.console-btn`), unified luminous focus shading driven by CSS tokens in `index.css`, translucent smoked-glass surfaces (`.glass-panel`, `.glass-pill`), and visual-first edge-to-edge covers with minimal text.
-- **Generative PS5 ambient synth (`uiAudio.ts`):** All UI Foley and generative ambient pads live in `uiAudio.ts`. Use `uiAudio.setDuckReason(reason, active)` whenever video playback, dedicated web media, Stream Portal, or an emulator runs so the synth smoothly fades to 0% and recovers cleanly afterward.
+- **10-foot living-room craft:** Enforce `>= 44px` interactive targets (`.console-btn`), unified luminous focus shading driven by CSS tokens in `index.css`, accent-tinted smoked glass / optional PS3 Full Glass & Reflections (`data-ps3-glass="true"`), isolated per-heading Settings panels with `.settings-icon-badge` icons, and bespoke `TileArtwork` covers on all non-game tiles.
+- **Pure 432Hz ambient synth & classy Foley (`uiAudio.ts`):** Every single ambient synth pitch uses `midiTo432Hz(midi) = 432 * Math.pow(2, (midi - 69) / 12)` with zero 440Hz or off-432Hz detune. Use `uiAudio.setDuckReason(reason, active)` whenever video playback, dedicated web media, Stream Portal, Browser Games, or an emulator runs so the synth smoothly fades to 0% and recovers cleanly afterward.
 
 ## Original Xbox (xemu)
 
@@ -171,13 +180,13 @@ Follow the principles in `.agents/skills/` (`UI-UX Pro Max`, `Animate by Emile K
 
 ## Release & Version-Bumping Checklist
 
-Whenever Reece's Player bumps to a new version (e.g. `0.0.6` -> `0.0.7`), **always update all of the following together in the same change** before packaging or committing:
+Whenever Reece's Player bumps to a new version (e.g. `0.0.7` -> `0.0.8`), **always update all of the following together in the same change** before packaging or committing:
 
 1. `package.json` — `"version"`
 2. `package-lock.json` — root `"version"` AND `"packages": { "": { "version": ... } }`
 3. Main/Renderer version strings & User-Agents:
    - `src/main/emulatorManager.ts` (`ReecesPlayer-Hub/<version>`)
-   - Visible UI version badges/labels (`src/renderer/pages/SettingsPage.tsx`, `src/renderer/components/SplashScreen.tsx`, `src/renderer/components/ControlCenterDrawer.tsx`, `src/renderer/components/XboxGuideOverlay.tsx`, `src/renderer/components/TitleBar.tsx`, etc. — verify via regex scan for the previous version)
+   - Visible UI version badges/labels (`src/renderer/App.tsx`, `src/renderer/pages/SettingsPage.tsx`, `src/renderer/components/SplashScreen.tsx`, `src/renderer/components/ControlCenterDrawer.tsx`, `src/renderer/components/XboxGuideOverlay.tsx`, `src/renderer/components/TitleBar.tsx`, etc. — verify via regex scan for the previous version)
 4. Installer template headers:
    - `scripts/installer-template/setup-wizard.ps1`
    - `scripts/installer-template/README.txt`
@@ -193,9 +202,9 @@ Whenever Reece's Player bumps to a new version (e.g. `0.0.6` -> `0.0.7`), **alwa
 
 - TypeScript strict mode is on. `noUnusedLocals` and `noUnusedParameters` are on. Remove unused imports.
 - Renderer imports shared types with `@shared/types` and defaults with `@shared/defaults`; main uses relative `../shared/...`.
-- Use the existing glass classes (`glass-panel`, `glass-pill`), `.console-btn`, `.console-tile`, and CSS tokens in `index.css`. Do not hard-code a second theme or discordant neon borders.
+- Use the existing glass classes (`glass-panel`, `glass-pill`), `.console-btn`, `.console-tile`, `ConsoleSlider`, `TileArtwork`, and CSS tokens in `index.css`. Do not hard-code a second theme or discordant neon borders.
 - Use Framer Motion or CSS transitions for motion, always bypassed/simplified under `reduceMotion` and `classicUiMode`.
-- Use `uiAudio` for all Foley/UI sounds and generative ambient pads. Do not add another audio engine.
+- Use `uiAudio` for all Foley/UI sounds and pure 432Hz ambient pads. Do not add another audio engine.
 - Keep controller and emulator config writes idempotent: preserve unrelated INI sections and comments.
 - Validate downloaded executables before running them. Treat VC++ exit codes `0`, `1638`, and `3010` as success.
 - Never commit `runtimes/`, `roms/`, `bios/`, `dist/`, `dist-electron/`, or `release/`.

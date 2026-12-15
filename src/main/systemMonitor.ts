@@ -113,38 +113,38 @@ function buildHardwareReport(params: {
     recommendedTier === 'high-end'
       ? {
           uiAndAnimations:
-            'Locked 60 FPS across all 10-foot UI transitions, full frosted glass blur, and 100% canvas background particle density at 4K.',
-          media4kAndHdr: `Effortless 4K/60 direct play, fast live transcoding via ${recommendedHwEncoder}, and native mpv HDR output.`,
-          retroAtariPs1: 'Flawless full-speed emulation at high internal resolutions with zero overhead.',
-          retroGcPs2: 'Smooth 4K (4x–6x) upscaling in Dolphin and PCSX2 across demanding titles.',
-          retroXbox: `Strong xemu OpenGL performance at 2x internal resolution (${vramLabel} headroom).`,
+            'Silky 60 FPS across all menus, full frosted glass effects, and maximum animated background detail at 4K.',
+          media4kAndHdr: `Effortless 4K/60 direct playback, fast hardware video conversion (${recommendedHwEncoder}), and external HDR playback in mpv.`,
+          retroAtariPs1: 'Flawless full-speed gaming at crisp high resolutions with zero slowdown.',
+          retroGcPs2: 'Smooth 4K upscaling across GameCube, Wii, and PlayStation 2 games.',
+          retroXbox: `Strong Original Xbox performance at crisp 2x resolution (${vramLabel} available).`,
         }
       : recommendedTier === 'mid-range'
       ? {
           uiAndAnimations:
-            'Smooth 60 FPS console shell with deep glass translucency and 85% background canvas density.',
-          media4kAndHdr: `Smooth 4K direct play and live transcoding via ${recommendedHwEncoder} (veryfast CRF 19).`,
-          retroAtariPs1: 'Full-speed 60 FPS emulation with high-res upscaling and widescreen patches.',
-          retroGcPs2: 'Reliable 1440p–4K (2x–3x) upscaling in Dolphin and PCSX2.',
-          retroXbox: `Solid xemu performance at 2x internal resolution (${vramLabel}); drop to 1x on heavy titles if needed.`,
+            'Smooth 60 FPS menus with rich glass transparency and detailed animated backgrounds.',
+          media4kAndHdr: `Smooth 4K playback and fast hardware video conversion (${recommendedHwEncoder}) for MKV movies.`,
+          retroAtariPs1: 'Full-speed 60 FPS gaming with sharp upscaling and widescreen support.',
+          retroGcPs2: 'Reliable 1440p–4K upscaling across GameCube, Wii, and PlayStation 2 titles.',
+          retroXbox: `Solid Original Xbox performance at 2x resolution (${vramLabel}); switch to 1x on heavy games if needed.`,
         }
       : recommendedTier === 'balanced-1030'
       ? {
           uiAndAnimations:
-            'Tuned for locked 60 FPS living-room navigation with balanced 14px smoked glass and 65% background particle budget.',
-          media4kAndHdr: `Direct-play 4K MP4/H.264/HEVC plays smoothly; live MKV transcoding uses ${recommendedHwEncoder} (ultrafast CRF 20) for steady playback.`,
-          retroAtariPs1: 'Effortless full-speed 60 FPS on Atari 2600 (Stella) and upscaled PS1 (DuckStation).',
-          retroGcPs2: 'Smooth 720p–1080p (2x) gameplay across most GameCube, Wii, and PS2 titles.',
-          retroXbox: `Auto-set to 1x native OpenGL scale (${vramLabel}) to prevent VRAM spills while keeping playable frame pacing.`,
+            'Tuned for smooth 60 FPS couch navigation with balanced smoked glass and medium background detail.',
+          media4kAndHdr: `Direct 4K movies play smoothly; MKV files convert smoothly using ${recommendedHwEncoder}.`,
+          retroAtariPs1: 'Effortless full-speed 60 FPS on Atari 2600 and upscaled PlayStation 1 games.',
+          retroGcPs2: 'Smooth 720p–1080p gameplay across most GameCube, Wii, and PlayStation 2 titles.',
+          retroXbox: `Automatically set to 1x native scale (${vramLabel}) to keep Original Xbox games steady and smooth.`,
         }
       : {
           uiAndAnimations:
-            'Optimized for low GPU overhead: 6px glass blur, reduced motion recommended, and 35% canvas density for steady frame pacing.',
-          media4kAndHdr: `Best with direct-play MP4/H.264 or external mpv hardware decode; live transcode tuned to ultrafast CRF 24 (${recommendedHwEncoder}).`,
-          retroAtariPs1: 'Full-speed 60 FPS on Atari 2600 (Stella) and PlayStation 1 (DuckStation) at 1x–2x.',
-          retroGcPs2: 'Playable at native 1x resolution in Dolphin and PCSX2; heavier titles may vary.',
+            'Tuned for lightweight speed: light glass blur, gentle motion, and low background load for steady menus.',
+          media4kAndHdr: `Best with standard MP4 videos or external mpv playback; live conversion uses fast settings (${recommendedHwEncoder}).`,
+          retroAtariPs1: 'Full-speed 60 FPS on Atari 2600 and PlayStation 1 games.',
+          retroGcPs2: 'Playable at native resolution on GameCube, Wii, and PlayStation 2; heavier games may vary.',
           retroXbox:
-            'Original Xbox (xemu) is GPU-intensive on integrated graphics — kept at 1x native scale; expect lighter titles to run best.',
+            'Original Xbox games are demanding on integrated graphics — kept at native 1x scale so lighter titles run best.',
         };
 
   return {

@@ -4,6 +4,7 @@ import {
   Film,
   Gamepad2,
   Globe,
+  Joystick,
   Maximize2,
   Minimize2,
   Minus,
@@ -46,6 +47,13 @@ export const CONSOLE_APP_META: Record<Exclude<NavTab, 'home'>, ConsoleAppMeta> =
     tagline: 'Smart TV Browser · Ad & Popup Shield',
     accent: '#38bdf8',
     icon: Globe,
+  },
+  games: {
+    id: 'games',
+    name: 'Browser Games (Beta)',
+    tagline: 'Poki · CrazyGames · itch.io · Armor · Coolmath',
+    accent: '#f472b6',
+    icon: Joystick,
   },
   setup: {
     id: 'setup',
@@ -143,7 +151,7 @@ export const ConsoleAppChrome: React.FC<ConsoleAppChromeProps> = ({
             type="button"
             data-nav-item
             onClick={onToggleVirtualCursor}
-            title="Press Start + Select (or R3) to toggle Virtual Cursor"
+            title="Click L3 + R3 together to toggle Virtual Cursor"
             className={`console-btn flex items-center gap-2 px-3.5 py-2 rounded-full text-xs lg:text-sm font-semibold border ${
               virtualCursorEnabled
                 ? 'bg-[#F4F7FB] border-white text-slate-950'

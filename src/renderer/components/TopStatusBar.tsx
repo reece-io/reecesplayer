@@ -46,7 +46,8 @@ const CONTEXT_HINTS: Record<NavTab, string> = {
   home: 'Launch Apps & Streams',
   vault: 'A Play Game · Y Filter',
   media: 'Space Play · F11 Fullscreen',
-  stream: 'R3 Cursor · F11 Fullscreen',
+  stream: 'Y Sites Menu · L3+R3 Cursor',
+  games: 'Y Games Menu · L3+R3 Cursor',
   setup: 'Install Runtimes & Pad DB',
   settings: 'Customize UI & Paths',
 };

@@ -16,6 +16,7 @@ import { GameCard } from '../components/GameCard';
 import { AnimatedHeading } from '../components/AnimatedHeading';
 import { XboxIcon } from '../components/XboxIcon';
 import { XboxButtonGlyph } from '../components/XboxButtonGlyph';
+import { getConsoleArtworkVariant, TileArtwork } from '../components/TileArtwork';
 import { getMissingXboxFiles } from '../components/XboxSystemFilesCard';
 import { uiAudio } from '../utils/uiAudio';
 
@@ -310,9 +311,14 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
             }
             animate={{ opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }}
             transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
-            className="glass-panel rounded-[26px] p-6 lg:p-7 border border-amber-400/35 bg-[#0c0e16]/78 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
+            className="glass-panel relative overflow-hidden rounded-[26px] p-6 lg:p-7 border border-amber-400/35 flex flex-col lg:flex-row lg:items-center justify-between gap-6"
           >
-            <div className="space-y-2.5 max-w-2xl">
+            <TileArtwork
+              variant={getConsoleArtworkVariant(activeEmulator.id)}
+              reduceMotion={reduceMotion}
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#06080e]/92 via-[#06080e]/78 to-[#06080e]/55 pointer-events-none" />
+            <div className="relative z-10 space-y-2.5 max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/35 text-xs font-bold uppercase tracking-[0.12em] text-amber-200">
                 <AlertTriangle className="h-3.5 w-3.5" />
                 <span>{activeEmulator.name} Setup Required</span>
@@ -345,7 +351,7 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
               </ul>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="relative z-10 flex flex-wrap items-center gap-3 shrink-0">
               <button
                 type="button"
                 data-nav-item

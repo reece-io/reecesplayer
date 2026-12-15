@@ -25,7 +25,8 @@ const CONTEXT_ACTION_BY_TAB: Record<NavTab, ContextHint> = {
   home: { glyph: 'Y', label: 'Quick Search', action: 'search' },
   vault: { glyph: 'Y', label: 'Filter Library', action: 'search' },
   media: { glyph: 'DPAD', label: 'Seek ±10s' },
-  stream: { glyph: 'VIEW', label: 'Fullscreen', action: 'fullscreen' },
+  stream: { glyph: 'Y', label: 'Sites & Controls', action: 'search' },
+  games: { glyph: 'Y', label: 'Games & Controls', action: 'search' },
   setup: { glyph: 'A', label: 'Install Engine' },
   settings: { glyph: 'DPAD', label: 'Adjust Controls' },
 };
@@ -108,8 +109,8 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
 
         {virtualCursorEnabled && (
           <div className="hidden sm:flex items-center gap-2.5 text-slate-200 font-medium shrink-0">
-            <XboxGlyphCombo buttons={['LT', 'RT']} size="xs" separator="/" />
-            <span>Scroll</span>
+            <XboxButtonGlyph button="R3" size="xs" />
+            <span>Right Stick Scroll</span>
           </div>
         )}
       </div>
@@ -120,7 +121,7 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
           type="button"
           data-nav-item
           onClick={() => {
-            uiAudio.playTabSwitch();
+            uiAudio.playMenuOpen();
             onOpenGuideMenu();
           }}
           title="Open Global Xbox Guide Menu (Xbox Button / Home / Shift+Tab)"
@@ -137,10 +138,10 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
             uiAudio.playTabSwitch();
             onToggleVirtualCursor();
           }}
-          title="Toggle Controller Virtual Cursor (View + Menu or R3)"
+          title="Toggle Controller Virtual Cursor (Click L3 + R3 together)"
           className="hidden md:flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-200 font-semibold shrink-0"
         >
-          <XboxGlyphCombo buttons={['VIEW', 'MENU']} size="sm" />
+          <XboxGlyphCombo buttons={['L3', 'R3']} size="sm" />
           <span>{virtualCursorEnabled ? 'Cursor ON' : 'Cursor'}</span>
         </button>
 
@@ -148,7 +149,7 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
           type="button"
           data-nav-item
           onClick={() => {
-            uiAudio.playTabSwitch();
+            uiAudio.playMenuOpen();
             onOpenControlCenter();
           }}
           title="Open Quick Control Center (Menu)"

@@ -1,4 +1,4 @@
-export type NavTab = 'home' | 'vault' | 'media' | 'stream' | 'setup' | 'settings';
+export type NavTab = 'home' | 'vault' | 'media' | 'stream' | 'games' | 'setup' | 'settings';
 
 export type ConsolePlatform = 'ps2' | 'ps1' | 'gamecube' | 'atari' | 'xbox';
 
@@ -28,7 +28,12 @@ export type ThemeAccent =
   | 'xbox-emerald'
   | 'crimson-cinema'
   | 'amber-gold'
-  | 'violet-pulse';
+  | 'violet-pulse'
+  | 'rose-quartz'
+  | 'arctic-mint'
+  | 'dynamic-aurora'
+  | 'dynamic-prism'
+  | 'dynamic-sunset';
 
 export type FocusGlowIntensity = 'subtle' | 'balanced' | 'vivid';
 
@@ -273,6 +278,7 @@ export interface AppSettings {
   focusGlow: FocusGlowIntensity;
   tileCorners: TileCornerStyle;
   glassStyle: GlassSurfaceStyle;
+  ps3GlassMode: boolean;
   uiScale: UiScaleMode;
   showWeatherWidget: boolean;
   clockFormat: ClockFormat;

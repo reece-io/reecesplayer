@@ -37,8 +37,9 @@ import { HomePage } from './pages/HomePage';
 import { RetroVaultPage } from './pages/RetroVaultPage';
 import { MediaPlayerPage } from './pages/MediaPlayerPage';
 import { StreamPortalPage } from './pages/StreamPortalPage';
+import { BrowserGamesPage } from './pages/BrowserGamesPage';
 import { EngineSetupPage } from './pages/EngineSetupPage';
-import { SettingsPage, SettingsSectionId } from './pages/SettingsPage';
+import { SettingsPage, SettingsSectionId, SettingsTargetId } from './pages/SettingsPage';
 import { useSystemStats } from './hooks/useSystemStats';
 import { useWeather } from './hooks/useWeather';
 import {
@@ -47,11 +48,18 @@ import {
 } from './hooks/useGamepadNavigation';
 import { uiAudio } from './utils/uiAudio';
 
-const TAB_ORDER: Array<Exclude<NavTab, 'setup'>> = ['home', 'vault', 'media', 'stream', 'settings'];
+const TAB_ORDER: Array<Exclude<NavTab, 'setup'>> = [
+  'home',
+  'vault',
+  'media',
+  'stream',
+  'games',
+  'settings',
+];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [appVersion, setAppVersion] = useState('0.0.6');
+  const [appVersion, setAppVersion] = useState('0.0.7');
   const [runtimesDir, setRuntimesDir] = useState('./runtimes/');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [streamLaunchUrl, setStreamLaunchUrl] = useState<string | null>(null);
@@ -66,12 +74,19 @@ export default function App() {
   const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSectionId | null>(
     null
   );
+  const [settingsTargetId, setSettingsTargetId] = useState<SettingsTargetId | null>(null);
   const [pageOverlayOpen, setPageOverlayOpen] = useState(false);
   const launchSplashTimerRef = useRef<number | null>(null);
   const pageBackHandlerRef = useRef<(() => boolean) | null>(null);
+  const pageQuickActionHandlerRef = useRef<(() => boolean) | null>(null);
+  const settingsSaveSeqRef = useRef(0);
 
   const registerPageBackHandler = useCallback((handler: (() => boolean) | null) => {
     pageBackHandlerRef.current = handler;
+  }, []);
+
+  const registerPageQuickActionHandler = useCallback((handler: (() => boolean) | null) => {
+    pageQuickActionHandlerRef.current = handler;
   }, []);
 
   const [settings, setSettings] = useState<AppSettings>(() => createBaseAppSettings());
@@ -199,9 +214,10 @@ export default function App() {
     if (activeTab !== 'home') {
       setAmbientColor(null);
     }
-    // Sync PS5 generative ambient synth mood & automatic Stream Portal / inactive-media ducking
+    // Sync 432Hz ambient synth mood & automatic Stream Portal / Browser Games / inactive-media ducking
     uiAudio.setMood(activeTab);
     uiAudio.setDuckReason('stream', activeTab === 'stream');
+    uiAudio.setDuckReason('browser-games', activeTab === 'games');
     if (activeTab !== 'media') {
       uiAudio.setDuckReason('media', false);
       uiAudio.setDuckReason('media-web', false);
@@ -266,6 +282,9 @@ export default function App() {
   );
 
   const handleQuickSearch = useCallback(() => {
+    if (pageQuickActionHandlerRef.current?.()) {
+      return;
+    }
     navigateToTab('vault');
     window.setTimeout(() => {
       const input = document.querySelector<HTMLInputElement>('input[placeholder*="Filter"]');
@@ -290,15 +309,15 @@ export default function App() {
   }, [activeTab, guideMenuOpen, handleToggleFullscreen, isFullscreen, navigateToTab, quickMenuOpen]);
 
   const handleVirtualCursorChange = useCallback(
-    (enabled: boolean, source: 'chord' | 'r3' | 'back' | 'manual') => {
+    (enabled: boolean, source: 'l3r3' | 'back' | 'manual') => {
       if (enabled) {
-        const triggerHint = source === 'chord' ? 'View + Menu' : source === 'r3' ? 'R3' : 'Toggle';
+        const triggerHint = source === 'l3r3' ? 'L3 + R3' : 'Toggle';
         showToast(
           'info',
-          `Virtual Cursor ON (${triggerHint}) — Stick to aim, A to click, View+Menu or B to exit.`
+          `Virtual Cursor ON (${triggerHint}) — Left Stick to aim, Right Stick to scroll, A to click, L3 + R3 or B to exit.`
         );
       } else {
-        showToast('info', 'Virtual Cursor OFF — D-Pad focus navigation active.');
+        showToast('info', 'Virtual Cursor OFF — D-Pad & Left Stick navigation active.');
       }
     },
     [showToast]
@@ -327,7 +346,9 @@ export default function App() {
     onVirtualCursorChange: handleVirtualCursorChange,
     onStartMenu: handleToggleControlCenter,
     onGuideMenu: handleToggleGuideMenu,
-    focusKey: `${activeTab}:${guideMenuOpen}:${quickMenuOpen}:${pageOverlayOpen}:${showSplash}:${focusRevision}`,
+    pageKey: activeTab,
+    overlayOpen: guideMenuOpen || quickMenuOpen || pageOverlayOpen,
+    focusKey: `${showSplash}:${focusRevision}`,
     enableDiagnostics: activeTab === 'settings',
   });
 
@@ -393,8 +414,9 @@ export default function App() {
   );
 
   const handleOpenSettingsSection = useCallback(
-    (section: SettingsSectionId) => {
+    (section: SettingsSectionId, targetId?: SettingsTargetId) => {
       setSettingsInitialSection(section);
+      setSettingsTargetId(targetId ?? null);
       navigateToTab('settings');
     },
     [navigateToTab]
@@ -431,10 +453,54 @@ export default function App() {
     setActiveMedia(picked);
   };
 
-  const handleUpdateSettings = async (partial: Partial<AppSettings>) => {
+  const handleUpdateSettings = useCallback(async (partial: Partial<AppSettings>) => {
+    // Apply optimistically right away so sliders, audio toggles, and themes respond with 0ms lag
+    let optimisticNext: AppSettings | null = null;
+    setSettings((prev) => {
+      optimisticNext = {
+        ...prev,
+        ...partial,
+        romDirectories: partial.romDirectories
+          ? { ...prev.romDirectories, ...partial.romDirectories }
+          : prev.romDirectories,
+        controllerMapping: partial.controllerMapping
+          ? { ...prev.controllerMapping, ...partial.controllerMapping }
+          : prev.controllerMapping,
+        virtualCursor: partial.virtualCursor
+          ? { ...prev.virtualCursor, ...partial.virtualCursor }
+          : prev.virtualCursor,
+        mediaWebSite: partial.mediaWebSite
+          ? { ...prev.mediaWebSite, ...partial.mediaWebSite }
+          : prev.mediaWebSite,
+      };
+      return optimisticNext;
+    });
+
+    // Apply audio changes synchronously so Web Audio unlocks & updates immediately inside the click/slider event
+    if (
+      optimisticNext &&
+      ('uiSoundsEnabled' in partial ||
+        'ambientAudioEnabled' in partial ||
+        'audioVolume' in partial ||
+        'classicUiMode' in partial)
+    ) {
+      const nextAudio = optimisticNext as AppSettings;
+      uiAudio.configure({
+        uiSoundsEnabled: nextAudio.uiSoundsEnabled,
+        ambientAudioEnabled: nextAudio.ambientAudioEnabled,
+        audioVolume: nextAudio.audioVolume,
+        classicUiMode: nextAudio.classicUiMode,
+      });
+    }
+
+    if (!window.electronAPI) return;
+    const seq = ++settingsSaveSeqRef.current;
     const saved = await window.electronAPI.library.saveSettings(partial);
-    setSettings(saved);
-  };
+    // Only commit IPC response if no newer local update happened while in-flight
+    if (seq === settingsSaveSeqRef.current) {
+      setSettings(saved);
+    }
+  }, []);
 
   const handleSaveBookmarks = async (next: StreamBookmark[]) => {
     const saved = await window.electronAPI.library.saveBookmarks(next);
@@ -464,7 +530,8 @@ export default function App() {
     settings.hardwareProfile,
     telemetry.hardwareReport?.recommendedTier
   );
-  const immersiveFullscreen = isFullscreen && (activeTab === 'media' || activeTab === 'stream');
+  const immersiveFullscreen =
+    isFullscreen && (activeTab === 'media' || activeTab === 'stream' || activeTab === 'games');
   const lastPlayedGame =
     [...games]
       .filter((g) => Boolean(g.lastPlayed))
@@ -476,6 +543,7 @@ export default function App() {
       data-focus-glow={settings.focusGlow || 'balanced'}
       data-tile-corners={settings.tileCorners || 'rounded'}
       data-glass-style={settings.glassStyle || 'smoked'}
+      data-ps3-glass={settings.ps3GlassMode && !settings.classicUiMode ? 'true' : 'false'}
       data-hw-profile={effectiveHardwareTier}
       data-reduce-motion={reduceMotion ? 'true' : 'false'}
       data-instant-motion={instantMotion ? 'true' : 'false'}
@@ -530,11 +598,16 @@ export default function App() {
             weather={weather}
             reduceMotion={reduceMotion}
             appVersion={appVersion}
+            onOpenHardwareSettings={() =>
+              handleOpenSettingsSection('hardware', 'hardware-profile')
+            }
             onOpenGuideMenu={() => {
+              uiAudio.playMenuOpen();
               setQuickMenuOpen(false);
               setGuideMenuOpen(true);
             }}
             onOpenControlCenter={() => {
+              uiAudio.playMenuOpen();
               setGuideMenuOpen(false);
               setQuickMenuOpen(true);
             }}
@@ -602,6 +675,7 @@ export default function App() {
                   onOpenStreamUrl={handleOpenStreamUrl}
                   onOpenVaultConsole={handleOpenVaultConsole}
                   onOpenEngineSetup={handleOpenEngineSetup}
+                  onOpenSettingsTarget={handleOpenSettingsSection}
                   onScanRoms={() => void handleScanRoms()}
                   onPickMediaFile={() => void handlePickMediaFile()}
                   onScanMedia={() => void handleScanMedia()}
@@ -643,7 +717,9 @@ export default function App() {
                   onClearMedia={handleClearMedia}
                   onToggleFullscreen={handleToggleFullscreen}
                   onToggleVirtualCursor={handleManualToggleVirtualCursor}
-                  onOpenMediaSettings={() => handleOpenSettingsSection('libraries')}
+                  onOpenMediaSettings={() =>
+                    handleOpenSettingsSection('libraries', 'web-media-site')
+                  }
                   onNavigate={navigateToTab}
                   onPlayingStateChange={(playing) => uiAudio.setDuckReason('media', playing)}
                   onWebMediaActiveChange={(active) => uiAudio.setDuckReason('media-web', active)}
@@ -666,8 +742,29 @@ export default function App() {
                   onToggleVirtualCursor={handleManualToggleVirtualCursor}
                   onToggleFullscreen={handleToggleFullscreen}
                   onNavigate={navigateToTab}
+                  onOpenStreamingSettings={() =>
+                    handleOpenSettingsSection('streaming', 'streaming-sites')
+                  }
                   onOverlayChange={setPageOverlayOpen}
                   registerBackHandler={registerPageBackHandler}
+                  registerQuickActionHandler={registerPageQuickActionHandler}
+                  registerWebviewActions={registerWebviewActions}
+                />
+              )}
+
+              {activeTab === 'games' && (
+                <BrowserGamesPage
+                  adBlockEnabled={settings.adBlockEnabled}
+                  blockedAdsCount={blockedAdsCount}
+                  virtualCursorEnabled={gamepad.virtualCursorEnabled}
+                  isFullscreen={isFullscreen}
+                  reduceMotion={reduceMotion}
+                  onToggleAdBlock={handleToggleAdBlock}
+                  onToggleVirtualCursor={handleManualToggleVirtualCursor}
+                  onToggleFullscreen={handleToggleFullscreen}
+                  onOverlayChange={setPageOverlayOpen}
+                  registerBackHandler={registerPageBackHandler}
+                  registerQuickActionHandler={registerPageQuickActionHandler}
                   registerWebviewActions={registerWebviewActions}
                 />
               )}
@@ -701,7 +798,9 @@ export default function App() {
                   appVersion={appVersion}
                   reduceMotion={reduceMotion}
                   initialSection={settingsInitialSection}
+                  targetSettingId={settingsTargetId}
                   onConsumeInitialSection={() => setSettingsInitialSection(null)}
+                  onConsumeTargetSetting={() => setSettingsTargetId(null)}
                   onUpdateSettings={handleUpdateSettings}
                   onSaveBookmarks={handleSaveBookmarks}
                   onToggleAdBlock={handleToggleAdBlock}
@@ -812,7 +911,7 @@ export default function App() {
             </span>
             <span className="opacity-40">·</span>
             <span className="inline-flex items-center gap-1">
-              <XboxGlyphCombo buttons={['VIEW', 'MENU']} size="xs" />
+              <XboxGlyphCombo buttons={['L3', 'R3']} size="xs" />
               <span>/</span>
               <XboxButtonGlyph button="B" size="xs" />
               <span>Exit</span>

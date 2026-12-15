@@ -6,6 +6,7 @@ import {
   Gamepad2,
   Globe,
   Home,
+  Joystick,
   Maximize2,
   Minimize2,
   Minus,
@@ -25,6 +26,7 @@ import {
 } from '@shared/types';
 import { HARDWARE_PROFILES, resolveEffectiveHardwareTier } from '@shared/defaults';
 import { uiAudio } from '../utils/uiAudio';
+import { ConsoleSlider } from './ConsoleSlider';
 import { XboxButtonGlyph, XboxGlyphCombo } from './XboxButtonGlyph';
 
 interface XboxGuideOverlayProps {
@@ -54,7 +56,8 @@ const GUIDE_APPS: Array<{
   { id: 'vault', label: 'Retro Vault', subtitle: '5 Console Emulators', icon: Gamepad2 },
   { id: 'media', label: '4K Media', subtitle: 'Local Cinema & mpv', icon: Film },
   { id: 'stream', label: 'Stream Portal', subtitle: 'Smart TV & Ad Shield', icon: Globe },
-  { id: 'settings', label: 'Settings', subtitle: 'Profiles, Sites & Pad', icon: SettingsIcon },
+  { id: 'games', label: 'Browser Games (Beta)', subtitle: 'Top 5 Free Web Portals', icon: Joystick },
+  { id: 'settings', label: 'Settings', subtitle: 'Themes, Hardware & Sites', icon: SettingsIcon },
 ];
 
 const PROFILE_CYCLE: HardwareProfileId[] = [
@@ -223,10 +226,10 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                 </div>
               </div>
 
-              {/* Live Audio & Synth Quick Controls */}
+              {/* Live Audio & Feedback Controls */}
               <div className="space-y-2.5">
                 <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
-                  Audio &amp; Ambient Synth
+                  Audio &amp; Feedback
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
@@ -234,10 +237,13 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                     type="button"
                     data-nav-item
                     onClick={() => {
-                      uiAudio.playConfirm();
-                      void onUpdateSettings({
-                        ambientAudioEnabled: !settings.ambientAudioEnabled,
-                      });
+                      const nextEnabled = !settings.ambientAudioEnabled;
+                      void onUpdateSettings({ ambientAudioEnabled: nextEnabled });
+                      if (nextEnabled) {
+                        uiAudio.playConfirm();
+                      } else {
+                        uiAudio.playBack();
+                      }
                     }}
                     className={`console-btn px-3.5 py-3 rounded-2xl border text-left flex items-center gap-2.5 ${
                       settings.ambientAudioEnabled && !settings.classicUiMode
@@ -247,7 +253,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                   >
                     <Music className="h-4.5 w-4.5 shrink-0" />
                     <div className="min-w-0">
-                      <div className="text-xs font-bold truncate">Ambient Synth</div>
+                      <div className="text-xs font-bold truncate">432Hz Synth</div>
                       <div className="text-[11px] font-mono opacity-80">
                         {settings.classicUiMode
                           ? 'Classic Off'
@@ -262,8 +268,11 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                     type="button"
                     data-nav-item
                     onClick={() => {
-                      uiAudio.playConfirm();
-                      void onUpdateSettings({ uiSoundsEnabled: !settings.uiSoundsEnabled });
+                      const nextEnabled = !settings.uiSoundsEnabled;
+                      void onUpdateSettings({ uiSoundsEnabled: nextEnabled });
+                      if (nextEnabled) {
+                        uiAudio.playConfirm();
+                      }
                     }}
                     className={`console-btn px-3.5 py-3 rounded-2xl border text-left flex items-center gap-2.5 ${
                       settings.uiSoundsEnabled && !settings.classicUiMode
@@ -277,7 +286,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                       <VolumeX className="h-4.5 w-4.5 shrink-0" />
                     )}
                     <div className="min-w-0">
-                      <div className="text-xs font-bold truncate">UI Foley</div>
+                      <div className="text-xs font-bold truncate">UI Clicks</div>
                       <div className="text-[11px] font-mono opacity-80">
                         {settings.classicUiMode
                           ? 'Classic Off'
@@ -289,23 +298,25 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                   </button>
                 </div>
 
-                <label className="rounded-2xl bg-[#07090e]/60 border border-white/[0.1] px-4 py-3 flex items-center justify-between gap-3 text-xs lg:text-sm text-slate-200">
-                  <span className="font-bold">
-                    Master Volume ({Math.round(settings.audioVolume * 100)}%)
+                <div className="rounded-2xl bg-[#07090e]/60 border border-white/[0.1] px-4 py-3 flex items-center justify-between gap-3 text-xs lg:text-sm text-slate-200">
+                  <span className="font-bold whitespace-nowrap">
+                    Master Volume
                   </span>
-                  <input
-                    type="range"
-                    data-nav-item
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={settings.audioVolume}
-                    onChange={(e) =>
-                      void onUpdateSettings({ audioVolume: Number(e.target.value) })
-                    }
-                    className="w-36 accent-slate-100 cursor-pointer"
-                  />
-                </label>
+                  <div className="flex items-center gap-3">
+                    <ConsoleSlider
+                      ariaLabel="Master Volume"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={settings.audioVolume}
+                      onChange={(val) => void onUpdateSettings({ audioVolume: val })}
+                      className="w-32"
+                    />
+                    <span className="text-xs font-mono font-bold text-[#F8FAFC] w-10 text-right">
+                      {Math.round(settings.audioVolume * 100)}%
+                    </span>
+                  </div>
+                </div>
               </div>
 
               {/* Quick Toggles & Hardware Profile */}
@@ -434,7 +445,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                 <span>Select</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <XboxGlyphCombo buttons={['VIEW', 'MENU']} size="xs" />
+                <XboxGlyphCombo buttons={['L3', 'R3']} size="xs" />
                 <span>Cursor</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
