@@ -29,12 +29,14 @@ interface MediaPlayerPageProps {
   media: MediaFile[];
   activeMedia: MediaFile | null;
   isFullscreen: boolean;
+  preferExternalMpv: boolean;
   onSelectMedia: (item: MediaFile | null) => void;
   onScanMedia: () => Promise<void>;
   onPickMediaFile: () => Promise<void>;
   onToggleFullscreen: (force?: boolean) => Promise<void>;
   onNavigate: (tab: NavTab) => void;
   onPlayingStateChange: (playing: boolean) => void;
+  onShowToast?: (type: 'info' | 'error', message: string) => void;
 }
 
 function formatTime(sec: number): string {
@@ -50,22 +52,35 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
   media,
   activeMedia,
   isFullscreen,
+  preferExternalMpv,
   onSelectMedia,
   onScanMedia,
   onPickMediaFile,
   onToggleFullscreen,
   onNavigate,
   onPlayingStateChange,
+  onShowToast,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const hudTimeoutRef = useRef<number | null>(null);
   const thumbTimerRef = useRef<number | null>(null);
+  const subtitleUrlRef = useRef<string | null>(null);
+  const playbackRateRef = useRef<number>(1);
+  const volumeRef = useRef<number>(0.9);
+  const mutedRef = useRef<boolean>(false);
 
   const [probe, setProbe] = useState<MediaProbeInfo | null>(null);
   const [selectedAudioStream, setSelectedAudioStream] = useState<number>(0);
   const [transcodeOffset, setTranscodeOffset] = useState<number>(0);
   const [isTranscodedStream, setIsTranscodedStream] = useState<boolean>(false);
+  const [launchedExternally, setLaunchedExternally] = useState<boolean>(false);
+  const [mpvNotice, setMpvNotice] = useState<{
+    type: 'info' | 'warn';
+    text: string;
+    missingMpv?: boolean;
+  } | null>(null);
+  const [forceInlineForId, setForceInlineForId] = useState<string | null>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -88,6 +103,38 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
     leftPct: number;
     thumb: string | null;
   } | null>(null);
+
+  playbackRateRef.current = playbackRate;
+  volumeRef.current = volume;
+  mutedRef.current = muted;
+
+  const applyPlayerSettingsToVideo = useCallback((video: HTMLVideoElement | null) => {
+    if (!video) return;
+    video.defaultPlaybackRate = playbackRateRef.current;
+    video.playbackRate = playbackRateRef.current;
+    video.volume = volumeRef.current;
+    video.muted = mutedRef.current;
+  }, []);
+
+  const clearSubtitleTrack = useCallback(() => {
+    if (subtitleUrlRef.current) {
+      URL.revokeObjectURL(subtitleUrlRef.current);
+      subtitleUrlRef.current = null;
+    }
+    setSubtitleTrack(null);
+    setSelectedSubKey('off');
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (subtitleUrlRef.current) {
+        URL.revokeObjectURL(subtitleUrlRef.current);
+        subtitleUrlRef.current = null;
+      }
+      if (hudTimeoutRef.current) window.clearTimeout(hudTimeoutRef.current);
+      if (thumbTimerRef.current) window.clearTimeout(thumbTimerRef.current);
+    };
+  }, []);
 
   const showHudTemporarily = useCallback(() => {
     setHudVisible(true);
@@ -116,6 +163,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
       const useFfmpeg = probed.needsTranscode && probed.hasFfmpeg;
       setIsTranscodedStream(useFfmpeg);
       setTranscodeOffset(useFfmpeg ? startAtSec : 0);
+      setLaunchedExternally(false);
 
       if (useFfmpeg) {
         const streamUrl = await window.electronAPI.mediaEngine.getStreamUrl(
@@ -124,6 +172,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
           startAtSec
         );
         video.src = streamUrl;
+        applyPlayerSettingsToVideo(video);
         video.play().catch(() => undefined);
       } else {
         const srcUrl = item.filePath.startsWith('http')
@@ -137,12 +186,25 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
         } else {
           video.src = srcUrl;
         }
+        applyPlayerSettingsToVideo(video);
       }
     },
-    []
+    [applyPlayerSettingsToVideo]
   );
 
-  // Probe and start media whenever activeMedia changes
+  // Reset per-media state when switching to a different media item
+  useEffect(() => {
+    clearSubtitleTrack();
+    setHoverSeek(null);
+    setCurrentTime(0);
+    setTranscodeOffset(0);
+    setIsTranscodedStream(false);
+    setLaunchedExternally(false);
+    setMpvNotice(null);
+    setForceInlineForId(null);
+  }, [activeMedia?.id, activeMedia?.filePath, clearSubtitleTrack]);
+
+  // Probe and start media whenever activeMedia changes (or when user forces inline playback)
   useEffect(() => {
     let cancelled = false;
     if (!activeMedia) {
@@ -164,6 +226,41 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
           ? activeMedia.resumePositionSeconds
           : 0;
 
+      const isLocalFile = !/^https?:\/\//i.test(activeMedia.filePath);
+      const shouldTryExternalMpv =
+        preferExternalMpv && isLocalFile && forceInlineForId !== activeMedia.id;
+
+      if (shouldTryExternalMpv) {
+        if (info.hasMpv) {
+          const res = await window.electronAPI.mediaEngine.launchMpvExternal(
+            activeMedia.filePath,
+            resumePos
+          );
+          if (cancelled) return;
+          if (res.success) {
+            const v = videoRef.current;
+            if (v) {
+              v.pause();
+              v.removeAttribute('src');
+              v.load();
+            }
+            setIsPlaying(false);
+            setLaunchedExternally(true);
+            setMpvNotice({ type: 'info', text: res.message });
+            onShowToast?.('info', res.message);
+            return;
+          }
+          const fallbackMsg = `${res.message} Falling back to the built-in player.`;
+          setMpvNotice({ type: 'warn', text: fallbackMsg });
+          onShowToast?.('error', fallbackMsg);
+        } else {
+          const missingMsg =
+            'Prefer External mpv is enabled, but portable mpv is not installed. Playing in the built-in player instead.';
+          setMpvNotice({ type: 'warn', text: missingMsg, missingMpv: true });
+          onShowToast?.('info', missingMsg);
+        }
+      }
+
       await loadVideoSource(activeMedia, defaultAudio, resumePos, info);
     })();
 
@@ -174,13 +271,14 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
         hlsRef.current = null;
       }
     };
-  }, [activeMedia, loadVideoSource]);
+  }, [activeMedia, forceInlineForId, loadVideoSource, onShowToast, preferExternalMpv]);
 
-  // Set resume position for native direct-streamed files once metadata loads
+  // Set resume position & re-apply playback rate once metadata loads
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !activeMedia) return;
     const onMeta = () => {
+      applyPlayerSettingsToVideo(video);
       if (!isTranscodedStream) {
         const dur = video.duration || probe?.durationSeconds || 0;
         if (dur > 0) setDuration(dur);
@@ -193,13 +291,20 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
       }
       video.play().catch(() => undefined);
     };
+    const onLoadedData = () => {
+      applyPlayerSettingsToVideo(video);
+    };
     video.addEventListener('loadedmetadata', onMeta);
-    return () => video.removeEventListener('loadedmetadata', onMeta);
-  }, [activeMedia, isTranscodedStream, probe]);
+    video.addEventListener('loadeddata', onLoadedData);
+    return () => {
+      video.removeEventListener('loadedmetadata', onMeta);
+      video.removeEventListener('loadeddata', onLoadedData);
+    };
+  }, [activeMedia, applyPlayerSettingsToVideo, isTranscodedStream, probe]);
 
   // Persist Continue Watching position
   useEffect(() => {
-    if (!activeMedia) return;
+    if (!activeMedia || launchedExternally) return;
     const interval = window.setInterval(() => {
       const v = videoRef.current;
       if (v && !v.paused) {
@@ -211,43 +316,82 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
       }
     }, 4000);
     return () => window.clearInterval(interval);
-  }, [activeMedia, duration, isTranscodedStream, transcodeOffset]);
+  }, [activeMedia, duration, isTranscodedStream, launchedExternally, transcodeOffset]);
+
+  const effectiveTime = isTranscodedStream ? transcodeOffset + currentTime : currentTime;
+
+  const togglePlayPause = useCallback(() => {
+    const v = videoRef.current;
+    if (!v || launchedExternally) return;
+    if (v.paused) {
+      applyPlayerSettingsToVideo(v);
+      v.play().catch(() => undefined);
+    } else {
+      v.pause();
+    }
+    showHudTemporarily();
+  }, [applyPlayerSettingsToVideo, launchedExternally, showHudTemporarily]);
+
+  const seekTo = useCallback(
+    async (targetSec: number) => {
+      const v = videoRef.current;
+      const videoDur = v && Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+      const maxDuration = duration > 0 ? duration : videoDur;
+      const clamped =
+        maxDuration > 0 ? Math.max(0, Math.min(maxDuration, targetSec)) : Math.max(0, targetSec);
+
+      if (isTranscodedStream && activeMedia && probe) {
+        await loadVideoSource(activeMedia, selectedAudioStream, clamped, probe);
+      } else if (v) {
+        v.currentTime = clamped;
+      }
+      setCurrentTime(isTranscodedStream ? 0 : clamped);
+      showHudTemporarily();
+    },
+    [activeMedia, duration, isTranscodedStream, loadVideoSource, probe, selectedAudioStream, showHudTemporarily]
+  );
+
+  // Stable refs for keyboard shortcuts so the keydown listener is registered once
+  const shortcutStateRef = useRef({
+    hasActiveVideo: false,
+    effectiveTime: 0,
+    togglePlayPause,
+    seekTo,
+  });
+  shortcutStateRef.current = {
+    hasActiveVideo: Boolean(activeMedia) && !launchedExternally,
+    effectiveTime,
+    togglePlayPause,
+    seekTo,
+  };
 
   // Keyboard shortcuts inside Media Player (Space = Play/Pause, Left/Right = +/-10s)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!activeMedia) return;
+      const state = shortcutStateRef.current;
+      if (!state.hasActiveVideo) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+
       const tag = document.activeElement?.tagName.toLowerCase();
-      if (tag === 'input' || tag === 'select') return;
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'webview') return;
+
       if (e.code === 'Space') {
         e.preventDefault();
-        togglePlayPause();
+        e.stopPropagation();
+        state.togglePlayPause();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        e.stopPropagation();
+        void state.seekTo(state.effectiveTime - 10);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        e.stopPropagation();
+        void state.seekTo(state.effectiveTime + 10);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-
-  const effectiveTime = isTranscodedStream ? transcodeOffset + currentTime : currentTime;
-
-  const togglePlayPause = () => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (v.paused) v.play().catch(() => undefined);
-    else v.pause();
-    showHudTemporarily();
-  };
-
-  const seekTo = async (targetSec: number) => {
-    const clamped = Math.max(0, Math.min(duration || 0, targetSec));
-    if (isTranscodedStream && activeMedia && probe) {
-      await loadVideoSource(activeMedia, selectedAudioStream, clamped, probe);
-    } else if (videoRef.current) {
-      videoRef.current.currentTime = clamped;
-    }
-    setCurrentTime(isTranscodedStream ? 0 : clamped);
-    showHudTemporarily();
-  };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
 
   const handleAudioTrackSwitch = async (streamIdx: number) => {
     setSelectedAudioStream(streamIdx);
@@ -267,17 +411,24 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
   };
 
   const handleSubtitleChange = async (key: string) => {
-    setSelectedSubKey(key);
     if (key === 'off') {
+      setSelectedSubKey('off');
       setSubtitleTrack((s) => (s ? { ...s, enabled: false } : null));
       return;
     }
     if (key === 'external') {
       const sub = await window.electronAPI.library.pickSubtitleFile();
       if (!sub) return;
-      if (subtitleTrack?.url) URL.revokeObjectURL(subtitleTrack.url);
+      if (subtitleUrlRef.current) URL.revokeObjectURL(subtitleUrlRef.current);
       const vttUrl = convertSubtitleToVttUrl(sub.content, sub.fileName);
+      subtitleUrlRef.current = vttUrl;
+      setSelectedSubKey('external:loaded');
       setSubtitleTrack({ name: sub.fileName, url: vttUrl, enabled: true });
+      return;
+    }
+    if (key === 'external:loaded') {
+      setSelectedSubKey('external:loaded');
+      setSubtitleTrack((s) => (s ? { ...s, enabled: true } : null));
       return;
     }
     if (key.startsWith('emb:') && activeMedia) {
@@ -287,11 +438,14 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
         streamIdx
       );
       if (vtt) {
-        if (subtitleTrack?.url) URL.revokeObjectURL(subtitleTrack.url);
+        if (subtitleUrlRef.current) URL.revokeObjectURL(subtitleUrlRef.current);
         const blob = new Blob([vtt], { type: 'text/vtt' });
+        const url = URL.createObjectURL(blob);
+        subtitleUrlRef.current = url;
+        setSelectedSubKey(key);
         setSubtitleTrack({
           name: `Embedded #${streamIdx}`,
-          url: URL.createObjectURL(blob),
+          url,
           enabled: true,
         });
       }
@@ -393,6 +547,49 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
         </div>
       )}
 
+      {/* External mpv Notice / Fallback Feedback */}
+      {!isFullscreen && mpvNotice && (
+        <div
+          className={`rounded-2xl px-4 py-3 border flex flex-wrap items-center justify-between gap-3 text-xs shrink-0 ${
+            mpvNotice.type === 'info'
+              ? 'bg-violet-500/15 border-violet-400/35 text-violet-200'
+              : 'bg-amber-500/15 border-amber-400/35 text-amber-200'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {mpvNotice.type === 'info' ? (
+              <ExternalLink className="h-4 w-4 text-violet-300 shrink-0" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+            )}
+            <span>{mpvNotice.text}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {mpvNotice.missingMpv && (
+              <button
+                type="button"
+                data-nav-item
+                onClick={() => onNavigate('setup')}
+                className="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-bold flex items-center gap-1.5"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Install mpv Engine</span>
+              </button>
+            )}
+            {launchedExternally && activeMedia && (
+              <button
+                type="button"
+                data-nav-item
+                onClick={() => setForceInlineForId(activeMedia.id)}
+                className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold"
+              >
+                Play in Built-in Player
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Missing FFmpeg Notice for Non-MP4 formats */}
       {!isFullscreen && activeMedia && probe?.needsTranscode && !probe.hasFfmpeg && (
         <div className="rounded-2xl px-4 py-3 bg-amber-500/15 border border-amber-400/35 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-200 shrink-0">
@@ -428,6 +625,44 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
           }
         >
           {activeMedia ? (
+            launchedExternally ? (
+              <div className="p-10 text-center space-y-4">
+                <ExternalLink className="h-12 w-12 text-violet-400 mx-auto" />
+                <h3 className="text-lg font-bold text-white truncate max-w-md mx-auto">
+                  Playing in External mpv
+                </h3>
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  <strong>{activeMedia.title}</strong> was launched in native portable{' '}
+                  <code className="font-mono text-slate-300">mpv</code> (hwdec=auto). You can
+                  relaunch it or switch back to the built-in player below.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    data-nav-item
+                    onClick={() =>
+                      window.electronAPI.mediaEngine.launchMpvExternal(
+                        activeMedia.filePath,
+                        activeMedia.resumePositionSeconds
+                      )
+                    }
+                    className="px-4 py-2 rounded-xl bg-violet-500/25 border border-violet-400/45 text-xs font-semibold text-violet-100 hover:bg-violet-500/35 transition flex items-center gap-1.5"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>Relaunch in mpv</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-nav-item
+                    onClick={() => setForceInlineForId(activeMedia.id)}
+                    className="px-4 py-2 rounded-xl bg-cyan-400 text-slate-950 text-xs font-bold hover:brightness-110 transition flex items-center gap-1.5"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    <span>Play in Built-in Player</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
             <>
               <div
                 className="w-full h-full flex items-center justify-center"
@@ -435,9 +670,11 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
               >
                 <video
                   ref={videoRef}
+                  data-nav-item
                   onClick={togglePlayPause}
                   onDoubleClick={() => onToggleFullscreen()}
                   onPlay={() => {
+                    applyPlayerSettingsToVideo(videoRef.current);
                     setIsPlaying(true);
                     showHudTemporarily();
                   }}
@@ -497,7 +734,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                       <span className="font-semibold text-white truncate">{activeMedia.title}</span>
                       {isTranscodedStream && (
                         <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/35 text-[10px] font-mono text-cyan-200 shrink-0">
-                          FFmpeg Live
+                          FFmpeg Live{probe?.hwVideoEncoder ? ` · ${probe.hwVideoEncoder}` : ''}
                         </span>
                       )}
                     </div>
@@ -509,6 +746,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                   {/* Seek Bar */}
                   <input
                     type="range"
+                    data-nav-item
                     min={0}
                     max={duration || 100}
                     step={0.5}
@@ -524,6 +762,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
+                        data-nav-item
                         onClick={() => seekTo(effectiveTime - 10)}
                         className="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-200 transition"
                         title="Rewind 10s"
@@ -532,6 +771,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                       </button>
                       <button
                         type="button"
+                        data-nav-item
                         onClick={togglePlayPause}
                         className="h-10 w-10 rounded-xl bg-cyan-400 text-slate-950 flex items-center justify-center hover:brightness-110 transition"
                       >
@@ -543,6 +783,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                       </button>
                       <button
                         type="button"
+                        data-nav-item
                         onClick={() => seekTo(effectiveTime + 10)}
                         className="p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-200 transition"
                         title="Forward 10s"
@@ -554,6 +795,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                       <div className="flex items-center gap-1.5 ml-2">
                         <button
                           type="button"
+                          data-nav-item
                           onClick={() => {
                             const nextMuted = !muted;
                             setMuted(nextMuted);
@@ -569,6 +811,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                         </button>
                         <input
                           type="range"
+                          data-nav-item
                           min={0}
                           max={1}
                           step={0.05}
@@ -593,6 +836,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                         <div className="flex items-center gap-1 bg-white/5 rounded-xl px-2 py-1 border border-white/10">
                           <AudioLines className="h-3.5 w-3.5 text-violet-300" />
                           <select
+                            data-nav-item
                             value={selectedAudioStream}
                             onChange={(e) => handleAudioTrackSwitch(Number(e.target.value))}
                             className="bg-transparent text-[11px] text-slate-200 focus:outline-none max-w-[140px]"
@@ -610,6 +854,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                       <div className="flex items-center gap-1 bg-white/5 rounded-xl px-2 py-1 border border-white/10">
                         <Captions className="h-3.5 w-3.5 text-cyan-300" />
                         <select
+                          data-nav-item
                           value={selectedSubKey}
                           onChange={(e) => handleSubtitleChange(e.target.value)}
                           className="bg-transparent text-[11px] text-slate-200 focus:outline-none max-w-[130px]"
@@ -626,8 +871,13 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                               {s.title}
                             </option>
                           ))}
+                          {subtitleTrack && selectedSubKey === 'external:loaded' && (
+                            <option value="external:loaded" className="bg-slate-900">
+                              {subtitleTrack.name}
+                            </option>
+                          )}
                           <option value="external" className="bg-slate-900">
-                            + Load .SRT / .VTT...
+                            + Load .SRT / .VTT / .ASS...
                           </option>
                         </select>
                       </div>
@@ -636,6 +886,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                       <div className="flex items-center gap-1 bg-white/5 rounded-xl px-2 py-1 border border-white/10">
                         <Ratio className="h-3.5 w-3.5 text-emerald-300" />
                         <select
+                          data-nav-item
                           value={aspectMode}
                           onChange={(e) => setAspectMode(e.target.value as AspectMode)}
                           className="bg-transparent text-[11px] text-slate-200 focus:outline-none"
@@ -660,11 +911,16 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
 
                       {/* Playback Speed */}
                       <select
+                        data-nav-item
                         value={playbackRate}
                         onChange={(e) => {
                           const r = Number(e.target.value);
+                          playbackRateRef.current = r;
                           setPlaybackRate(r);
-                          if (videoRef.current) videoRef.current.playbackRate = r;
+                          if (videoRef.current) {
+                            videoRef.current.defaultPlaybackRate = r;
+                            videoRef.current.playbackRate = r;
+                          }
                         }}
                         className="bg-white/5 border border-white/10 rounded-xl px-2 py-1 text-[11px] text-slate-200 focus:outline-none"
                       >
@@ -677,6 +933,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
 
                       <button
                         type="button"
+                        data-nav-item
                         onClick={() => onToggleFullscreen()}
                         className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white"
                         title="Toggle Seamless Fullscreen (F11 / Esc)"
@@ -692,6 +949,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                 </div>
               </div>
             </>
+            )
           ) : (
             <div className="p-10 text-center space-y-3">
               <Film className="h-12 w-12 text-cyan-400/60 mx-auto" />

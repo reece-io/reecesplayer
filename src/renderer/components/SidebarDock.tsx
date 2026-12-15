@@ -16,6 +16,7 @@ interface SidebarDockProps {
   onSelectTab: (tab: NavTab) => void;
   missingEmulatorsCount: number;
   classicUiMode: boolean;
+  reduceMotion?: boolean;
 }
 
 const NAV_ITEMS: Array<{
@@ -25,7 +26,7 @@ const NAV_ITEMS: Array<{
   icon: React.FC<{ className?: string }>;
 }> = [
   { id: 'home', label: 'Home', subtitle: 'TV Hub Dashboard', icon: Home },
-  { id: 'vault', label: 'Retro Vault', subtitle: 'PS2 · PS1 · GC · Atari', icon: Gamepad2 },
+  { id: 'vault', label: 'Retro Vault', subtitle: 'PS2 · PS1 · GC · Xbox · Atari', icon: Gamepad2 },
   { id: 'media', label: 'Media Player', subtitle: 'Universal 4K Local', icon: Film },
   { id: 'stream', label: 'Stream Portal', subtitle: 'Live Web & Ad Shield', icon: Globe },
   { id: 'setup', label: 'Engine Setup', subtitle: 'Emulators & Media', icon: Wrench },
@@ -37,7 +38,9 @@ export const SidebarDock: React.FC<SidebarDockProps> = ({
   onSelectTab,
   missingEmulatorsCount,
   classicUiMode,
+  reduceMotion = false,
 }) => {
+  const skipMotion = classicUiMode || reduceMotion;
   return (
     <aside className="w-60 shrink-0 px-3 py-4 flex flex-col justify-between z-20">
       <nav className="glass-panel rounded-3xl p-2.5 flex flex-col gap-1.5">
@@ -57,17 +60,26 @@ export const SidebarDock: React.FC<SidebarDockProps> = ({
                 isActive ? 'text-white' : 'text-slate-400 hover:text-slate-100'
               }`}
             >
-              {isActive && (
-                <motion.div
-                  layoutId={classicUiMode ? undefined : 'sidebar-active-pill'}
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="absolute inset-0 rounded-2xl border border-white/15 shadow-glow"
-                  style={{
-                    background:
-                      'linear-gradient(135deg, rgba(34,211,238,0.22), rgba(168,85,247,0.16))',
-                  }}
-                />
-              )}
+              {isActive &&
+                (skipMotion ? (
+                  <div
+                    className="absolute inset-0 rounded-2xl border border-white/15 shadow-glow"
+                    style={{
+                      background:
+                        'linear-gradient(135deg, rgba(34,211,238,0.22), rgba(168,85,247,0.16))',
+                    }}
+                  />
+                ) : (
+                  <motion.div
+                    layoutId="sidebar-active-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-2xl border border-white/15 shadow-glow"
+                    style={{
+                      background:
+                        'linear-gradient(135deg, rgba(34,211,238,0.22), rgba(168,85,247,0.16))',
+                    }}
+                  />
+                ))}
 
               <div className="relative z-10 flex items-center gap-3 w-full">
                 <div
@@ -101,6 +113,7 @@ export const SidebarDock: React.FC<SidebarDockProps> = ({
         </div>
         <p className="leading-relaxed text-slate-400/90">
           D-Pad / Stick focus · <span className="text-slate-200">A</span> Launch ·{' '}
+          <span className="text-slate-200">Start</span> Menu ·{' '}
           <span className="text-slate-200">Select</span> Fullscreen ·{' '}
           <span className="text-slate-200">R3</span> Cursor
         </p>

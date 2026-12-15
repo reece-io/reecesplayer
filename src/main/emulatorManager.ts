@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import https from 'https';
 import http from 'http';
+import { app } from 'electron';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { path7za } from '7zip-bin';
@@ -13,10 +14,64 @@ import {
   MediaRuntimeId,
   MediaRuntimeInfo,
   VcRedistStatus,
+  XboxSystemFileKind,
+  XboxSystemFileState,
+  XboxSystemStatus,
 } from '../shared/types';
-import { getAppRootDir } from './configStore';
+import { ConfigStore, getBiosRootDir, getRuntimesDir } from './configStore';
+import { DEFAULT_HARDWARE_PROFILE, HARDWARE_PROFILES } from '../shared/defaults';
 
 const execFileAsync = promisify(execFile);
+
+const LEGACY_PORTABLE_MARKER = "Portable mode managed by Reece's Player";
+
+function isValidWindowsExecutable(filePath: string, minimumBytes = 256 * 1024): boolean {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size < minimumBytes) return false;
+
+    const fd = fs.openSync(filePath, 'r');
+    try {
+      const dosHeader = Buffer.alloc(64);
+      if (fs.readSync(fd, dosHeader, 0, 64, 0) < 64) return false;
+      if (dosHeader.toString('ascii', 0, 2) !== 'MZ') return false;
+
+      const peOffset = dosHeader.readUInt32LE(0x3c);
+      if (peOffset < 64 || peOffset + 4 > stat.size) return false;
+
+      const peHeader = Buffer.alloc(4);
+      if (fs.readSync(fd, peHeader, 0, 4, peOffset) < 4) return false;
+      return peHeader.readUInt32LE(0) === 0x00004550; // "PE\0\0"
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+}
+
+function quotePowerShellLiteral(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+function deriveSdlGuid(connectedIds?: string[]): string | null {
+  for (const id of connectedIds ?? []) {
+    const match = /[0-9a-f]{32}/i.exec(id);
+    if (match) return match[0].toLowerCase();
+  }
+  return null;
+}
+
+function deriveSdlDeviceName(connectedIds?: string[]): string | null {
+  const first = connectedIds?.find((id) => id.trim().length > 0);
+  if (!first) return null;
+  const name = first
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .replace(/[:`]/g, '')
+    .trim();
+  if (!name || /keyboard|mouse/i.test(name)) return null;
+  return name;
+}
 
 interface EmulatorDefinition {
   id: ConsolePlatform;
@@ -81,16 +136,43 @@ const EMULATOR_DEFS: Record<ConsolePlatform, EmulatorDefinition> = {
   },
   atari: {
     id: 'atari',
-    name: 'Atari (2600/5200/7800)',
+    name: 'Atari 2600',
     emulatorName: 'Stella',
-    description: 'Cycle-accurate Atari VCS emulator with CRT phosphor simulation.',
-    supportedExtensions: ['.a26', '.bin', '.rom', '.zip', '.a52', '.a78'],
+    description:
+      'Cycle-accurate Atari 2600 (VCS) emulator with CRT phosphor simulation. Atari 5200/7800 (.a52/.a78) are not supported by Stella.',
+    supportedExtensions: ['.a26', '.bin', '.rom', '.zip'],
     folderName: 'stella',
     exePatterns: [/^Stella\.exe$/i],
     sourceRepo: 'stella-emu/stella',
     createPortableTxt: false,
   },
+  xbox: {
+    id: 'xbox',
+    name: 'Original Xbox',
+    emulatorName: 'xemu',
+    description:
+      'Open-source Original Xbox emulator with OpenGL rendering, widescreen scaling and full disc support.',
+    supportedExtensions: ['.iso', '.xiso.iso', '.xiso', '.cso', '.cci'],
+    folderName: 'xemu',
+    exePatterns: [/^xemu\.exe$/i],
+    sourceRepo: 'xemu-project/xemu',
+    createPortableTxt: false,
+  },
 };
+
+const XBOX_BIOS_SUBDIR = 'bios';
+const XBOX_FILE_NAMES: Record<XboxSystemFileKind, string> = {
+  mcpx: 'mcpx_1.0.bin',
+  bios: 'Complex_4627.bin',
+  hdd: 'xbox_hdd.qcow2',
+};
+
+function toTomlString(value: string): string {
+  // TOML basic string: forward slashes avoid escape problems on Windows, and
+  // double quotes plus backslashes are escaped for paths such as Reece's Player.
+  const normalized = value.replace(/\\/g, '/');
+  return `"${normalized.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
 
 const MEDIA_RUNTIME_DEFS: Record<MediaRuntimeId, MediaRuntimeDefinition> = {
   ffmpeg: {
@@ -120,6 +202,59 @@ const FALLBACK_CONTROLLER_DB = `# Fallback SDL GameControllerDB entries for stan
 03000000d62000001320000000007200,PowerA Xbox Controller,a:b0,b:b1,back:b6,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,leftshoulder:b4,leftstick:b8,lefttrigger:a2,leftx:a0,lefty:a1,rightshoulder:b5,rightstick:b9,righttrigger:a5,rightx:a3,righty:a4,start:b7,x:b2,y:b3,platform:Windows,
 03000000c82d00000090000000007200,8BitDo Controller,a:b0,b:b1,back:b6,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,leftshoulder:b4,leftstick:b8,lefttrigger:a2,leftx:a0,lefty:a1,rightshoulder:b5,rightstick:b9,righttrigger:a5,rightx:a3,righty:a4,start:b7,x:b2,y:b3,platform:Windows,
 `;
+
+const BIOS_FILE_EXTS = new Set(['.bin', '.rom', '.mec', '.nvm', '.erom']);
+
+function dirHasBiosFiles(dir: string, rootFilterPlatform?: 'ps1' | 'ps2'): boolean {
+  if (!dir || !fs.existsSync(dir)) return false;
+  try {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const ext = path.extname(entry.name).toLowerCase();
+      if (!BIOS_FILE_EXTS.has(ext)) continue;
+      const stat = fs.statSync(path.join(dir, entry.name));
+      if (stat.size <= 0) continue;
+      if (rootFilterPlatform === 'ps1' && stat.size > 1024 * 1024) continue;
+      if (rootFilterPlatform === 'ps2' && stat.size < 2 * 1024 * 1024) continue;
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function toPortableIniPath(baseDir: string, targetDir: string): string {
+  const absBase = path.resolve(baseDir);
+  const absTarget = path.resolve(targetDir);
+  if (path.parse(absBase).root.toLowerCase() === path.parse(absTarget).root.toLowerCase()) {
+    return path.relative(absBase, absTarget) || '.';
+  }
+  return absTarget;
+}
+
+function readIniValue(iniContent: string, sectionName: string, keyName: string): string | null {
+  const lines = iniContent.replace(/\r\n/g, '\n').split('\n');
+  const targetSection = `[${sectionName}]`.toLowerCase();
+  let inSection = false;
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith(';')) continue;
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      inSection = trimmed.toLowerCase() === targetSection;
+      continue;
+    }
+    if (!inSection) continue;
+    const eqIdx = rawLine.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = rawLine.slice(0, eqIdx).trim().toLowerCase();
+    if (key === keyName.toLowerCase()) {
+      return rawLine.slice(eqIdx + 1).trim();
+    }
+  }
+  return null;
+}
 
 /**
  * Safely updates or creates key/value pairs inside a specific INI [Section]
@@ -177,11 +312,13 @@ export class EmulatorManager {
   private runtimesDir: string;
   private downloadsDir: string;
   private controllerDbPath: string;
+  private configStore: ConfigStore | null;
 
-  constructor() {
-    this.runtimesDir = path.join(getAppRootDir(), 'runtimes');
+  constructor(configStore?: ConfigStore) {
+    this.runtimesDir = getRuntimesDir();
     this.downloadsDir = path.join(this.runtimesDir, '_downloads');
     this.controllerDbPath = path.join(this.runtimesDir, 'gamecontrollerdb.txt');
+    this.configStore = configStore ?? null;
     fs.mkdirSync(this.runtimesDir, { recursive: true });
   }
 
@@ -244,34 +381,323 @@ export class EmulatorManager {
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf-8');
   }
 
+  /**
+   * PCSX2 treats the contents of portable.txt as a custom data directory. The file
+   * must be empty for normal portable mode. Older builds of this app wrote a
+   * sentence into it, which made PCSX2 create a folder named after that sentence.
+   */
+  private resolvePcsx2DataDir(exeDir: string): string {
+    const portableTxt = path.join(exeDir, 'portable.txt');
+    const portableIni = path.join(exeDir, 'portable.ini');
+
+    if (fs.existsSync(portableTxt)) {
+      let raw = '';
+      try {
+        raw = fs.readFileSync(portableTxt, 'utf-8').trim();
+      } catch {
+        raw = '';
+      }
+
+      if (raw.startsWith(LEGACY_PORTABLE_MARKER)) {
+        // Migrate data that PCSX2 wrote into the accidental folder, then make
+        // portable.txt empty so future launches use the executable folder.
+        const legacyDir = path.isAbsolute(raw) ? raw : path.resolve(exeDir, raw);
+        try {
+          if (legacyDir !== exeDir && fs.existsSync(legacyDir)) {
+            for (const entry of fs.readdirSync(legacyDir, { withFileTypes: true })) {
+              const source = path.join(legacyDir, entry.name);
+              const target = path.join(exeDir, entry.name);
+              if (!fs.existsSync(target)) {
+                fs.cpSync(source, target, { recursive: true });
+              }
+            }
+          }
+          fs.writeFileSync(portableTxt, '', 'utf-8');
+        } catch {
+          // non-fatal
+        }
+        return exeDir;
+      }
+
+      if (raw.length > 0) {
+        return path.isAbsolute(raw) ? raw : path.resolve(exeDir, raw);
+      }
+      return exeDir;
+    }
+
+    if (fs.existsSync(portableIni)) return exeDir;
+    if (fs.existsSync(path.join(exeDir, 'inis', 'PCSX2.ini'))) return exeDir;
+
+    return path.join(app.getPath('documents'), 'PCSX2');
+  }
+
+  private resolveDuckStationSettingsPath(exeDir: string): string {
+    const rootIni = path.join(exeDir, 'settings.ini');
+    const portableIni = path.join(exeDir, 'portable', 'settings.ini');
+
+    if (fs.existsSync(rootIni)) return rootIni;
+    if (fs.existsSync(portableIni)) return portableIni;
+    if (fs.existsSync(path.join(exeDir, 'portable.txt'))) return rootIni;
+
+    const documentsIni = path.join(app.getPath('documents'), 'DuckStation', 'settings.ini');
+    if (fs.existsSync(documentsIni)) return documentsIni;
+    return rootIni;
+  }
+
+  private getXboxInstallDir(): string {
+    return path.join(this.runtimesDir, 'xemu');
+  }
+
+  private getXboxBiosDir(): string {
+    return path.join(this.getXboxInstallDir(), XBOX_BIOS_SUBDIR);
+  }
+
+  getXboxConfigPath(): string {
+    return path.join(this.getXboxInstallDir(), 'xemu.toml');
+  }
+
+  /**
+   * Resolves the three files xemu needs. A configured path wins when it still
+   * exists; otherwise the portable copy in runtimes/xemu/bios is used.
+   */
+  getXboxSystemFilePaths(): Record<XboxSystemFileKind, string | null> {
+    const settings = this.configStore?.getSettings();
+    const configured: Record<XboxSystemFileKind, string> = {
+      mcpx: settings?.xboxMcpxPath ?? '',
+      bios: settings?.xboxBiosPath ?? '',
+      hdd: settings?.xboxHddPath ?? '',
+    };
+
+    const resolve = (kind: XboxSystemFileKind): string | null => {
+      const custom = configured[kind];
+      if (custom && fs.existsSync(custom)) return custom;
+
+      const biosDir = this.getXboxBiosDir();
+      const portable = path.join(biosDir, XBOX_FILE_NAMES[kind]);
+      if (fs.existsSync(portable)) return portable;
+
+      // Flash BIOS files come in several 1.0 names (Complex_4627.bin,
+      // Complex_4627v1.03.bin, ...). Accept any of them as the portable copy.
+      if (kind === 'bios') {
+        try {
+          const match = fs
+            .readdirSync(biosDir)
+            .find((name) => /^complex_4627.*\.bin$/i.test(name));
+          if (match) return path.join(biosDir, match);
+        } catch {
+          // bios folder may not exist yet
+        }
+      }
+
+      return custom || null;
+    };
+
+    return { mcpx: resolve('mcpx'), bios: resolve('bios'), hdd: resolve('hdd') };
+  }
+
+  private isReadyFile(filePath: string | null): boolean {
+    if (!filePath) return false;
+    try {
+      return fs.statSync(filePath).size > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  getXboxSystemStatus(): XboxSystemStatus {
+    const emulator = this.getEmulatorStatus('xbox');
+    const files = this.getXboxSystemFilePaths();
+    const toState = (filePath: string | null): XboxSystemFileState => ({
+      path: filePath,
+      ready: this.isReadyFile(filePath),
+    });
+    const mcpx = toState(files.mcpx);
+    const bios = toState(files.bios);
+    const hdd = toState(files.hdd);
+
+    return {
+      executableReady: emulator.installed,
+      configPath: this.getXboxConfigPath(),
+      mcpx,
+      bios,
+      hdd,
+      ready: emulator.installed && mcpx.ready && bios.ready && hdd.ready,
+    };
+  }
+
+  /**
+   * Writes runtimes/xemu/xemu.toml so portable mode always points at the
+   * configured boot ROM, flash BIOS and HDD image. xemu reads this file when it
+   * is passed with -config_path.
+   */
+  writeXemuConfig(connectedIds?: string[]): string {
+    const installDir = this.getXboxInstallDir();
+    const biosDir = this.getXboxBiosDir();
+    fs.mkdirSync(biosDir, { recursive: true });
+
+    if (!fs.existsSync(this.controllerDbPath)) {
+      fs.writeFileSync(this.controllerDbPath, FALLBACK_CONTROLLER_DB, 'utf-8');
+    }
+    try {
+      fs.copyFileSync(this.controllerDbPath, path.join(installDir, 'gamecontrollerdb.txt'));
+    } catch {
+      // non-fatal
+    }
+
+    const files = this.getXboxSystemFilePaths();
+    const eepromPath = path.join(biosDir, 'eeprom.bin');
+    // xemu's port1 value must be an SDL GUID. When the browser only gives us a
+    // device name, leave port1 out and let xemu auto-bind the first controller.
+    const sdlGuid = deriveSdlGuid(connectedIds);
+    const profileId = this.configStore?.getSettings().hardwareProfile ?? DEFAULT_HARDWARE_PROFILE;
+    const profile = HARDWARE_PROFILES[profileId] ?? HARDWARE_PROFILES[DEFAULT_HARDWARE_PROFILE];
+
+    const lines = [
+      '# Managed by Reece\'s Player. Edits are safe: the file is rewritten on launch.',
+      '[general]',
+      'show_welcome = false',
+      'skip_boot_anim = true',
+      '',
+      '[general.updates]',
+      'check = false',
+      '',
+      '[display]',
+      "renderer = 'OPENGL'",
+      '',
+      '[display.quality]',
+      `surface_scale = ${profile.xemuSurfaceScale}`,
+      '',
+      '[display.window]',
+      'fullscreen_on_startup = true',
+      `vsync = ${profile.xemuVsync ? 'true' : 'false'}`,
+      '',
+      '[display.ui]',
+      'show_menubar = false',
+      "fit = 'stretch'",
+      "aspect_ratio = '16x9'",
+      '',
+      '[sys]',
+      "mem_limit = '128'",
+      '',
+      '[sys.files]',
+      `bootrom_path = ${toTomlString(files.mcpx ?? path.join(biosDir, XBOX_FILE_NAMES.mcpx))}`,
+      `flashrom_path = ${toTomlString(files.bios ?? path.join(biosDir, XBOX_FILE_NAMES.bios))}`,
+      `eeprom_path = ${toTomlString(eepromPath)}`,
+      `hdd_path = ${toTomlString(files.hdd ?? path.join(biosDir, XBOX_FILE_NAMES.hdd))}`,
+      '',
+      '[input]',
+      `gamecontrollerdb_path = ${toTomlString(path.join(installDir, 'gamecontrollerdb.txt'))}`,
+      'auto_bind = true',
+      'background_input_capture = true',
+      '',
+      '[input.bindings]',
+      ...(sdlGuid
+        ? [`port1 = ${toTomlString(sdlGuid)}`]
+        : [
+            '# xemu auto-binds the first SDL controller from gamecontrollerdb.txt.',
+            "# Set port1 to a controller GUID here to lock the player 1 pad.",
+          ]),
+      '',
+    ];
+
+    const configPath = this.getXboxConfigPath();
+    fs.writeFileSync(configPath, lines.join('\n'), 'utf-8');
+    return configPath;
+  }
+
+  /**
+   * Copies a user-selected MCPX / flash BIOS / HDD image into
+   * runtimes/xemu/bios and returns the portable path. The caller saves that
+   * path into AppSettings.
+   */
+  installXboxSystemFile(
+    kind: XboxSystemFileKind,
+    sourcePath: string
+  ): { success: boolean; message: string; path?: string } {
+    try {
+      if (!fs.existsSync(sourcePath)) {
+        return { success: false, message: `Selected file does not exist: ${sourcePath}` };
+      }
+      const stat = fs.statSync(sourcePath);
+      if (!stat.isFile() || stat.size === 0) {
+        return { success: false, message: 'Selected file is empty or not a file.' };
+      }
+
+      const biosDir = this.getXboxBiosDir();
+      fs.mkdirSync(biosDir, { recursive: true });
+      const ext = path.extname(sourcePath).toLowerCase();
+      const targetName =
+        kind === 'bios' && ext === '.bin'
+          ? path.basename(sourcePath)
+          : XBOX_FILE_NAMES[kind];
+      const targetPath = path.join(biosDir, targetName);
+
+      if (path.resolve(sourcePath) !== path.resolve(targetPath)) {
+        fs.copyFileSync(sourcePath, targetPath);
+      }
+
+      const labels: Record<XboxSystemFileKind, string> = {
+        mcpx: 'MCPX Boot ROM',
+        bios: 'Flash BIOS',
+        hdd: 'Xbox HDD image',
+      };
+
+      return {
+        success: true,
+        message: `${labels[kind]} copied to ${targetPath}`,
+        path: targetPath,
+      };
+    } catch (err) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
   async checkVcRedist(): Promise<VcRedistStatus> {
     const downloadUrl = 'https://aka.ms/vs/17/release/vc_redist.x64.exe';
     const sys32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
-    const hasDll1 = fs.existsSync(path.join(sys32, 'vcruntime140.dll'));
-    const hasDll2 = fs.existsSync(path.join(sys32, 'vcruntime140_1.dll'));
+    const requiredDlls = ['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll'];
+    const presentDlls = requiredDlls.filter((dll) => fs.existsSync(path.join(sys32, dll)));
 
     let regVersion: string | null = null;
-    try {
-      const { stdout } = await execFileAsync('reg', [
-        'query',
-        'HKLM\\SOFTWARE\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x64',
-        '/v',
-        'Version',
-      ]);
-      const match = stdout.match(/Version\s+REG_SZ\s+([^\r\n]+)/i);
-      if (match?.[1]) {
-        regVersion = match[1].trim();
+    let regInstalled = false;
+    const registryKeys = [
+      'HKLM\\SOFTWARE\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x64',
+      'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x64',
+    ];
+
+    for (const key of registryKeys) {
+      try {
+        const { stdout } = await execFileAsync('reg', ['query', key]);
+        if (/Installed\s+REG_DWORD\s+0x1/i.test(stdout)) {
+          regInstalled = true;
+        }
+        const versionMatch = stdout.match(/Version\s+REG_SZ\s+([^\r\n]+)/i);
+        if (!regVersion && versionMatch?.[1]) {
+          regVersion = versionMatch[1].trim();
+        }
+        const buildMatch = stdout.match(/Bld\s+REG_SZ\s+([^\r\n]+)/i);
+        if (!regVersion && buildMatch?.[1]) {
+          regVersion = `v14.${buildMatch[1].trim()}`;
+        }
+        if (regInstalled && regVersion) break;
+      } catch {
+        // The key is absent when the runtime is not installed.
       }
-    } catch {
-      // Registry key may not exist if not installed
     }
 
-    const installed = hasDll1 && hasDll2;
+    const installed = regInstalled || presentDlls.length >= 2;
+    const version = regVersion || (installed ? '14.x (x64)' : null);
+
     return {
       installed,
-      version: regVersion || (installed ? '14.x (x64)' : null),
+      version,
       details: installed
-        ? 'vcruntime140.dll & vcruntime140_1.dll present in System32'
+        ? `Already installed${version ? ` (${version})` : ''}. ${presentDlls.length}/${
+            requiredDlls.length
+          } runtime DLLs present in System32.`
         : 'Missing Visual C++ 2015–2022 x64 runtime libraries required by PCSX2, DuckStation & Dolphin',
       downloadUrl,
     };
@@ -318,15 +744,19 @@ export class EmulatorManager {
     if (executablePath) {
       const exeDir = path.dirname(executablePath);
       if (platform === 'ps2') {
-        controllerConfigured = fs.existsSync(path.join(exeDir, 'inis', 'PCSX2.ini'));
+        controllerConfigured = fs.existsSync(
+          path.join(this.resolvePcsx2DataDir(exeDir), 'inis', 'PCSX2.ini')
+        );
       } else if (platform === 'ps1') {
-        controllerConfigured =
-          fs.existsSync(path.join(exeDir, 'settings.ini')) ||
-          fs.existsSync(path.join(exeDir, 'portable', 'settings.ini'));
+        controllerConfigured = fs.existsSync(this.resolveDuckStationSettingsPath(exeDir));
       } else if (platform === 'gamecube') {
         controllerConfigured = fs.existsSync(path.join(exeDir, 'User', 'Config', 'GCPadNew.ini'));
-      } else {
-        controllerConfigured = true;
+      } else if (platform === 'xbox') {
+        controllerConfigured = fs.existsSync(this.getXboxConfigPath());
+      } else if (platform === 'atari') {
+        controllerConfigured =
+          fs.existsSync(path.join(exeDir, 'gamecontrollerdb.txt')) &&
+          fs.existsSync(path.join(exeDir, 'controller-profile.json'));
       }
     }
 
@@ -369,8 +799,9 @@ export class EmulatorManager {
     mediaRuntimes: MediaRuntimeInfo[];
     vcRedist: VcRedistStatus;
     controllerDb: ControllerDbStatus;
+    xbox: XboxSystemStatus;
   }> {
-    const platforms: ConsolePlatform[] = ['ps2', 'ps1', 'gamecube', 'atari'];
+    const platforms: ConsolePlatform[] = ['ps2', 'ps1', 'gamecube', 'atari', 'xbox'];
     const emulators = platforms.map((p) => this.getEmulatorStatus(p));
     const mediaRuntimes: MediaRuntimeInfo[] = [
       this.getMediaRuntimeStatus('ffmpeg'),
@@ -378,7 +809,8 @@ export class EmulatorManager {
     ];
     const vcRedist = await this.checkVcRedist();
     const controllerDb = this.getControllerDbStatus();
-    return { emulators, mediaRuntimes, vcRedist, controllerDb };
+    const xbox = this.getXboxSystemStatus();
+    return { emulators, mediaRuntimes, vcRedist, controllerDb, xbox };
   }
 
   private fetchText(url: string, redirects = 0): Promise<string> {
@@ -389,7 +821,7 @@ export class EmulatorManager {
         url,
         {
           headers: {
-            'User-Agent': 'ReecesPlayer-Hub/0.0.2',
+            'User-Agent': 'ReecesPlayer-Hub/0.0.3',
             Accept: 'application/vnd.github+json, text/html, */*',
           },
         },
@@ -432,7 +864,7 @@ export class EmulatorManager {
       const lib = url.startsWith('https') ? https : http;
       const req = lib.get(
         url,
-        { headers: { 'User-Agent': 'ReecesPlayer-Hub/0.0.2' } },
+        { headers: { 'User-Agent': 'ReecesPlayer-Hub/0.0.3' } },
         (res) => {
           if (
             res.statusCode &&
@@ -475,6 +907,56 @@ export class EmulatorManager {
       req.setTimeout(180000, () => {
         req.destroy(new Error('Download timed out'));
       });
+    });
+  }
+
+  private sortDolphinReleaseTags(tags: string[]): string[] {
+    const seen = new Set<string>();
+    return tags
+      .map((tag) => {
+        const cleaned = tag.trim();
+        const match = /^(\d{4})([a-z]?)$/i.exec(cleaned);
+        if (!match) return null;
+        const key = cleaned.toLowerCase();
+        if (seen.has(key)) return null;
+        seen.add(key);
+        return {
+          tag: cleaned,
+          release: Number(match[1]),
+          hotfix: match[2] ? match[2].toLowerCase().charCodeAt(0) : 0,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
+      .sort((a, b) => b.release - a.release || b.hotfix - a.hotfix)
+      .map((entry) => entry.tag);
+  }
+
+  private probeUrlExists(url: string, redirects = 0): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (redirects > 5) return resolve(false);
+      const lib = url.startsWith('https') ? https : http;
+      const req = lib.request(
+        url,
+        {
+          method: 'HEAD',
+          headers: { 'User-Agent': 'ReecesPlayer-Hub/0.0.3' },
+        },
+        (res) => {
+          res.resume();
+          const status = res.statusCode ?? 0;
+          if (status >= 300 && status < 400 && res.headers.location) {
+            const nextUrl = new URL(res.headers.location, url).toString();
+            return resolve(this.probeUrlExists(nextUrl, redirects + 1));
+          }
+          resolve(status >= 200 && status < 300);
+        }
+      );
+      req.on('error', () => resolve(false));
+      req.setTimeout(8000, () => {
+        req.destroy();
+        resolve(false);
+      });
+      req.end();
     });
   }
 
@@ -521,17 +1003,81 @@ export class EmulatorManager {
     }
 
     if (platform === 'gamecube') {
-      const html = await this.fetchText('https://dolphin-emu.org/download/');
-      const match = html.match(
-        /https:\/\/dl\.dolphin-emu\.org\/(?:releases|builds)\/[^"'\s<>]*dolphin-[^"'\s<>]*x64\.7z/i
-      );
-      if (match?.[0]) {
-        const url = match[0];
-        const fileName = path.basename(new URL(url).pathname);
-        const verMatch = fileName.match(/dolphin-(?:master-)?([^-]+(?:-[^-]+)?)-x64/i);
-        return { url, fileName, version: verMatch?.[1] ?? 'Latest x64' };
+      // dolphin-emu.org/download sits behind an anti-bot challenge, so resolve official
+      // YYMM[a-z] release tags via GitHub API and verify the direct dl.dolphin-emu.org archive.
+      // Documented emergency fallback tags are only tried if GitHub API lookup fails.
+      const fallbackTags = ['2509', '2506a', '2506', '2503a', '2503', '2412', '2409'];
+      const liveTags: string[] = [];
+
+      try {
+        const relJson = await this.fetchText(
+          'https://api.github.com/repos/dolphin-emu/dolphin/releases?per_page=10'
+        );
+        const releases = JSON.parse(relJson) as Array<{ tag_name?: string }>;
+        for (const rel of releases) {
+          if (rel.tag_name) liveTags.push(rel.tag_name);
+        }
+      } catch {
+        // Fall through to tags endpoint
       }
-      throw new Error('Could not resolve Dolphin x64 portable build URL');
+
+      if (liveTags.length === 0) {
+        try {
+          const tagJson = await this.fetchText(
+            'https://api.github.com/repos/dolphin-emu/dolphin/tags?per_page=50'
+          );
+          const tags = JSON.parse(tagJson) as Array<{ name?: string }>;
+          for (const t of tags) {
+            if (t.name) liveTags.push(t.name);
+          }
+        } catch {
+          // GitHub API unavailable; fall through to documented fallback list
+        }
+      }
+
+      const sortedLive = this.sortDolphinReleaseTags(liveTags);
+      const candidates =
+        sortedLive.length > 0
+          ? [...sortedLive.slice(0, 4), ...fallbackTags.filter((t) => !sortedLive.includes(t))]
+          : fallbackTags;
+
+      for (const version of candidates) {
+        const fileName = `dolphin-${version}-x64.7z`;
+        const url = `https://dl.dolphin-emu.org/releases/${version}/${fileName}`;
+        if (await this.probeUrlExists(url)) {
+          return { url, fileName, version };
+        }
+      }
+
+      // If HEAD probes were blocked by a proxy/CDN, return the newest live or fallback candidate.
+      const version = candidates[0] ?? '2509';
+      const fileName = `dolphin-${version}-x64.7z`;
+      return {
+        url: `https://dl.dolphin-emu.org/releases/${version}/${fileName}`,
+        fileName,
+        version,
+      };
+    }
+
+    if (platform === 'xbox') {
+      const json = await this.fetchText(
+        'https://api.github.com/repos/xemu-project/xemu/releases/latest'
+      );
+      const release = JSON.parse(json) as {
+        tag_name: string;
+        assets: Array<{ name: string; browser_download_url: string }>;
+      };
+      const asset = (release.assets ?? []).find(
+        (a) => /windows-x86_64\.zip$/i.test(a.name) && !/dbg|pdb|arm64/i.test(a.name)
+      );
+      if (asset) {
+        return {
+          url: asset.browser_download_url,
+          fileName: asset.name,
+          version: release.tag_name,
+        };
+      }
+      throw new Error('Could not locate the xemu Windows x86_64 release zip');
     }
 
     const json = await this.fetchText(
@@ -643,7 +1189,7 @@ export class EmulatorManager {
         target: 'controllerdb',
         stage: 'configuring',
         percent: 70,
-        message: 'Patching PCSX2, DuckStation, and Dolphin controller configs...',
+        message: 'Patching PCSX2, DuckStation, Dolphin, Stella, and xemu controller configs...',
       });
 
       this.configureAllInstalledEmulators(connectedIds);
@@ -677,17 +1223,25 @@ export class EmulatorManager {
    * copies it into emulator directories, and writes/patches PCSX2.ini, DuckStation settings.ini,
    * and Dolphin GCPadNew.ini so standard & third-party Xbox/DirectInput controllers work immediately.
    */
-  configureEmulatorControllers(platform: ConsolePlatform, _connectedIds?: string[]): void {
+  configureEmulatorControllers(platform: ConsolePlatform, connectedIds?: string[]): void {
     if (!fs.existsSync(this.controllerDbPath)) {
       fs.writeFileSync(this.controllerDbPath, FALLBACK_CONTROLLER_DB, 'utf-8');
+    }
+
+    // xemu reads TOML, not INI, and rewrites the config even before install.
+    if (platform === 'xbox') {
+      this.writeXemuConfig(connectedIds);
+      return;
     }
 
     const status = this.getEmulatorStatus(platform);
     if (!status.installed || !status.executablePath) return;
     const exeDir = path.dirname(status.executablePath);
+    const sdlDeviceName = deriveSdlDeviceName(connectedIds);
 
     if (platform === 'ps2') {
-      const inisDir = path.join(exeDir, 'inis');
+      const dataDir = this.resolvePcsx2DataDir(exeDir);
+      const inisDir = path.join(dataDir, 'inis');
       const resourcesDir = path.join(exeDir, 'resources');
       fs.mkdirSync(inisDir, { recursive: true });
       fs.mkdirSync(resourcesDir, { recursive: true });
@@ -709,6 +1263,7 @@ export class EmulatorManager {
         XInput: 'true',
         DInput: 'true',
         SDLControllerEnhancedMode: 'true',
+        SDLPS5PlayerLED: 'true',
       });
 
       content = upsertIniSection(content, 'Pad1', {
@@ -756,20 +1311,53 @@ export class EmulatorManager {
         // ignore
       }
 
-      const portableIni = path.join(exeDir, 'portable', 'settings.ini');
-      const rootIni = path.join(exeDir, 'settings.ini');
-      const iniPath = fs.existsSync(path.join(exeDir, 'portable')) ? portableIni : rootIni;
+      const iniPath = this.resolveDuckStationSettingsPath(exeDir);
+      if (
+        iniPath === path.join(exeDir, 'settings.ini') &&
+        !fs.existsSync(path.join(exeDir, 'portable.txt'))
+      ) {
+        fs.writeFileSync(path.join(exeDir, 'portable.txt'), '', 'utf-8');
+      }
       fs.mkdirSync(path.dirname(iniPath), { recursive: true });
       let content = fs.existsSync(iniPath) ? fs.readFileSync(iniPath, 'utf-8') : '';
 
       content = upsertIniSection(content, 'InputSources', {
         SDL: 'true',
-        XInput: 'true',
-        DInput: 'true',
-        SDLControllerEnhancedMode: 'true',
+        XInput: 'false',
+        DInput: 'false',
+        SDLControllerEnhancedMode: 'false',
       });
 
+      // Current DuckStation reads bindings from [Pad1]. Keep [Controller1]
+      // bindings too so older builds and the requested [Controller1] format work.
       content = upsertIniSection(content, 'Controller1', {
+        Type: 'AnalogController',
+        AnalogDeadzone: '0.15',
+        AnalogSensitivity: '1',
+        ForceAnalogOnReset: 'true',
+        ButtonUp: 'Controller0/Button11',
+        ButtonDown: 'Controller0/Button12',
+        ButtonLeft: 'Controller0/Button13',
+        ButtonRight: 'Controller0/Button14',
+        ButtonSelect: 'Controller0/Button4',
+        ButtonStart: 'Controller0/Button6',
+        ButtonTriangle: 'Controller0/Button3',
+        ButtonCross: 'Controller0/Button0',
+        ButtonCircle: 'Controller0/Button1',
+        ButtonSquare: 'Controller0/Button2',
+        ButtonL1: 'Controller0/Button9',
+        ButtonL2: 'Controller0/+Axis4',
+        ButtonR1: 'Controller0/Button10',
+        ButtonR2: 'Controller0/+Axis5',
+        ButtonL3: 'Controller0/Button7',
+        ButtonR3: 'Controller0/Button8',
+        AxisLeftX: 'Controller0/Axis0',
+        AxisLeftY: 'Controller0/Axis1',
+        AxisRightX: 'Controller0/Axis2',
+        AxisRightY: 'Controller0/Axis3',
+      });
+
+      content = upsertIniSection(content, 'Pad1', {
         Type: 'AnalogController',
         Up: 'SDL-0/DPadUp',
         Right: 'SDL-0/DPadRight',
@@ -801,39 +1389,207 @@ export class EmulatorManager {
       fs.writeFileSync(iniPath, content, 'utf-8');
     } else if (platform === 'gamecube') {
       const cfgDir = path.join(exeDir, 'User', 'Config');
-      fs.mkdirSync(cfgDir, { recursive: true });
-      const gcPadPath = path.join(cfgDir, 'GCPadNew.ini');
-      if (!fs.existsSync(gcPadPath)) {
-        const gcIni = upsertIniSection('', 'GCPad1', {
-          Device: 'SDL/0/Gamepad',
-          'Buttons/A': '`Button S`',
-          'Buttons/B': '`Button W`',
-          'Buttons/X': '`Button E`',
-          'Buttons/Y': '`Button N`',
-          'Buttons/Z': '`Shoulder R`',
-          'Buttons/Start': 'Start',
-          'Main Stick/Up': '`Left Y+`',
-          'Main Stick/Down': '`Left Y-`',
-          'Main Stick/Left': '`Left X-`',
-          'Main Stick/Right': '`Left X+`',
-          'C-Stick/Up': '`Right Y+`',
-          'C-Stick/Down': '`Right Y-`',
-          'C-Stick/Left': '`Right X-`',
-          'C-Stick/Right': '`Right X+`',
-          'Triggers/L': '`Trigger L`',
-          'Triggers/R': '`Trigger R`',
-          'D-Pad/Up': '`Pad N`',
-          'D-Pad/Down': '`Pad S`',
-          'D-Pad/Left': '`Pad W`',
-          'D-Pad/Right': '`Pad E`',
-        });
-        fs.writeFileSync(gcPadPath, gcIni, 'utf-8');
+      const profilesDir = path.join(cfgDir, 'Profiles', 'GCPad');
+      if (!fs.existsSync(path.join(exeDir, 'portable.txt'))) {
+        fs.writeFileSync(path.join(exeDir, 'portable.txt'), '', 'utf-8');
       }
+      fs.mkdirSync(profilesDir, { recursive: true });
+
+      try {
+        fs.copyFileSync(this.controllerDbPath, path.join(exeDir, 'gamecontrollerdb.txt'));
+        fs.copyFileSync(this.controllerDbPath, path.join(cfgDir, 'gamecontrollerdb.txt'));
+      } catch {
+        // ignore
+      }
+
+      const gcBindings: Record<string, string> = {
+        'Buttons/A': '`Button A`',
+        'Buttons/B': '`Button B`',
+        'Buttons/X': '`Button X`',
+        'Buttons/Y': '`Button Y`',
+        'Buttons/Z': '`Shoulder R`',
+        'Buttons/Start': '`Start`',
+        'Main Stick/Up': '`Left Y+`',
+        'Main Stick/Down': '`Left Y-`',
+        'Main Stick/Left': '`Left X-`',
+        'Main Stick/Right': '`Left X+`',
+        'Main Stick/Modifier': '`Thumb L`',
+        'Main Stick/Modifier/Range': '50.0',
+        'C-Stick/Up': '`Right Y+`',
+        'C-Stick/Down': '`Right Y-`',
+        'C-Stick/Left': '`Right X-`',
+        'C-Stick/Right': '`Right X+`',
+        'C-Stick/Modifier': '`Thumb R`',
+        'C-Stick/Modifier/Range': '50.0',
+        'Triggers/L': '`Trigger L`',
+        'Triggers/R': '`Trigger R`',
+        'Triggers/L-Analog': '`Trigger L`',
+        'Triggers/R-Analog': '`Trigger R`',
+        'D-Pad/Up': '`Pad N`',
+        'D-Pad/Down': '`Pad S`',
+        'D-Pad/Left': '`Pad W`',
+        'D-Pad/Right': '`Pad E`',
+        'Rumble/Motor': '`Motor L` | `Motor R`',
+        'Options/Always Connected': 'True',
+      };
+
+      // Prefer the connected controller's SDL name. Fall back to XInput, which
+      // works for standard Xbox pads and most third-party pads in XInput mode.
+      const device = sdlDeviceName ? `SDL/0/${sdlDeviceName}` : 'XInput/0/Gamepad';
+      const gcPadPath = path.join(cfgDir, 'GCPadNew.ini');
+      let gcContent = fs.existsSync(gcPadPath) ? fs.readFileSync(gcPadPath, 'utf-8') : '';
+      gcContent = upsertIniSection(gcContent, 'GCPad1', {
+        Device: device,
+        ...gcBindings,
+      });
+      fs.writeFileSync(gcPadPath, gcContent, 'utf-8');
+
+      const profilePath = path.join(profilesDir, 'XboxPad.ini');
+      fs.writeFileSync(profilePath, upsertIniSection('', 'Profile', gcBindings), 'utf-8');
+
+      const dolphinIni = path.join(cfgDir, 'Dolphin.ini');
+      let dolphinContent = fs.existsSync(dolphinIni)
+        ? fs.readFileSync(dolphinIni, 'utf-8')
+        : '';
+      dolphinContent = upsertIniSection(dolphinContent, 'Core', { SIDevice0: '6' });
+      fs.writeFileSync(dolphinIni, dolphinContent, 'utf-8');
+    } else if (platform === 'atari') {
+      // Stella 7.x uses SDL2 (gamecontrollerdb.txt) plus CLI joystick deadzone flags
+      // and stores portable user data in the executable dir via -baseinappdir.
+      const stellaControllerDb = path.join(exeDir, 'gamecontrollerdb.txt');
+      try {
+        fs.copyFileSync(this.controllerDbPath, stellaControllerDb);
+      } catch {
+        // non-fatal
+      }
+
+      const deadzone = this.configStore?.getSettings().controllerMapping.deadzone ?? 0.25;
+      const clampedDeadzone = Math.max(0.1, Math.min(0.5, deadzone));
+      // Stella -joydeadzone: 3200 + value * 1000 (range 0..29); -adeadzone: value * 565 (range 0..29)
+      const joyDeadzone = Math.max(0, Math.min(29, Math.round((clampedDeadzone * 32767 - 3200) / 1000)));
+      const analogDeadzone = Math.max(0, Math.min(29, Math.round((clampedDeadzone * 32767) / 565)));
+
+      const profilePath = path.join(exeDir, 'controller-profile.json');
+      const profile = {
+        emulator: 'stella',
+        joyDeadzone,
+        analogDeadzone,
+        joyAllow4: 0,
+        gameControllerDbPath: stellaControllerDb,
+        detectedDevice: sdlDeviceName,
+        updatedAt: new Date().toISOString(),
+      };
+      fs.writeFileSync(profilePath, JSON.stringify(profile, null, 2), 'utf-8');
     }
   }
 
+  private resolveConsoleBiosDir(
+    platform: 'ps1' | 'ps2',
+    dataDir: string,
+    existingIniValue: string | null,
+    forceConfigured: boolean
+  ): string | null {
+    const settings = this.configStore?.getSettings();
+    const configured = (platform === 'ps1' ? settings?.ps1BiosDir : settings?.ps2BiosDir)?.trim() || '';
+
+    if (forceConfigured && configured && fs.existsSync(configured)) {
+      return configured;
+    }
+
+    if (configured && dirHasBiosFiles(configured)) {
+      return configured;
+    }
+
+    const biosRoot = getBiosRootDir();
+    const projectCandidates =
+      platform === 'ps2'
+        ? [path.join(biosRoot, 'ps2_bios'), path.join(biosRoot, 'ps2')]
+        : [path.join(biosRoot, 'ps1'), path.join(biosRoot, 'ps1_bios')];
+
+    for (const candidate of projectCandidates) {
+      if (dirHasBiosFiles(candidate)) {
+        return candidate;
+      }
+    }
+
+    if (dirHasBiosFiles(biosRoot, platform)) {
+      return biosRoot;
+    }
+
+    // Preserve an existing working portable or custom BIOS path if it already has BIOS files.
+    if (existingIniValue) {
+      const resolvedExisting = path.isAbsolute(existingIniValue)
+        ? existingIniValue
+        : path.resolve(dataDir, existingIniValue);
+      if (dirHasBiosFiles(resolvedExisting)) {
+        return null;
+      }
+    }
+
+    const portableBiosDir = path.join(dataDir, 'bios');
+    if (dirHasBiosFiles(portableBiosDir)) {
+      return null;
+    }
+
+    if (configured && fs.existsSync(configured)) {
+      return configured;
+    }
+
+    return null;
+  }
+
+  /**
+   * Wires PS1 (DuckStation) or PS2 (PCSX2) to the project's bios/ folder without
+   * clobbering an existing portable setup that already contains BIOS files.
+   */
+  configureEmulatorBios(platform: 'ps1' | 'ps2', forceConfigured = false): void {
+    const status = this.getEmulatorStatus(platform);
+    if (!status.installed || !status.executablePath) return;
+    const exeDir = path.dirname(status.executablePath);
+
+    if (platform === 'ps2') {
+      const dataDir = this.resolvePcsx2DataDir(exeDir);
+      const inisDir = path.join(dataDir, 'inis');
+      fs.mkdirSync(inisDir, { recursive: true });
+      const iniPath = path.join(inisDir, 'PCSX2.ini');
+      const existingContent = fs.existsSync(iniPath) ? fs.readFileSync(iniPath, 'utf-8') : '';
+      const existingBios = readIniValue(existingContent, 'Folders', 'Bios');
+
+      const targetDir = this.resolveConsoleBiosDir('ps2', dataDir, existingBios, forceConfigured);
+      if (!targetDir) return;
+
+      const biosIniValue = toPortableIniPath(dataDir, targetDir);
+      if (existingBios && existingBios.toLowerCase() === biosIniValue.toLowerCase()) return;
+
+      const updated = upsertIniSection(existingContent, 'Folders', { Bios: biosIniValue });
+      fs.writeFileSync(iniPath, updated, 'utf-8');
+      return;
+    }
+
+    const iniPath = this.resolveDuckStationSettingsPath(exeDir);
+    const dataDir = path.dirname(iniPath);
+    if (
+      iniPath === path.join(exeDir, 'settings.ini') &&
+      !fs.existsSync(path.join(exeDir, 'portable.txt'))
+    ) {
+      fs.writeFileSync(path.join(exeDir, 'portable.txt'), '', 'utf-8');
+    }
+    fs.mkdirSync(dataDir, { recursive: true });
+    const existingContent = fs.existsSync(iniPath) ? fs.readFileSync(iniPath, 'utf-8') : '';
+    const existingSearchDir = readIniValue(existingContent, 'BIOS', 'SearchDirectory');
+
+    const targetDir = this.resolveConsoleBiosDir('ps1', dataDir, existingSearchDir, forceConfigured);
+    if (!targetDir) return;
+
+    const biosIniValue = toPortableIniPath(dataDir, targetDir);
+    if (existingSearchDir && existingSearchDir.toLowerCase() === biosIniValue.toLowerCase()) return;
+
+    const updated = upsertIniSection(existingContent, 'BIOS', { SearchDirectory: biosIniValue });
+    fs.writeFileSync(iniPath, updated, 'utf-8');
+  }
+
   configureAllInstalledEmulators(connectedIds?: string[]): void {
-    (['ps2', 'ps1', 'gamecube', 'atari'] as ConsolePlatform[]).forEach((p) => {
+    (['ps2', 'ps1', 'gamecube', 'atari', 'xbox'] as ConsolePlatform[]).forEach((p) => {
       this.configureEmulatorControllers(p, connectedIds);
     });
   }
@@ -901,8 +1657,19 @@ export class EmulatorManager {
 
       if (def.createPortableTxt) {
         const portablePath = path.join(path.dirname(executablePath), 'portable.txt');
-        if (!fs.existsSync(portablePath)) {
-          fs.writeFileSync(portablePath, "Portable mode managed by Reece's Player\n", 'utf-8');
+        let existingPortable = '';
+        if (fs.existsSync(portablePath)) {
+          try {
+            existingPortable = fs.readFileSync(portablePath, 'utf-8').trim();
+          } catch {
+            existingPortable = '';
+          }
+        }
+
+        const isLegacyMarker = existingPortable.startsWith(LEGACY_PORTABLE_MARKER);
+        if (!fs.existsSync(portablePath) || isLegacyMarker) {
+          // Keep portable.txt empty (PCSX2 interprets non-empty text as a custom folder name).
+          fs.writeFileSync(portablePath, '', 'utf-8');
         }
       }
 
@@ -913,6 +1680,9 @@ export class EmulatorManager {
       });
 
       this.configureEmulatorControllers(platform);
+      if (platform === 'ps1' || platform === 'ps2') {
+        this.configureEmulatorBios(platform);
+      }
 
       try {
         fs.unlinkSync(archivePath);
@@ -1031,7 +1801,7 @@ export class EmulatorManager {
   async installAll(
     emit: (progress: EmulatorInstallProgress) => void
   ): Promise<{ success: boolean; message: string }> {
-    const platforms: ConsolePlatform[] = ['ps2', 'ps1', 'gamecube', 'atari'];
+    const platforms: ConsolePlatform[] = ['ps2', 'ps1', 'gamecube', 'atari', 'xbox'];
     const totalSteps = platforms.length + 2; // + ffmpeg + controllerdb
     const failures: string[] = [];
 
@@ -1079,46 +1849,188 @@ export class EmulatorManager {
     };
   }
 
-  async installVcRedist(
+  private async downloadVcRedistInstaller(
+    dest: string,
     emit: (progress: EmulatorInstallProgress) => void
-  ): Promise<{ success: boolean; message: string }> {
+  ): Promise<void> {
     const url = 'https://aka.ms/vs/17/release/vc_redist.x64.exe';
-    const dest = path.join(this.downloadsDir, 'vc_redist.x64.exe');
-    try {
+    emit({
+      target: 'vcredist',
+      stage: 'downloading',
+      percent: 15,
+      message: 'Downloading Microsoft Visual C++ Redistributable (x64)...',
+    });
+
+    await this.downloadFile(url, dest, (downloaded, total) => {
+      const ratio = total > 0 ? downloaded / total : 0.5;
       emit({
         target: 'vcredist',
         stage: 'downloading',
-        percent: 15,
-        message: 'Downloading Microsoft Visual C++ Redistributable (x64)...',
+        percent: Math.round(15 + ratio * 65),
+        message: 'Downloading vc_redist.x64.exe...',
+        downloadedMB: Math.round((downloaded / 1048576) * 10) / 10,
+        totalMB: total > 0 ? Math.round((total / 1048576) * 10) / 10 : undefined,
       });
-      await this.downloadFile(url, dest, (downloaded, total) => {
-        const ratio = total > 0 ? downloaded / total : 0.5;
+    });
+  }
+
+  private async runVcRedistInstaller(
+    installerPath: string
+  ): Promise<{ code: number; output: string }> {
+    const scriptPath = path.join(this.downloadsDir, `install-vc-redist-${Date.now()}.ps1`);
+    const script = [
+      '$ErrorActionPreference = "Stop"',
+      'try {',
+      `  $process = Start-Process -FilePath ${quotePowerShellLiteral(
+        installerPath
+      )} -ArgumentList @("/install", "/passive", "/norestart") -Verb RunAs -Wait -PassThru`,
+      '  exit $process.ExitCode',
+      '} catch {',
+      '  Write-Output $_.Exception.Message',
+      '  exit 1',
+      '}',
+    ].join('\r\n');
+
+    fs.writeFileSync(scriptPath, script, 'utf-8');
+    try {
+      const { stdout } = await execFileAsync(
+        'powershell.exe',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
+        { windowsHide: true, timeout: 10 * 60 * 1000 }
+      );
+      return { code: 0, output: stdout.trim() };
+    } catch (err) {
+      const execError = err as {
+        code?: unknown;
+        stdout?: string;
+        stderr?: string;
+        message?: string;
+      };
+      const numericCode = typeof execError.code === 'number' ? execError.code : 1;
+      return {
+        code: numericCode,
+        output: (execError.stderr || execError.stdout || execError.message || '').trim(),
+      };
+    } finally {
+      try {
+        fs.unlinkSync(scriptPath);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  async installVcRedist(
+    emit: (progress: EmulatorInstallProgress) => void
+  ): Promise<{ success: boolean; message: string }> {
+    const dest = path.join(this.downloadsDir, 'vc_redist.x64.exe');
+
+    try {
+      emit({
+        target: 'vcredist',
+        stage: 'checking',
+        percent: 5,
+        message: 'Checking installed Visual C++ runtime…',
+      });
+
+      const before = await this.checkVcRedist();
+      if (before.installed) {
+        emit({
+          target: 'vcredist',
+          stage: 'complete',
+          percent: 100,
+          message: `Visual C++ 2015–2022 (x64) already installed${
+            before.version ? ` (${before.version})` : ''
+          }.`,
+        });
+        return {
+          success: true,
+          message: `Already installed${
+            before.version ? ` (${before.version})` : ''
+          }. No download was needed.`,
+        };
+      }
+
+      let validInstaller = false;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        await this.downloadVcRedistInstaller(dest, emit);
+        if (isValidWindowsExecutable(dest, 512 * 1024)) {
+          validInstaller = true;
+          break;
+        }
+
+        try {
+          fs.unlinkSync(dest);
+        } catch {
+          // ignore
+        }
         emit({
           target: 'vcredist',
           stage: 'downloading',
-          percent: Math.round(15 + ratio * 65),
-          message: 'Downloading vc_redist.x64.exe...',
-          downloadedMB: Math.round((downloaded / 1048576) * 10) / 10,
-          totalMB: total > 0 ? Math.round((total / 1048576) * 10) / 10 : undefined,
+          percent: 12,
+          message:
+            attempt === 1
+              ? 'Downloaded file was invalid. Re-downloading…'
+              : 'Download failed validation.',
         });
-      });
+      }
+
+      if (!validInstaller) {
+        throw new Error('vc_redist.x64.exe failed size/PE-header validation after two downloads.');
+      }
 
       emit({
         target: 'vcredist',
         stage: 'configuring',
         percent: 88,
-        message: 'Running Visual C++ x64 installer (approve UAC prompt if shown)...',
+        message: 'Running Visual C++ x64 installer (approve the UAC prompt if shown)…',
       });
 
-      await execFileAsync(dest, ['/install', '/passive', '/norestart']);
+      const result = await this.runVcRedistInstaller(dest);
+      const successCodes = new Set([0, 1638, 3010]);
+
+      if (!successCodes.has(result.code)) {
+        const cancelled = /cancel|denied|elevation/i.test(result.output);
+        throw new Error(
+          cancelled
+            ? 'Windows UAC was cancelled. Approve the prompt to install Visual C++.'
+            : `VC++ installer exited with code ${result.code}${
+                result.output ? `: ${result.output}` : ''
+              }`
+        );
+      }
+
+      const rebootRequired = result.code === 3010;
+      const alreadyNewer = result.code === 1638;
+      const status = await this.checkVcRedist();
 
       emit({
         target: 'vcredist',
         stage: 'complete',
         percent: 100,
-        message: 'Visual C++ 2015–2022 Redistributable (x64) installed.',
+        message: rebootRequired
+          ? 'Visual C++ installed. Restart Windows to finish the update.'
+          : alreadyNewer
+          ? 'A newer or same Visual C++ version is already installed.'
+          : `Visual C++ 2015–2022 (x64) installed${
+              status.version ? ` (${status.version})` : ''
+            }.`,
       });
-      return { success: true, message: 'Visual C++ Redistributable installed.' };
+
+      try {
+        fs.unlinkSync(dest);
+      } catch {
+        // ignore
+      }
+
+      return {
+        success: true,
+        message: rebootRequired
+          ? 'Visual C++ Redistributable installed. Restart Windows to finish.'
+          : alreadyNewer
+          ? 'A newer or same Visual C++ Redistributable was already installed.'
+          : 'Visual C++ Redistributable installed.',
+      };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       emit({
@@ -1134,8 +2046,9 @@ export class EmulatorManager {
   getLaunchCommand(
     platform: ConsolePlatform,
     romPath: string,
-    fullscreen: boolean
-  ): { executable: string; args: string[] } | null {
+    fullscreen: boolean,
+    connectedIds?: string[]
+  ): { executable: string; args: string[]; env?: Record<string, string> } | null {
     const status = this.getEmulatorStatus(platform);
     if (!status.installed || !status.executablePath) return null;
 
@@ -1160,11 +2073,63 @@ export class EmulatorManager {
             romPath,
           ],
         };
-      case 'atari':
+      case 'atari': {
+        const exeDir = path.dirname(status.executablePath);
+        const stellaDb = path.join(exeDir, 'gamecontrollerdb.txt');
+        const profilePath = path.join(exeDir, 'controller-profile.json');
+        let joyDeadzone = 5;
+        let analogDeadzone = 14;
+        try {
+          if (fs.existsSync(profilePath)) {
+            const parsed = JSON.parse(fs.readFileSync(profilePath, 'utf-8')) as {
+              joyDeadzone?: number;
+              analogDeadzone?: number;
+            };
+            if (typeof parsed.joyDeadzone === 'number') joyDeadzone = parsed.joyDeadzone;
+            if (typeof parsed.analogDeadzone === 'number') analogDeadzone = parsed.analogDeadzone;
+          }
+        } catch {
+          // use defaults
+        }
+
         return {
           executable: status.executablePath,
-          args: [...(fullscreen ? ['-fullscreen', '1'] : []), romPath],
+          args: [
+            '-baseinappdir',
+            ...(fullscreen ? ['-fullscreen', '1'] : []),
+            '-joydeadzone',
+            String(joyDeadzone),
+            '-adeadzone',
+            String(analogDeadzone),
+            '-joyallow4',
+            '0',
+            romPath,
+          ],
+          env: fs.existsSync(stellaDb) ? { SDL_GAMECONTROLLERCONFIG_FILE: stellaDb } : undefined,
         };
+      }
+      case 'xbox': {
+        const files = this.getXboxSystemFilePaths();
+        if (
+          !this.isReadyFile(files.mcpx) ||
+          !this.isReadyFile(files.bios) ||
+          !this.isReadyFile(files.hdd)
+        ) {
+          return null;
+        }
+        // Always refresh xemu.toml so paths and bindings are current.
+        const configPath = this.writeXemuConfig(connectedIds);
+        return {
+          executable: status.executablePath,
+          args: [
+            '-config_path',
+            configPath,
+            ...(fullscreen ? ['-full-screen'] : []),
+            '-dvd_path',
+            romPath,
+          ],
+        };
+      }
     }
   }
 }

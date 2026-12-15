@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  AlertCircle,
+  CheckCircle2,
   CloudSun,
+  Cpu,
+  HardDrive,
   FolderOpen,
   Gamepad2,
   Image,
   LayoutGrid,
   Palette,
   Plus,
-  RefreshCw,
   Settings,
   Sparkles,
   Trash2,
@@ -17,18 +20,25 @@ import {
   AppSettings,
   BackgroundPreset,
   ConsolePlatform,
+  HardwareProfileId,
   StreamBookmark,
   ThemeAccent,
+  XboxSystemStatus,
 } from '@shared/types';
-import { GamepadLiveState, getConnectedControllerIds } from '../hooks/useGamepadNavigation';
+import { HARDWARE_PROFILES } from '@shared/defaults';
+import { GamepadLiveState } from '../hooks/useGamepadNavigation';
 import { uiAudio } from '../utils/uiAudio';
+import { XboxSystemFilesCard } from '../components/XboxSystemFilesCard';
+import { ControllerProfileSyncButton } from '../components/ControllerProfileSyncButton';
 
 interface SettingsPageProps {
   settings: AppSettings;
   bookmarks: StreamBookmark[];
   gamepadState: GamepadLiveState;
+  xboxStatus: XboxSystemStatus | null;
   onUpdateSettings: (partial: Partial<AppSettings>) => Promise<void>;
   onSaveBookmarks: (bookmarks: StreamBookmark[]) => Promise<void>;
+  onRefreshStatuses: () => Promise<void>;
 }
 
 const ACCENTS: Array<{ id: ThemeAccent; label: string; color: string }> = [
@@ -47,11 +57,14 @@ const BG_PRESETS: Array<{ id: BackgroundPreset; label: string; desc: string }> =
   { id: 'minimal-dark', label: 'Minimal Matte Dark', desc: 'Clean distraction-free dark' },
 ];
 
+const HARDWARE_PROFILE_ORDER: HardwareProfileId[] = ['low-spec', 'balanced-1030', 'high-end'];
+
 const CONSOLE_LABELS: Record<ConsolePlatform, string> = {
   ps2: 'PlayStation 2 ROMs',
   ps1: 'PlayStation 1 ROMs',
   gamecube: 'GameCube / Wii ROMs',
-  atari: 'Atari ROMs',
+  atari: 'Atari 2600 ROMs',
+  xbox: 'Original Xbox ROMs',
 };
 
 const XINPUT_BUTTON_NAMES = [
@@ -77,9 +90,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   settings,
   bookmarks,
   gamepadState,
+  xboxStatus,
   onUpdateSettings,
   onSaveBookmarks,
+  onRefreshStatuses,
 }) => {
+  const [controllerPatch, setControllerPatch] = useState<{
+    message: string | null;
+    ok: boolean;
+  }>({ message: null, ok: true });
+
   const handlePickRomDir = async (platform: ConsolePlatform) => {
     const picked = await window.electronAPI.library.pickFolder(
       `Select ${CONSOLE_LABELS[platform]} Directory`
@@ -91,6 +111,27 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         [platform]: picked,
       },
     });
+  };
+
+  const handlePickBiosDir = async (platform: 'ps1' | 'ps2') => {
+    const picked = await window.electronAPI.library.pickFolder(
+      `Select ${platform === 'ps2' ? 'PlayStation 2 (PCSX2)' : 'PlayStation 1 (DuckStation)'} BIOS Directory`
+    );
+    if (!picked) return;
+    await onUpdateSettings(platform === 'ps2' ? { ps2BiosDir: picked } : { ps1BiosDir: picked });
+  };
+
+  const handleSelectHardwareProfile = async (profileId: HardwareProfileId, applyUiPreset = false) => {
+    const preset = HARDWARE_PROFILES[profileId];
+    await onUpdateSettings(
+      applyUiPreset
+        ? {
+            hardwareProfile: profileId,
+            animationIntensity: preset.recommendedAnimationIntensity,
+            backgroundBlur: preset.recommendedBlur,
+          }
+        : { hardwareProfile: profileId }
+    );
   };
 
   const handleAddMediaDir = async () => {
@@ -135,27 +176,97 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <span>System Settings</span>
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Customize animated backgrounds, PlayStation UI synths, Classic v0.0.1 mode, ROM/media
-            paths, and universal controller mapping.
+            Customize hardware performance profiles, animated backgrounds, PlayStation UI synths,
+            Classic UI mode, ROM/BIOS/media paths, and universal controller mapping.
           </p>
         </div>
 
-        {/* Classic v0.0.1 UI Mode Revert Toggle */}
+        {/* Classic UI Mode Revert Toggle */}
         <label className="glass-pill rounded-2xl px-4 py-2.5 flex items-center gap-3 cursor-pointer border border-white/15">
           <input
             type="checkbox"
+            data-nav-item
             checked={settings.classicUiMode}
             onChange={(e) => onUpdateSettings({ classicUiMode: e.target.checked })}
             className="accent-cyan-400 h-4 w-4"
           />
           <div>
-            <div className="text-xs font-bold text-white">Classic v0.0.1 UI Mode</div>
+            <div className="text-xs font-bold text-white">Classic UI Mode</div>
             <div className="text-[10px] text-slate-400">
               Disable animations, synths, dynamic BG &amp; Xbox tiles
             </div>
           </div>
         </label>
       </div>
+
+      {/* Hardware & Performance Profile */}
+      <section className="glass-panel rounded-3xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <Cpu className="h-4 w-4 text-emerald-300" />
+              <span>Hardware &amp; Performance Profile</span>
+            </h2>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Tunes xemu internal scale and FFmpeg live transcoding for your living-room hardware.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-nav-item
+            onClick={() => handleSelectHardwareProfile(settings.hardwareProfile, true)}
+            className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white transition"
+          >
+            Apply Recommended UI Blur &amp; Motion
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {HARDWARE_PROFILE_ORDER.map((id) => {
+            const preset = HARDWARE_PROFILES[id];
+            const active = settings.hardwareProfile === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                data-nav-item
+                onClick={() => handleSelectHardwareProfile(id)}
+                className={`text-left rounded-2xl p-4 border transition flex flex-col justify-between gap-3 ${
+                  active
+                    ? 'bg-emerald-500/15 border-emerald-400/55 text-white shadow-glow'
+                    : 'bg-black/25 border-white/10 text-slate-300 hover:border-white/25'
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-white">{preset.label}</span>
+                    {active && (
+                      <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-400/40 text-emerald-200">
+                        Active
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] font-mono text-cyan-300/90">
+                    {preset.targetHardware}
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">{preset.summary}</p>
+                </div>
+                <div className="flex flex-wrap gap-1.5 text-[10px] font-mono text-slate-300 pt-2 border-t border-white/10">
+                  <span className="px-2 py-0.5 rounded-md bg-white/5">
+                    xemu {preset.xemuSurfaceScale}x
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-white/5">
+                    FFmpeg {preset.ffmpegPreset} · CRF {preset.ffmpegCrf}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-white/5">
+                    UI {preset.recommendedAnimationIntensity}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Dynamic Animated Backgrounds & Custom Wallpaper */}
       <section className="glass-panel rounded-3xl p-5 space-y-4">
@@ -175,6 +286,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <span>Custom Image / Video</span>
             </button>
             <select
+              data-nav-item
               value={settings.animationIntensity}
               onChange={(e) =>
                 onUpdateSettings({
@@ -231,6 +343,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <span>Background Blur ({settings.backgroundBlur}px)</span>
             <input
               type="range"
+              data-nav-item
               min={0}
               max={40}
               step={2}
@@ -243,6 +356,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <span>Glow Intensity ({settings.backgroundGlow}%)</span>
             <input
               type="range"
+              data-nav-item
               min={10}
               max={100}
               step={5}
@@ -264,6 +378,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              data-nav-item
               onClick={() => uiAudio.playFocusChime()}
               className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white"
             >
@@ -271,6 +386,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </button>
             <button
               type="button"
+              data-nav-item
               onClick={() => uiAudio.playSelectChord()}
               className="px-3 py-1.5 rounded-xl bg-violet-500/20 border border-violet-400/35 text-xs font-semibold text-violet-200"
             >
@@ -283,6 +399,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <label className="flex items-center gap-2.5 text-xs text-slate-200 bg-black/25 rounded-2xl p-3 border border-white/10 cursor-pointer">
             <input
               type="checkbox"
+              data-nav-item
               checked={settings.uiSoundsEnabled}
               onChange={(e) => onUpdateSettings({ uiSoundsEnabled: e.target.checked })}
               className="accent-cyan-400"
@@ -293,6 +410,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <label className="flex items-center gap-2.5 text-xs text-slate-200 bg-black/25 rounded-2xl p-3 border border-white/10 cursor-pointer">
             <input
               type="checkbox"
+              data-nav-item
               checked={settings.ambientAudioEnabled}
               onChange={(e) => onUpdateSettings({ ambientAudioEnabled: e.target.checked })}
               className="accent-violet-400"
@@ -304,6 +422,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <span>Volume ({Math.round(settings.audioVolume * 100)}%)</span>
             <input
               type="range"
+              data-nav-item
               min={0}
               max={1}
               step={0.05}
@@ -354,6 +473,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
             <input
               type="checkbox"
+              data-nav-item
               checked={settings.fullscreenOnLaunch}
               onChange={(e) => onUpdateSettings({ fullscreenOnLaunch: e.target.checked })}
               className="accent-cyan-400"
@@ -391,10 +511,70 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
-      {/* Media Directories */}
+      {/* PS1 & PS2 BIOS Directories */}
+      <section className="glass-panel rounded-3xl p-5 space-y-4">
+        <div>
+          <h2 className="text-sm font-bold text-white flex items-center gap-2">
+            <HardDrive className="h-4 w-4 text-cyan-300" />
+            <span>PlayStation BIOS Directories (DuckStation &amp; PCSX2)</span>
+          </h2>
+          <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+            Points DuckStation and PCSX2 to your project{' '}
+            <code className="font-mono text-slate-300">bios/</code> folders on launch while
+            preserving existing portable setups.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {(
+            [
+              ['ps2', 'PlayStation 2 BIOS (PCSX2)', settings.ps2BiosDir],
+              ['ps1', 'PlayStation 1 BIOS (DuckStation)', settings.ps1BiosDir],
+            ] as Array<['ps1' | 'ps2', string, string]>
+          ).map(([platform, label, dirPath]) => (
+            <div
+              key={platform}
+              className="rounded-2xl bg-black/25 border border-white/10 p-3 flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-white">{label}</div>
+                <div
+                  className="text-[11px] font-mono text-slate-400 truncate mt-0.5"
+                  title={dirPath || 'Default portable bios folder'}
+                >
+                  {dirPath || 'Default portable bios folder'}
+                </div>
+              </div>
+              <button
+                type="button"
+                data-nav-item
+                onClick={() => handlePickBiosDir(platform)}
+                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white flex items-center gap-1.5 shrink-0"
+              >
+                <FolderOpen className="h-3.5 w-3.5 text-cyan-300" />
+                <span>Browse</span>
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Original Xbox (xemu) System Files */}
+      <XboxSystemFilesCard
+        xboxStatus={xboxStatus}
+        configuredPaths={{
+          mcpx: settings.xboxMcpxPath,
+          bios: settings.xboxBiosPath,
+          hdd: settings.xboxHddPath,
+        }}
+        variant="panel"
+        onRefreshStatuses={onRefreshStatuses}
+      />
+
+      {/* Media Directories & External Player */}
       <section className="glass-panel rounded-3xl p-5 space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-white">4K Media Directories</h2>
+          <h2 className="text-sm font-bold text-white">4K Media Playback &amp; Directories</h2>
           <button
             type="button"
             data-nav-item
@@ -405,6 +585,26 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <span>Add Folder</span>
           </button>
         </div>
+
+        <label className="flex items-start gap-2.5 text-xs text-slate-200 bg-black/25 rounded-2xl p-3 border border-white/10 cursor-pointer">
+          <input
+            type="checkbox"
+            data-nav-item
+            checked={settings.preferExternalMpv}
+            onChange={(e) => onUpdateSettings({ preferExternalMpv: e.target.checked })}
+            className="accent-cyan-400 mt-0.5"
+          />
+          <div>
+            <div className="font-semibold text-white">
+              Prefer external portable mpv player for local videos
+            </div>
+            <div className="text-[11px] text-slate-400 mt-0.5">
+              Automatically launches local 4K/HDR files in native <code className="font-mono text-slate-300">mpv</code>{' '}
+              (hwdec=auto) when installed. Falls back to the built-in player if mpv is unavailable.
+            </div>
+          </div>
+        </label>
+
         <div className="space-y-2">
           {settings.mediaDirectories.map((dir) => (
             <div
@@ -414,6 +614,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <span className="text-xs font-mono text-slate-300 truncate">{dir}</span>
               <button
                 type="button"
+                data-nav-item
                 onClick={() => handleRemoveMediaDir(dir)}
                 className="text-slate-400 hover:text-rose-400 transition"
               >
@@ -435,6 +636,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
             <input
               type="checkbox"
+              data-nav-item
               checked={settings.weatherAutoDetect}
               onChange={(e) => onUpdateSettings({ weatherAutoDetect: e.target.checked })}
               className="accent-cyan-400"
@@ -445,6 +647,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <div className="flex items-center gap-2">
             <input
               type="text"
+              data-nav-item
               value={settings.weatherCity}
               disabled={settings.weatherAutoDetect}
               onChange={(e) => onUpdateSettings({ weatherCity: e.target.value })}
@@ -456,6 +659,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <button
                   key={u}
                   type="button"
+                  data-nav-item
                   onClick={() => onUpdateSettings({ weatherUnit: u })}
                   className={`px-3 py-2 text-xs font-bold ${
                     settings.weatherUnit === u
@@ -504,16 +708,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <span>Universal Xbox / 3rd-Party Controller &amp; Emulator Mapping</span>
           </h2>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                window.electronAPI.emulators.syncControllerDb(getConnectedControllerIds())
-              }
-              className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white flex items-center gap-1.5"
-            >
-              <RefreshCw className="h-3.5 w-3.5 text-cyan-300" />
-              <span>Patch PCSX2 / DuckStation / Dolphin</span>
-            </button>
+            <ControllerProfileSyncButton
+              variant="secondary"
+              onRefreshStatuses={onRefreshStatuses}
+              onResult={(res) => setControllerPatch({ message: res.message, ok: res.success })}
+            />
             <span
               className={`text-xs px-2.5 py-1 rounded-full border ${
                 gamepadState.connected
@@ -528,25 +727,45 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </div>
 
+        {controllerPatch.message && (
+          <div
+            className={`rounded-xl px-3 py-2 border text-[11px] flex items-center gap-2 ${
+              controllerPatch.ok
+                ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-200'
+                : 'bg-rose-500/10 border-rose-400/30 text-rose-200'
+            }`}
+          >
+            {controllerPatch.ok ? (
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>{controllerPatch.message}</span>
+          </div>
+        )}
+
         <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
           <input
             type="checkbox"
+            data-nav-item
             checked={settings.autoConfigureControllers}
             onChange={(e) => onUpdateSettings({ autoConfigureControllers: e.target.checked })}
             className="accent-cyan-400"
           />
           <span>
-            Automatically inject SDL GameControllerDB &amp; bind PCSX2/DuckStation/Dolphin on
-            game launch
+            Automatically inject SDL GameControllerDB &amp; bind PCSX2/DuckStation/Dolphin/Stella/xemu
+            on game launch
           </span>
         </label>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5 text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
           {[
             ['Confirm / Launch', settings.controllerMapping.confirm],
             ['Back / Cancel', settings.controllerMapping.back],
             ['Previous Tab', settings.controllerMapping.prevTab],
             ['Next Tab', settings.controllerMapping.nextTab],
+            ['Quick Search', settings.controllerMapping.quickSearch],
+            ['Quick Menu', settings.controllerMapping.quickMenu],
             ['Virtual Cursor', settings.controllerMapping.virtualCursorToggle],
             ['Stick Deadzone', `${Math.round(settings.controllerMapping.deadzone * 100)}%`],
           ].map(([label, val]) => (
@@ -561,6 +780,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <span className="text-xs text-slate-300">Analog Stick Deadzone:</span>
           <input
             type="range"
+            data-nav-item
             min={0.1}
             max={0.5}
             step={0.05}

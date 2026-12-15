@@ -1,12 +1,44 @@
 export type NavTab = 'home' | 'vault' | 'media' | 'stream' | 'setup' | 'settings';
 
-export type ConsolePlatform = 'ps2' | 'ps1' | 'gamecube' | 'atari';
+export type ConsolePlatform = 'ps2' | 'ps1' | 'gamecube' | 'atari' | 'xbox';
 
 export type MediaRuntimeId = 'ffmpeg' | 'mpv';
+
+export type XboxSystemFileKind = 'mcpx' | 'bios' | 'hdd';
+
+export interface XboxSystemFileState {
+  path: string | null;
+  ready: boolean;
+}
+
+export interface XboxSystemStatus {
+  executableReady: boolean;
+  configPath: string;
+  mcpx: XboxSystemFileState;
+  bios: XboxSystemFileState;
+  hdd: XboxSystemFileState;
+  ready: boolean;
+}
 
 export type InstallTarget = ConsolePlatform | MediaRuntimeId | 'vcredist' | 'controllerdb' | 'all';
 
 export type ThemeAccent = 'cyan' | 'violet' | 'emerald' | 'amber' | 'rose';
+
+export type HardwareProfileId = 'low-spec' | 'balanced-1030' | 'high-end';
+
+export interface HardwareProfilePreset {
+  id: HardwareProfileId;
+  label: string;
+  targetHardware: string;
+  summary: string;
+  xemuSurfaceScale: number;
+  xemuVsync: boolean;
+  ffmpegPreset: 'ultrafast' | 'veryfast' | 'fast';
+  ffmpegCrf: number;
+  preferHardwareEncode: boolean;
+  recommendedAnimationIntensity: 'full' | 'reduced';
+  recommendedBlur: number;
+}
 
 export type BackgroundPreset =
   | 'ps-wave'
@@ -130,6 +162,7 @@ export interface MediaProbeInfo {
   needsTranscode: boolean;
   hasFfmpeg: boolean;
   hasMpv: boolean;
+  hwVideoEncoder?: string | null;
   streamServerPort: number | null;
   audioTracks: MediaAudioTrack[];
   subtitleTracks: MediaSubtitleTrack[];
@@ -143,6 +176,7 @@ export interface StreamBookmark {
   accentColor: string;
   iconKey?: 'netflix' | 'youtube' | 'prime' | 'disney' | 'twitch' | 'pluto' | 'tubi' | 'plex' | 'custom';
   showOnHome?: boolean;
+  preferTvUserAgent?: boolean;
 }
 
 export interface ControllerMapping {
@@ -150,6 +184,7 @@ export interface ControllerMapping {
   back: string;
   prevTab: string;
   nextTab: string;
+  quickSearch: string;
   quickMenu: string;
   virtualCursorToggle: string;
   deadzone: number;
@@ -158,6 +193,9 @@ export interface ControllerMapping {
 export interface AppSettings {
   romDirectories: Record<ConsolePlatform, string>;
   mediaDirectories: string[];
+  ps1BiosDir: string;
+  ps2BiosDir: string;
+  hardwareProfile: HardwareProfileId;
   weatherAutoDetect: boolean;
   weatherCity: string;
   weatherUnit: 'C' | 'F';
@@ -177,6 +215,9 @@ export interface AppSettings {
   audioVolume: number;
   classicUiMode: boolean;
   controllerMapping: ControllerMapping;
+  xboxMcpxPath: string;
+  xboxBiosPath: string;
+  xboxHddPath: string;
 }
 
 export interface AppDataSnapshot {
@@ -215,8 +256,13 @@ export interface ElectronAPI {
       mediaRuntimes: MediaRuntimeInfo[];
       vcRedist: VcRedistStatus;
       controllerDb: ControllerDbStatus;
+      xbox: XboxSystemStatus;
     }>;
     installOne: (platform: ConsolePlatform) => Promise<{ success: boolean; message: string }>;
+    importXboxSystemFile: (
+      kind: XboxSystemFileKind
+    ) => Promise<{ success: boolean; message: string }>;
+    applyXboxConfig: (connectedIds?: string[]) => Promise<{ success: boolean; message: string }>;
     installMediaRuntime: (runtime: MediaRuntimeId) => Promise<{ success: boolean; message: string }>;
     installAll: () => Promise<{ success: boolean; message: string }>;
     installVcRedist: () => Promise<{ success: boolean; message: string }>;

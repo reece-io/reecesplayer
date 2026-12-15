@@ -121,7 +121,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         </button>
       </div>
 
-      {/* Right Zone: Recommended Navigation Action Prompts (v0.0.2) OR Classic Telemetry (v0.0.1) */}
+      {/* Right Zone: Recommended Navigation Action Prompts (v0.0.3) OR Classic Telemetry */}
       {classicUiMode ? (
         <div className="flex items-center gap-2.5">
           <div className="glass-pill rounded-2xl px-3.5 py-2 flex items-center gap-2.5">
@@ -171,6 +171,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            data-nav-item
             onClick={() => onCycleTab(1)}
             className="glass-pill rounded-full px-3 py-1.5 flex items-center gap-2 text-xs text-slate-200 hover:border-cyan-400/40 transition"
             title="Switch tabs with LB / RB"
@@ -190,6 +191,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
 
           <button
             type="button"
+            data-nav-item
             onClick={onQuickSearch}
             className="glass-pill rounded-full px-3 py-1.5 flex items-center gap-2 text-xs text-slate-200 hover:border-amber-400/40 transition"
           >
@@ -202,6 +204,7 @@ export const TopStatusBar: React.FC<TopStatusBarProps> = ({
 
           <button
             type="button"
+            data-nav-item
             onClick={onToggleFullscreen}
             className="glass-pill rounded-full px-3 py-1.5 flex items-center gap-2 text-xs text-slate-200 hover:border-violet-400/40 transition"
           >

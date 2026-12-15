@@ -32,6 +32,13 @@ const PLATFORM_THEMES: Record<
     accent: '#f59e0b',
     badge: '#d97706',
   },
+  xbox: {
+    label: 'ORIGINAL XBOX',
+    bg1: '#04170b',
+    bg2: '#0d5c24',
+    accent: '#4ade80',
+    badge: '#107c10',
+  },
 };
 
 function escapeXml(str: string): string {

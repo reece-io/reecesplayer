@@ -17,11 +17,13 @@ import { SystemMonitor } from './systemMonitor';
 import { EmulatorManager } from './emulatorManager';
 import { LibraryManager } from './libraryManager';
 import { MediaEngine } from './mediaEngine';
+import { authorizeSessionFile, resolveAuthorizedMediaPath } from './pathSecurity';
 import {
   AppSettings,
   ConsolePlatform,
   MediaRuntimeId,
   StreamBookmark,
+  XboxSystemFileKind,
 } from '../shared/types';
 
 // Enable hardware 4K video decoding & audioTracks API in Chromium
@@ -57,8 +59,10 @@ const AD_BLOCK_PATTERNS = [
   'popcash.net',
   'propellerads.',
   'exoclick.com',
+  'exosrv.com',
   'juicyads.com',
   'trafficjunky.',
+  'trafficstars.com',
   'scorecardresearch.com',
   'quantserve.com',
   'criteo.com',
@@ -68,9 +72,73 @@ const AD_BLOCK_PATTERNS = [
   'casalemedia.com',
   'amazon-adsystem.com',
   'moatads.com',
+  'adsterra.',
+  'hilltopads.',
+  'clickadu.',
+  'adcash.com',
+  'revcontent.com',
+  'mgid.com',
+  'doubleverify.com',
   '/pagead/',
   '/adserver/',
 ];
+
+const AUTH_HOST_EXACT = new Set([
+  'accounts.google.com',
+  'accounts.youtube.com',
+  'appleid.apple.com',
+  'login.microsoftonline.com',
+  'login.live.com',
+  'id.twitch.tv',
+  'passport.twitch.tv',
+  'auth.plex.tv',
+  'auth.disneyplus.com',
+  'auth.max.com',
+]);
+
+const AUTH_HOST_PREFIXES = ['auth.', 'login.', 'signin.', 'accounts.', 'sso.', 'oauth.', 'id.'];
+const AUTH_PATH_RE = /\/(oauth|oauth2|authorize|signin|sign-in|login|sso|auth|ap\/signin)(\/|$|\?)/i;
+
+function isAdOrTrackerUrl(rawUrl: string): boolean {
+  const lowerUrl = rawUrl.toLowerCase();
+  return AD_BLOCK_PATTERNS.some((pattern) => lowerUrl.includes(pattern));
+}
+
+function isAuthOrSignInUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (AUTH_HOST_EXACT.has(host)) return true;
+    if (AUTH_HOST_PREFIXES.some((prefix) => host.startsWith(prefix))) return true;
+    if (AUTH_PATH_RE.test(parsed.pathname)) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function getBaseDomain(host: string): string {
+  const parts = host.toLowerCase().split('.').filter(Boolean);
+  if (parts.length <= 2) return parts.join('.');
+  // Handle common 2-part public suffixes (co.uk, com.au, etc.)
+  const lastTwo = parts.slice(-2).join('.');
+  if (/^(co|com|org|net)\.[a-z]{2}$/.test(lastTwo) && parts.length >= 3) {
+    return parts.slice(-3).join('.');
+  }
+  return lastTwo;
+}
+
+function isSameSiteUrl(targetUrl: string, currentUrl: string): boolean {
+  try {
+    const target = new URL(targetUrl);
+    const current = new URL(currentUrl);
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') return false;
+    return getBaseDomain(target.hostname) === getBaseDomain(current.hostname);
+  } catch {
+    return false;
+  }
+}
 
 let mainWindow: BrowserWindow | null = null;
 let telemetryTimer: NodeJS.Timeout | null = null;
@@ -79,8 +147,8 @@ let blockedAdsCount = 0;
 
 const configStore = new ConfigStore();
 const systemMonitor = new SystemMonitor();
-const emulatorManager = new EmulatorManager();
-const mediaEngine = new MediaEngine(emulatorManager);
+const emulatorManager = new EmulatorManager(configStore);
+const mediaEngine = new MediaEngine(emulatorManager, configStore);
 const libraryManager = new LibraryManager(configStore, emulatorManager);
 
 function getMimeType(filePath: string): string {
@@ -111,36 +179,47 @@ function registerLocalMediaProtocol(): void {
     try {
       const reqUrl = new URL(request.url);
       const rawPath = reqUrl.searchParams.get('path');
-      if (!rawPath) {
-        return new Response('Missing file path', { status: 400 });
-      }
-      const filePath = path.normalize(rawPath);
-      if (!fs.existsSync(filePath)) {
-        return new Response('File not found', { status: 404 });
+      const auth = resolveAuthorizedMediaPath(rawPath, configStore, 'local-media');
+      if (!auth.ok) {
+        return new Response(auth.reason, {
+          status: auth.status,
+          headers: { 'X-Content-Type-Options': 'nosniff' },
+        });
       }
 
-      const stat = fs.statSync(filePath);
+      const { filePath, stat } = auth;
       const mimeType = getMimeType(filePath);
 
       if (mimeType.startsWith('image/')) {
-        return net.fetch(pathToFileURL(filePath).toString());
+        const imgResp = await net.fetch(pathToFileURL(filePath).toString());
+        const headers = new Headers(imgResp.headers);
+        headers.set('Content-Type', mimeType);
+        headers.set('X-Content-Type-Options', 'nosniff');
+        return new Response(imgResp.body, {
+          status: imgResp.status,
+          headers,
+        });
       }
 
       const fileSize = stat.size;
       const rangeHeader = request.headers.get('range');
 
       if (rangeHeader) {
-        const match = rangeHeader.match(/bytes=(\d+)-(\d*)/);
+        const match = rangeHeader.match(/^bytes=(\d+)-(\d*)$/);
         if (match) {
           const start = parseInt(match[1], 10);
-          const end = match[2]
-            ? Math.min(parseInt(match[2], 10), fileSize - 1)
+          const requestedEnd = match[2] ? parseInt(match[2], 10) : NaN;
+          const end = Number.isFinite(requestedEnd)
+            ? Math.min(requestedEnd, fileSize - 1)
             : Math.min(start + 4 * 1024 * 1024 - 1, fileSize - 1);
 
-          if (start >= fileSize) {
+          if (!Number.isFinite(start) || start < 0 || start >= fileSize || end < start) {
             return new Response(null, {
               status: 416,
-              headers: { 'Content-Range': `bytes */${fileSize}` },
+              headers: {
+                'Content-Range': `bytes */${fileSize}`,
+                'X-Content-Type-Options': 'nosniff',
+              },
             });
           }
 
@@ -164,6 +243,7 @@ function registerLocalMediaProtocol(): void {
               'Accept-Ranges': 'bytes',
               'Content-Length': String(chunkSize),
               'Content-Type': mimeType,
+              'X-Content-Type-Options': 'nosniff',
             },
           });
         }
@@ -187,6 +267,7 @@ function registerLocalMediaProtocol(): void {
           'Accept-Ranges': 'bytes',
           'Content-Length': String(fileSize),
           'Content-Type': mimeType,
+          'X-Content-Type-Options': 'nosniff',
         },
       });
     } catch (err) {
@@ -202,9 +283,7 @@ function setupStreamPortalSession(): void {
     if (!adBlockEnabled) {
       return callback({ cancel: false });
     }
-    const lowerUrl = details.url.toLowerCase();
-    const isAd = AD_BLOCK_PATTERNS.some((pattern) => lowerUrl.includes(pattern));
-    if (isAd) {
+    if (isAdOrTrackerUrl(details.url)) {
       blockedAdsCount += 1;
       mainWindow?.webContents.send('stream:blockedCount', blockedAdsCount);
       return callback({ cancel: true });
@@ -374,6 +453,78 @@ function registerIpcHandlers(): void {
     await shell.openPath(emulatorManager.getRuntimesDir());
   });
 
+  ipcMain.handle('emulators:importXboxSystemFile', async (_event, kind: XboxSystemFileKind) => {
+    if (!mainWindow) return { success: false, message: 'Main window is not ready.' };
+
+    const fileFilters: Record<XboxSystemFileKind, { name: string; extensions: string[] }[]> = {
+      mcpx: [{ name: 'MCPX Boot ROM', extensions: ['bin'] }],
+      bios: [{ name: 'Xbox Flash BIOS', extensions: ['bin'] }],
+      hdd: [{ name: 'Xbox HDD Image', extensions: ['qcow2', 'img'] }],
+    };
+    const titles: Record<XboxSystemFileKind, string> = {
+      mcpx: 'Select mcpx_1.0.bin (MCPX Boot ROM)',
+      bios: 'Select Xbox Flash BIOS (Complex_4627.bin)',
+      hdd: 'Select xbox_hdd.qcow2 (pre-formatted HDD)',
+    };
+
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: titles[kind],
+      properties: ['openFile'],
+      filters: [...fileFilters[kind], { name: 'All Files', extensions: ['*'] }],
+    });
+    if (res.canceled || !res.filePaths[0]) {
+      return { success: false, message: 'No file selected.' };
+    }
+
+    const result = emulatorManager.installXboxSystemFile(kind, res.filePaths[0]);
+    if (result.success && result.path) {
+      const patch: Partial<AppSettings> =
+        kind === 'mcpx'
+          ? { xboxMcpxPath: result.path }
+          : kind === 'bios'
+          ? { xboxBiosPath: result.path }
+          : { xboxHddPath: result.path };
+      configStore.updateSettings(patch);
+      emulatorManager.writeXemuConfig();
+    }
+    return { success: result.success, message: result.message };
+  });
+
+  ipcMain.handle('emulators:applyXboxConfig', (_event, connectedIds?: string[]) => {
+    try {
+      const configPath = emulatorManager.writeXemuConfig(connectedIds);
+      const status = emulatorManager.getXboxSystemStatus();
+      const missing: string[] = [];
+      if (!status.mcpx.ready) missing.push('mcpx_1.0.bin');
+      if (!status.bios.ready) missing.push('Flash BIOS (.bin)');
+      if (!status.hdd.ready) missing.push('xbox_hdd.qcow2');
+
+      if (!status.executableReady) {
+        return {
+          success: false,
+          message: `xemu.toml written to ${configPath}, but xemu.exe is not installed yet.${
+            missing.length > 0 ? ` Missing system files: ${missing.join(', ')}.` : ''
+          }`,
+        };
+      }
+      if (missing.length > 0) {
+        return {
+          success: false,
+          message: `xemu.toml updated, but Xbox cannot boot until you import: ${missing.join(', ')}.`,
+        };
+      }
+      return {
+        success: true,
+        message: `xemu configuration applied (${configPath}) — Original Xbox is ready to boot.`,
+      };
+    } catch (err) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : String(err),
+      };
+    }
+  });
+
   // Library & Settings
   ipcMain.handle('library:getSnapshot', () => {
     return configStore.getSnapshot();
@@ -425,6 +576,7 @@ function registerIpcHandlers(): void {
       ],
     });
     if (res.canceled || !res.filePaths[0]) return null;
+    authorizeSessionFile(res.filePaths[0]);
     return libraryManager.createMediaRecord(res.filePaths[0]);
   });
 
@@ -455,6 +607,7 @@ function registerIpcHandlers(): void {
     });
     if (res.canceled || !res.filePaths[0]) return null;
     const filePath = res.filePaths[0];
+    authorizeSessionFile(filePath);
     const ext = path.extname(filePath).toLowerCase();
     const isVideo = ['.mp4', '.webm', '.mov'].includes(ext);
     return { path: filePath, type: isVideo ? ('video' as const) : ('image' as const) };
@@ -474,6 +627,31 @@ function registerIpcHandlers(): void {
   ipcMain.handle('library:saveSettings', (_event, partial: Partial<AppSettings>) => {
     const updated = configStore.updateSettings(partial);
     adBlockEnabled = updated.adBlockEnabled;
+
+    if (partial.ps1BiosDir !== undefined) {
+      try {
+        emulatorManager.configureEmulatorBios('ps1', true);
+      } catch (err) {
+        console.warn('Failed to apply PS1 BIOS directory:', err);
+      }
+    }
+    if (partial.ps2BiosDir !== undefined) {
+      try {
+        emulatorManager.configureEmulatorBios('ps2', true);
+      } catch (err) {
+        console.warn('Failed to apply PS2 BIOS directory:', err);
+      }
+    }
+    if (partial.hardwareProfile !== undefined) {
+      try {
+        if (emulatorManager.getEmulatorStatus('xbox').installed) {
+          emulatorManager.writeXemuConfig();
+        }
+      } catch (err) {
+        console.warn('Failed to apply hardware profile to xemu:', err);
+      }
+    }
+
     return updated;
   });
 
@@ -534,14 +712,50 @@ function registerIpcHandlers(): void {
 app.on('web-contents-created', (_event, contents) => {
   if (contents.getType() === 'webview') {
     contents.setWindowOpenHandler(({ url }) => {
-      if (adBlockEnabled) {
+      const isHttp = url.startsWith('http://') || url.startsWith('https://');
+      if (!isHttp) {
+        // Deny javascript:/about:blank popunders without miscounting internal blank auth shims.
+        return { action: 'deny' };
+      }
+
+      // 1. Always block known ad/tracker popup URLs when Ad Shield is enabled.
+      if (adBlockEnabled && isAdOrTrackerUrl(url)) {
         blockedAdsCount += 1;
         mainWindow?.webContents.send('stream:blockedCount', blockedAdsCount);
         return { action: 'deny' };
       }
-      if (url.startsWith('http://') || url.startsWith('https://')) {
-        contents.loadURL(url);
+
+      // 2. Allow genuine OAuth / SSO sign-in popups in a constrained portal-session window
+      //    so window.opener callbacks complete cleanly without being miscounted as ads.
+      if (isAuthOrSignInUrl(url)) {
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            parent: mainWindow ?? undefined,
+            width: 560,
+            height: 700,
+            autoHideMenuBar: true,
+            backgroundColor: '#0b1020',
+            webPreferences: {
+              partition: 'persist:streamportal',
+              contextIsolation: true,
+              nodeIntegration: false,
+            },
+          },
+        };
       }
+
+      // 3. Same-site links (e.g. target="_blank" episode/channel links) navigate in-place
+      //    inside the existing portal webview without incrementing blocked ad count.
+      const currentUrl = contents.getURL();
+      if (!adBlockEnabled || isSameSiteUrl(url, currentUrl)) {
+        contents.loadURL(url).catch(() => undefined);
+        return { action: 'deny' };
+      }
+
+      // 4. Third-party unsolicited popups are blocked by Ad Shield.
+      blockedAdsCount += 1;
+      mainWindow?.webContents.send('stream:blockedCount', blockedAdsCount);
       return { action: 'deny' };
     });
 
@@ -573,6 +787,12 @@ app.on('web-contents-created', (_event, contents) => {
 
 app.whenReady().then(async () => {
   configStore.ensureDefaultRomDirs();
+  try {
+    emulatorManager.configureEmulatorBios('ps1');
+    emulatorManager.configureEmulatorBios('ps2');
+  } catch (err) {
+    console.warn('Startup BIOS path sync warning:', err);
+  }
   adBlockEnabled = configStore.getSettings().adBlockEnabled;
 
   registerLocalMediaProtocol();

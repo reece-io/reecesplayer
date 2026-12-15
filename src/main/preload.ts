@@ -7,6 +7,7 @@ import {
   MediaRuntimeId,
   StreamBookmark,
   SystemTelemetry,
+  XboxSystemFileKind,
 } from '../shared/types';
 
 const api: ElectronAPI = {
@@ -45,6 +46,10 @@ const api: ElectronAPI = {
   emulators: {
     getStatuses: () => ipcRenderer.invoke('emulators:getStatuses'),
     installOne: (platform: ConsolePlatform) => ipcRenderer.invoke('emulators:installOne', platform),
+    importXboxSystemFile: (kind: XboxSystemFileKind) =>
+      ipcRenderer.invoke('emulators:importXboxSystemFile', kind),
+    applyXboxConfig: (connectedIds?: string[]) =>
+      ipcRenderer.invoke('emulators:applyXboxConfig', connectedIds),
     installMediaRuntime: (runtime: MediaRuntimeId) =>
       ipcRenderer.invoke('emulators:installMediaRuntime', runtime),
     installAll: () => ipcRenderer.invoke('emulators:installAll'),

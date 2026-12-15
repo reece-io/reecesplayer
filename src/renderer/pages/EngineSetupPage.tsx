@@ -21,8 +21,11 @@ import {
   MediaRuntimeId,
   MediaRuntimeInfo,
   VcRedistStatus,
+  XboxSystemStatus,
 } from '@shared/types';
-import { getConnectedControllerIds } from '../hooks/useGamepadNavigation';
+import { XboxIcon } from '../components/XboxIcon';
+import { XboxSystemFilesCard } from '../components/XboxSystemFilesCard';
+import { ControllerProfileSyncButton } from '../components/ControllerProfileSyncButton';
 
 interface EngineSetupPageProps {
   emulators: EmulatorInfo[];
@@ -31,6 +34,8 @@ interface EngineSetupPageProps {
   controllerDb: ControllerDbStatus | null;
   progress: EmulatorInstallProgress | null;
   runtimesDir: string;
+  xboxStatus: XboxSystemStatus | null;
+  reduceMotion?: boolean;
   onRefreshStatuses: () => Promise<void>;
 }
 
@@ -41,9 +46,12 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
   controllerDb,
   progress,
   runtimesDir,
+  xboxStatus,
+  reduceMotion = false,
   onRefreshStatuses,
 }) => {
   const [busyTarget, setBusyTarget] = useState<string | null>(null);
+  const [engineFilter, setEngineFilter] = useState<'all' | ConsolePlatform>('all');
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
@@ -66,18 +74,6 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
     setStatusMessage(null);
     try {
       const res = await window.electronAPI.emulators.installMediaRuntime(id);
-      setStatusMessage({ type: res.success ? 'success' : 'error', text: res.message });
-      await onRefreshStatuses();
-    } finally {
-      setBusyTarget(null);
-    }
-  };
-
-  const handleSyncControllerDb = async () => {
-    setBusyTarget('controllerdb');
-    setStatusMessage(null);
-    try {
-      const res = await window.electronAPI.emulators.syncControllerDb(getConnectedControllerIds());
       setStatusMessage({ type: res.success ? 'success' : 'error', text: res.message });
       await onRefreshStatuses();
     } finally {
@@ -173,8 +169,9 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
       {/* Active Progress Bar */}
       {busyTarget !== null && progress && (
         <motion.div
-          initial={{ opacity: 0, y: -6 }}
+          initial={reduceMotion ? false : { opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
+          transition={reduceMotion ? { duration: 0 } : undefined}
           className="glass-panel rounded-2xl p-4 border border-cyan-400/35 space-y-2.5"
         >
           <div className="flex items-center justify-between text-xs">
@@ -278,19 +275,19 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-1">
-                Auto-binds Xbox &amp; third-party controllers inside PCSX2, DuckStation &amp; Dolphin.
+                Syncs SDL mappings, then re-applies PCSX2, DuckStation, Dolphin, Stella &amp; xemu profiles.
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            data-nav-item
-            disabled={busyTarget !== null}
-            onClick={handleSyncControllerDb}
-            className="px-3.5 py-2 rounded-xl bg-cyan-400 text-slate-950 text-xs font-bold shrink-0 hover:brightness-110"
-          >
-            Sync &amp; Patch
-          </button>
+          <ControllerProfileSyncButton
+            disabled={busyTarget !== null && busyTarget !== 'controllerdb'}
+            variant="primary"
+            onBusyChange={(busy) => setBusyTarget(busy ? 'controllerdb' : null)}
+            onRefreshStatuses={onRefreshStatuses}
+            onResult={(res) =>
+              setStatusMessage({ type: res.success ? 'success' : 'error', text: res.message })
+            }
+          />
         </div>
       </div>
 
@@ -361,21 +358,77 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
           <Gamepad2 className="h-4 w-4 text-cyan-400" />
           <span>Retro Console Emulators</span>
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-nav-item
+            onClick={() => setEngineFilter('all')}
+            className={`px-3.5 py-1.5 rounded-2xl text-xs font-semibold border transition ${
+              engineFilter === 'all'
+                ? 'text-white border-cyan-400/50 bg-cyan-500/20'
+                : 'text-slate-400 border-white/10 bg-white/5 hover:text-white'
+            }`}
+          >
+            All Consoles
+          </button>
           {emulators.map((emu) => {
+            const isActive = engineFilter === emu.id;
+            return (
+              <button
+                key={emu.id}
+                type="button"
+                data-nav-item
+                onClick={() => setEngineFilter(emu.id)}
+                className={`px-3.5 py-1.5 rounded-2xl text-xs font-semibold border flex items-center gap-1.5 transition ${
+                  emu.id === 'xbox'
+                    ? isActive
+                      ? 'text-white border-emerald-400/60 bg-emerald-500/25 shadow-[0_0_16px_rgba(16,124,16,0.35)]'
+                      : 'text-emerald-200/80 border-emerald-400/25 bg-emerald-500/10 hover:text-white'
+                    : isActive
+                    ? 'text-white border-cyan-400/50 bg-cyan-500/20'
+                    : 'text-slate-400 border-white/10 bg-white/5 hover:text-white'
+                }`}
+              >
+                {emu.id === 'xbox' && <XboxIcon className="h-3.5 w-3.5 text-emerald-300" />}
+                <span>{emu.name}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {emulators
+            .filter((emu) => engineFilter === 'all' || emu.id === engineFilter)
+            .map((emu) => {
             const isThisBusy = busyTarget === emu.id || busyTarget === 'all';
             return (
               <div
                 key={emu.id}
-                className="glass-panel rounded-3xl p-5 flex flex-col justify-between gap-4 border border-white/10"
+                className={`glass-panel rounded-3xl p-5 flex flex-col justify-between gap-4 border ${
+                  emu.id === 'xbox'
+                    ? 'border-emerald-400/30 shadow-[0_0_28px_rgba(16,124,16,0.18)]'
+                    : 'border-white/10'
+                }`}
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <div className="text-[11px] font-mono uppercase tracking-wider text-cyan-300">
-                        {emu.name}
+                    <div className="flex items-center gap-2.5">
+                      {emu.id === 'xbox' && (
+                        <div className="h-9 w-9 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
+                          <XboxIcon className="h-5 w-5" />
+                        </div>
+                      )}
+                      <div>
+                        <div
+                          className={`text-[11px] font-mono uppercase tracking-wider ${
+                            emu.id === 'xbox' ? 'text-emerald-300' : 'text-cyan-300'
+                          }`}
+                        >
+                          {emu.name}
+                        </div>
+                        <h3 className="text-lg font-bold text-white">{emu.emulatorName}</h3>
                       </div>
-                      <h3 className="text-lg font-bold text-white">{emu.emulatorName}</h3>
                     </div>
 
                     <div className="flex flex-col items-end gap-1">
@@ -404,6 +457,21 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
                   </div>
 
                   <p className="text-xs text-slate-300/90 leading-relaxed">{emu.description}</p>
+
+                  {emu.id === 'xbox' && (
+                    <XboxSystemFilesCard
+                      xboxStatus={xboxStatus}
+                      variant="compact"
+                      disabled={busyTarget !== null}
+                      onRefreshStatuses={onRefreshStatuses}
+                      onResult={(res) =>
+                        setStatusMessage({
+                          type: res.success ? 'success' : 'error',
+                          text: res.message,
+                        })
+                      }
+                    />
+                  )}
 
                   <div className="rounded-xl bg-black/30 border border-white/5 p-3 space-y-1 text-[11px] font-mono">
                     <div className="flex justify-between gap-2">
@@ -453,7 +521,7 @@ export const EngineSetupPage: React.FC<EngineSetupPageProps> = ({
                 </div>
               </div>
             );
-          })}
+            })}
         </div>
       </div>
     </div>

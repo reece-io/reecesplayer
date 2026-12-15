@@ -32,6 +32,7 @@ interface HomePageProps {
   bookmarks: StreamBookmark[];
   telemetry: SystemTelemetry;
   classicUiMode: boolean;
+  reduceMotion?: boolean;
   onLaunchGame: (game: GameRom) => void;
   onOpenMedia: (item: MediaFile) => void;
   onOpenStreamUrl: (url: string) => void;
@@ -103,11 +104,13 @@ export const HomePage: React.FC<HomePageProps> = ({
   bookmarks,
   telemetry,
   classicUiMode,
+  reduceMotion = false,
   onLaunchGame,
   onOpenMedia,
   onOpenStreamUrl,
   onNavigate,
 }) => {
+  const skipMotion = classicUiMode || reduceMotion;
   const recentGames = [...games]
     .sort((a, b) => {
       if (a.lastPlayed && b.lastPlayed) return b.lastPlayed.localeCompare(a.lastPlayed);
@@ -124,8 +127,11 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const installedEmulators = emulators.filter((e) => e.installed).length;
   const homeStreamTiles = bookmarks.filter((b) => b.showOnHome !== false);
+  const libraryHighlights = [...games]
+    .sort((a, b) => a.title.localeCompare(b.title))
+    .slice(0, 8);
 
-  // Classic v0.0.1 Layout Toggle
+  // Classic Dashboard Layout Toggle
   if (classicUiMode) {
     return (
       <div className="space-y-6 pb-8">
@@ -133,14 +139,14 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs text-cyan-300 font-medium">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Classic v0.0.1 Dashboard Mode</span>
+              <span>Classic Dashboard Mode</span>
             </div>
             <h1 className="text-3xl font-extrabold tracking-tight text-white">
               Welcome back to Reece&apos;s Player
             </h1>
             <p className="text-sm text-slate-300/90 leading-relaxed">
-              Launch upscaled PS2, PS1, GameCube, and Atari classics, stream live portals, or
-              play local 4K media.
+              Launch upscaled PS2, PS1, GameCube, Atari 2600, and Original Xbox classics, stream
+              live portals, or play local 4K media.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -188,7 +194,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div>
                 <div className="text-xs text-slate-400">Emulator Engines</div>
                 <div className="text-xl font-bold text-white">
-                  {installedEmulators} / {emulators.length || 4} Ready
+                  {installedEmulators} / {emulators.length || 5} Ready
                 </div>
               </div>
             </div>
@@ -213,7 +219,13 @@ export const HomePage: React.FC<HomePageProps> = ({
         {recentGames.length > 0 && (
           <section className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {recentGames.slice(0, 4).map((game) => (
-              <GameCard key={game.id} game={game} onLaunch={onLaunchGame} compact />
+              <GameCard
+                key={game.id}
+                game={game}
+                onLaunch={onLaunchGame}
+                compact
+                reduceMotion
+              />
             ))}
           </section>
         )}
@@ -221,7 +233,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   }
 
-  // v0.0.2 Xbox-Style TV-Optimized Glassy Dashboard
+  // v0.0.3 Xbox-Style TV-Optimized Glassy Dashboard
   const heroGame = recentGames[0] || null;
   const heroMedia = !heroGame && recentMedia[0] ? recentMedia[0] : recentMedia[0] || null;
   const showHeroAsMedia = Boolean(
@@ -235,8 +247,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* Row 1: Xbox-Style Hero Spotlight + Quick Summary */}
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <motion.div
-          whileHover={{ y: -2 }}
-          transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+          whileHover={skipMotion ? undefined : { y: -2 }}
+          transition={skipMotion ? { duration: 0 } : { type: 'spring', stiffness: 320, damping: 24 }}
           className="xl:col-span-8 glass-panel rounded-3xl p-6 relative overflow-hidden flex flex-col justify-between min-h-[220px]"
         >
           <div
@@ -291,7 +303,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <Gamepad2 className="h-3.5 w-3.5" />
                     <span>
                       {heroGame.lastPlayed ? 'Jump Back In' : 'Featured in Vault'} ·{' '}
-                      {heroGame.platform.toUpperCase()}
+                      {heroGame.platform === 'xbox'
+                        ? 'ORIGINAL XBOX'
+                        : heroGame.platform.toUpperCase()}
                     </span>
                   </span>
                   <h1 className="text-2xl lg:text-3xl font-extrabold text-white tracking-tight truncate">
@@ -330,8 +344,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                   Reece&apos;s Player
                 </h1>
                 <p className="text-sm text-slate-300/90 leading-relaxed">
-                  Scan your PS2, PS1, GameCube, or Atari ROMs, launch any 4K MKV/MP4 video, or jump
-                  straight into fullscreen streaming portals below.
+                  Scan your PS2, PS1, GameCube, Atari 2600, or Original Xbox ROMs, launch any 4K
+                  MKV/MP4 video, or jump straight into fullscreen streaming portals below.
                 </p>
               </div>
               <button
@@ -384,7 +398,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div>
                 <div className="text-xs text-slate-400">Engines &amp; Pad Config</div>
                 <div className="text-xl font-extrabold text-white">
-                  {installedEmulators} / {emulators.length || 4} Ready
+                  {installedEmulators} / {emulators.length || 5} Ready
                 </div>
               </div>
             </div>
@@ -396,38 +410,39 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* Row 2: Quick-Launch Apps & Streaming Tiles (TV Grid) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+          <h2 className="text-base font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
             <Tv className="h-4 w-4 text-cyan-400" />
             <span>Apps &amp; Streaming Portals</span>
           </h2>
           <button
             type="button"
+            data-nav-item
             onClick={() => onNavigate('settings')}
-            className="text-xs text-slate-400 hover:text-cyan-300 transition"
+            className="text-sm text-slate-400 hover:text-cyan-300 transition"
           >
             Customize Tiles
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-7 gap-3.5">
           {/* Core App Tile: Media Player */}
           <motion.button
             type="button"
             data-nav-item
-            whileHover={{ y: -4, scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
+            whileHover={skipMotion ? undefined : { y: -4, scale: 1.03 }}
+            whileTap={skipMotion ? undefined : { scale: 0.97 }}
             onClick={() => {
               uiAudio.playSelectChord();
               onNavigate('media');
             }}
-            className="glass-panel rounded-2xl p-4 text-left border border-white/10 hover:border-cyan-400/60 transition flex flex-col justify-between h-28 relative overflow-hidden group"
+            className="glass-panel rounded-2xl p-4 text-left border border-white/10 hover:border-cyan-400/60 transition flex flex-col justify-between h-32 relative overflow-hidden group"
           >
             <div className="h-10 w-10 rounded-xl bg-cyan-500/20 border border-cyan-400/35 flex items-center justify-center text-cyan-300">
               <Film className="h-5 w-5" />
             </div>
             <div>
-              <div className="text-sm font-bold text-white">Media Player</div>
-              <div className="text-[11px] text-slate-400">4K Local MKV/MP4</div>
+              <div className="text-base font-bold text-white">Media Player</div>
+              <div className="text-xs text-slate-400">4K Local MKV/MP4</div>
             </div>
           </motion.button>
 
@@ -435,20 +450,20 @@ export const HomePage: React.FC<HomePageProps> = ({
           <motion.button
             type="button"
             data-nav-item
-            whileHover={{ y: -4, scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
+            whileHover={skipMotion ? undefined : { y: -4, scale: 1.03 }}
+            whileTap={skipMotion ? undefined : { scale: 0.97 }}
             onClick={() => {
               uiAudio.playSelectChord();
               onNavigate('stream');
             }}
-            className="glass-panel rounded-2xl p-4 text-left border border-white/10 hover:border-violet-400/60 transition flex flex-col justify-between h-28 relative overflow-hidden"
+            className="glass-panel rounded-2xl p-4 text-left border border-white/10 hover:border-violet-400/60 transition flex flex-col justify-between h-32 relative overflow-hidden"
           >
             <div className="h-10 w-10 rounded-xl bg-violet-500/20 border border-violet-400/35 flex items-center justify-center text-violet-300">
               <Globe className="h-5 w-5" />
             </div>
             <div>
-              <div className="text-sm font-bold text-white">Stream Portal</div>
-              <div className="text-[11px] text-slate-400">Ad-Shield Browser</div>
+              <div className="text-base font-bold text-white">Stream Portal</div>
+              <div className="text-xs text-slate-400">Ad-Shield Browser</div>
             </div>
           </motion.button>
 
@@ -456,20 +471,20 @@ export const HomePage: React.FC<HomePageProps> = ({
           <motion.button
             type="button"
             data-nav-item
-            whileHover={{ y: -4, scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
+            whileHover={skipMotion ? undefined : { y: -4, scale: 1.03 }}
+            whileTap={skipMotion ? undefined : { scale: 0.97 }}
             onClick={() => {
               uiAudio.playSelectChord();
               onNavigate('vault');
             }}
-            className="glass-panel rounded-2xl p-4 text-left border border-white/10 hover:border-emerald-400/60 transition flex flex-col justify-between h-28 relative overflow-hidden"
+            className="glass-panel rounded-2xl p-4 text-left border border-white/10 hover:border-emerald-400/60 transition flex flex-col justify-between h-32 relative overflow-hidden"
           >
             <div className="h-10 w-10 rounded-xl bg-emerald-500/20 border border-emerald-400/35 flex items-center justify-center text-emerald-300">
               <Gamepad2 className="h-5 w-5" />
             </div>
             <div>
-              <div className="text-sm font-bold text-white">Retro Vault</div>
-              <div className="text-[11px] text-slate-400">PS2 · PS1 · GC · Atari</div>
+              <div className="text-base font-bold text-white">Retro Vault</div>
+              <div className="text-xs text-slate-400">PS2 · PS1 · GC · XBOX · Atari</div>
             </div>
           </motion.button>
 
@@ -479,13 +494,13 @@ export const HomePage: React.FC<HomePageProps> = ({
               key={tile.id}
               type="button"
               data-nav-item
-              whileHover={{ y: -4, scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
+              whileHover={skipMotion ? undefined : { y: -4, scale: 1.03 }}
+              whileTap={skipMotion ? undefined : { scale: 0.97 }}
               onClick={() => {
                 uiAudio.playSelectChord();
                 onOpenStreamUrl(tile.url);
               }}
-              className="glass-panel rounded-2xl p-4 text-left border border-white/10 hover:border-white/40 transition flex flex-col justify-between h-28 relative overflow-hidden group"
+              className="glass-panel rounded-2xl p-4 text-left border border-white/10 hover:border-white/40 transition flex flex-col justify-between h-32 relative overflow-hidden group"
             >
               <div
                 className="absolute -right-6 -top-6 h-20 w-20 rounded-full blur-2xl opacity-20 group-hover:opacity-45 transition-opacity pointer-events-none"
@@ -493,8 +508,8 @@ export const HomePage: React.FC<HomePageProps> = ({
               />
               <BrandTileGlyph iconKey={tile.iconKey} name={tile.name} />
               <div>
-                <div className="text-sm font-bold text-white truncate">{tile.name}</div>
-                <div className="text-[11px] text-slate-400 truncate">{tile.category}</div>
+                <div className="text-base font-bold text-white truncate">{tile.name}</div>
+                <div className="text-xs text-slate-400 truncate">{tile.category}</div>
               </div>
             </motion.button>
           ))}
@@ -508,6 +523,17 @@ export const HomePage: React.FC<HomePageProps> = ({
             <Disc className="h-4 w-4 text-violet-400" />
             <span>Recent Games &amp; Local Videos</span>
           </h2>
+          {games.length > 0 && (
+            <button
+              type="button"
+              data-nav-item
+              onClick={() => onNavigate('vault')}
+              className="text-sm text-cyan-300 hover:text-cyan-200 transition flex items-center gap-1"
+            >
+              <span>Explore All {games.length} Titles</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
 
         {recentGames.length === 0 && recentMedia.length === 0 ? (
@@ -528,8 +554,8 @@ export const HomePage: React.FC<HomePageProps> = ({
         ) : (
           <div className="flex gap-4 overflow-x-auto pb-2">
             {recentGames.map((game) => (
-              <div key={game.id} className="w-44 shrink-0">
-                <GameCard game={game} onLaunch={onLaunchGame} compact />
+              <div key={game.id} className="w-52 shrink-0">
+                <GameCard game={game} onLaunch={onLaunchGame} compact reduceMotion={skipMotion} />
               </div>
             ))}
 
@@ -543,12 +569,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                   key={item.id}
                   type="button"
                   data-nav-item
-                  whileHover={{ y: -4, scale: 1.02 }}
+                  whileHover={skipMotion ? undefined : { y: -4, scale: 1.02 }}
                   onClick={() => {
                     uiAudio.playSelectChord();
                     onOpenMedia(item);
                   }}
-                  className="w-56 shrink-0 glass-panel rounded-2xl p-4 text-left border border-white/10 hover:border-violet-400/50 transition flex flex-col justify-between"
+                  className="w-64 shrink-0 glass-panel rounded-2xl p-4 text-left border border-white/10 hover:border-violet-400/50 transition flex flex-col justify-between"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="h-9 w-9 rounded-xl bg-violet-500/20 text-violet-300 flex items-center justify-center shrink-0">
@@ -577,6 +603,24 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         )}
       </section>
+
+      {/* Row 4: Dense collection row */}
+      {libraryHighlights.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
+              <Gamepad2 className="h-4 w-4 text-emerald-400" />
+              <span>Your Collection</span>
+            </h2>
+            <span className="text-sm text-slate-400">{games.length} titles ready</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8 gap-3">
+            {libraryHighlights.map((game) => (
+              <GameCard key={game.id} game={game} onLaunch={onLaunchGame} compact reduceMotion={skipMotion} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

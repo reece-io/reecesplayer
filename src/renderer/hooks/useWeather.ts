@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface WeatherData {
   city: string;
@@ -10,6 +10,72 @@ export interface WeatherData {
   isDay: boolean;
   loading: boolean;
   error: string | null;
+}
+
+interface ResolvedLocation {
+  lat: number;
+  lon: number;
+  city: string;
+}
+
+const LAST_WEATHER_LOCATION_KEY = 'reeces-player:last-weather-location';
+const WEATHER_FETCH_TIMEOUT_MS = 8000;
+
+/**
+ * Last-resort coordinates used only when IP geolocation, cached coordinates,
+ * and Open-Meteo city geocoding are all unreachable.
+ */
+const EMERGENCY_FALLBACK_LOCATION: ResolvedLocation = {
+  lat: 40.7128,
+  lon: -74.006,
+  city: 'New York',
+};
+
+function loadCachedLocation(): ResolvedLocation | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_WEATHER_LOCATION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ResolvedLocation>;
+    if (
+      typeof parsed.lat === 'number' &&
+      typeof parsed.lon === 'number' &&
+      Number.isFinite(parsed.lat) &&
+      Number.isFinite(parsed.lon) &&
+      typeof parsed.city === 'string' &&
+      parsed.city.trim().length > 0
+    ) {
+      return { lat: parsed.lat, lon: parsed.lon, city: parsed.city.trim() };
+    }
+  } catch {
+    // ignore storage failures
+  }
+  return null;
+}
+
+function saveCachedLocation(loc: ResolvedLocation): void {
+  try {
+    window.localStorage.setItem(LAST_WEATHER_LOCATION_KEY, JSON.stringify(loc));
+  } catch {
+    // ignore storage failures
+  }
+}
+
+async function fetchJsonWithTimeout<T>(url: string, parentSignal: AbortSignal): Promise<T | null> {
+  const controller = new AbortController();
+  const onParentAbort = () => controller.abort();
+  parentSignal.addEventListener('abort', onParentAbort, { once: true });
+  const timeout = window.setTimeout(() => controller.abort(), WEATHER_FETCH_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timeout);
+    parentSignal.removeEventListener('abort', onParentAbort);
+  }
 }
 
 export function describeWmoCode(code: number): string {
@@ -31,6 +97,7 @@ export function useWeather(
   configuredCity: string,
   unit: 'C' | 'F'
 ): WeatherData & { refresh: () => void } {
+  const abortRef = useRef<AbortController | null>(null);
   const [weather, setWeather] = useState<WeatherData>({
     city: configuredCity || 'Local',
     temperature: 0,
@@ -44,75 +111,84 @@ export function useWeather(
   });
 
   const fetchWeather = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setWeather((prev) => ({ ...prev, loading: true, error: null, unit }));
 
     try {
-      let lat = 40.7128;
-      let lon = -74.006;
-      let resolvedCity = configuredCity || 'New York';
+      let location: ResolvedLocation | null = null;
 
       if (autoDetect) {
-        try {
-          const geoRes = await fetch('https://ipapi.co/json/');
-          if (geoRes.ok) {
-            const geo = (await geoRes.json()) as {
-              latitude?: number;
-              longitude?: number;
-              city?: string;
-            };
-            if (typeof geo.latitude === 'number' && typeof geo.longitude === 'number') {
-              lat = geo.latitude;
-              lon = geo.longitude;
-              resolvedCity = geo.city || resolvedCity;
-            }
-          }
-        } catch {
-          // Fall through to city geocoding if IP geo fails
+        const geo = await fetchJsonWithTimeout<{
+          latitude?: number;
+          longitude?: number;
+          city?: string;
+        }>('https://ipapi.co/json/', controller.signal);
+
+        if (
+          geo &&
+          typeof geo.latitude === 'number' &&
+          typeof geo.longitude === 'number' &&
+          Number.isFinite(geo.latitude) &&
+          Number.isFinite(geo.longitude)
+        ) {
+          location = {
+            lat: geo.latitude,
+            lon: geo.longitude,
+            city: geo.city?.trim() || configuredCity.trim() || 'Local',
+          };
+          saveCachedLocation(location);
+        } else {
+          // Reuse last known good IP-detected location before falling back to configured city.
+          location = loadCachedLocation();
         }
       }
 
-      if (!autoDetect || resolvedCity === configuredCity) {
-        if (configuredCity.trim()) {
-          const cityRes = await fetch(
-            `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
-              configuredCity
-            )}&count=1&language=en&format=json`
-          );
-          if (cityRes.ok) {
-            const cityJson = (await cityRes.json()) as {
-              results?: Array<{ latitude: number; longitude: number; name: string }>;
-            };
-            const first = cityJson.results?.[0];
-            if (first) {
-              lat = first.latitude;
-              lon = first.longitude;
-              resolvedCity = first.name;
-            }
-          }
+      if (!location && configuredCity.trim()) {
+        const cityJson = await fetchJsonWithTimeout<{
+          results?: Array<{ latitude: number; longitude: number; name: string }>;
+        }>(
+          `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+            configuredCity.trim()
+          )}&count=1&language=en&format=json`,
+          controller.signal
+        );
+        const first = cityJson?.results?.[0];
+        if (first) {
+          location = {
+            lat: first.latitude,
+            lon: first.longitude,
+            city: first.name,
+          };
+          if (!autoDetect) saveCachedLocation(location);
         }
       }
 
+      if (controller.signal.aborted) return;
+
+      const resolved = location ?? loadCachedLocation() ?? EMERGENCY_FALLBACK_LOCATION;
       const tempUnit = unit === 'F' ? 'fahrenheit' : 'celsius';
-      const wxRes = await fetch(
-        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m,is_day&temperature_unit=${tempUnit}&wind_speed_unit=kmh`
-      );
-      if (!wxRes.ok) {
-        throw new Error('Weather API unavailable');
-      }
-      const wxJson = (await wxRes.json()) as {
+      const wxJson = await fetchJsonWithTimeout<{
         current?: {
           temperature_2m: number;
           weather_code: number;
           wind_speed_10m: number;
           is_day: number;
         };
-      };
+      }>(
+        `https://api.open-meteo.com/v1/forecast?latitude=${resolved.lat}&longitude=${resolved.lon}&current=temperature_2m,weather_code,wind_speed_10m,is_day&temperature_unit=${tempUnit}&wind_speed_unit=kmh`,
+        controller.signal
+      );
 
-      const cur = wxJson.current;
-      if (!cur) throw new Error('Missing current weather payload');
+      if (controller.signal.aborted) return;
+
+      const cur = wxJson?.current;
+      if (!cur) throw new Error('Weather API unavailable');
 
       setWeather({
-        city: resolvedCity,
+        city: resolved.city,
         temperature: Math.round(cur.temperature_2m),
         unit,
         weatherCode: cur.weather_code,
@@ -123,6 +199,7 @@ export function useWeather(
         error: null,
       });
     } catch (err) {
+      if (controller.signal.aborted) return;
       setWeather((prev) => ({
         ...prev,
         loading: false,
@@ -133,9 +210,12 @@ export function useWeather(
   }, [autoDetect, configuredCity, unit]);
 
   useEffect(() => {
-    fetchWeather();
-    const timer = setInterval(fetchWeather, 15 * 60 * 1000);
-    return () => clearInterval(timer);
+    void fetchWeather();
+    const timer = window.setInterval(() => void fetchWeather(), 15 * 60 * 1000);
+    return () => {
+      window.clearInterval(timer);
+      abortRef.current?.abort();
+    };
   }, [fetchWeather]);
 
   return { ...weather, refresh: fetchWeather };

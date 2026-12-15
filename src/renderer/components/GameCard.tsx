@@ -8,6 +8,7 @@ interface GameCardProps {
   game: GameRom;
   onLaunch: (game: GameRom) => void;
   compact?: boolean;
+  reduceMotion?: boolean;
 }
 
 const PLATFORM_BADGES: Record<GameRom['platform'], { label: string; color: string }> = {
@@ -15,6 +16,7 @@ const PLATFORM_BADGES: Record<GameRom['platform'], { label: string; color: strin
   ps1: { label: 'PS1', color: 'bg-purple-500/25 text-purple-300 border-purple-400/40' },
   gamecube: { label: 'GC', color: 'bg-indigo-500/25 text-indigo-300 border-indigo-400/40' },
   atari: { label: 'ATARI', color: 'bg-amber-500/25 text-amber-300 border-amber-400/40' },
+  xbox: { label: 'XBOX', color: 'bg-emerald-500/25 text-emerald-300 border-emerald-400/40' },
 };
 
 function formatSize(bytes: number): string {
@@ -24,31 +26,32 @@ function formatSize(bytes: number): string {
   return `${mb.toFixed(0)} MB`;
 }
 
-export const GameCard: React.FC<GameCardProps> = ({ game, onLaunch, compact = false }) => {
+export const GameCard: React.FC<GameCardProps> = ({
+  game,
+  onLaunch,
+  compact = false,
+  reduceMotion = false,
+}) => {
   const coverUrl = getCoverImageUrl(game.coverPath, game.title, game.platform);
   const badge = PLATFORM_BADGES[game.platform];
+  const cardClassName =
+    'group relative text-left rounded-2xl overflow-hidden glass-panel border border-white/10 hover:border-cyan-400/50 transition-colors focus:outline-none';
 
-  return (
-    <motion.button
-      type="button"
-      data-nav-item
-      whileHover={{ y: -5, scale: 1.02 }}
-      whileTap={{ scale: 0.98 }}
-      transition={{ type: 'spring', stiffness: 380, damping: 24 }}
-      onClick={() => onLaunch(game)}
-      className="group relative text-left rounded-2xl overflow-hidden glass-panel border border-white/10 hover:border-cyan-400/50 transition-colors focus:outline-none"
-    >
+  const cardBody = (
+    <>
       <div className={`relative w-full overflow-hidden ${compact ? 'aspect-[4/3]' : 'aspect-[3/4]'}`}>
         <img
           src={coverUrl}
           alt={game.title}
           loading="lazy"
-          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+          className={`w-full h-full object-cover ${
+            reduceMotion ? '' : 'transition-transform duration-500 group-hover:scale-105'
+          }`}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#060913] via-[#060913]/25 to-transparent" />
 
         <span
-          className={`absolute top-2.5 left-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full border backdrop-blur-md ${badge.color}`}
+          className={`absolute top-2.5 left-2.5 text-[11px] font-bold px-2 py-0.5 rounded-full border backdrop-blur-md ${badge.color}`}
         >
           {badge.label}
         </span>
@@ -60,11 +63,11 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onLaunch, compact = fa
         </div>
       </div>
 
-      <div className="p-3">
-        <div className="text-sm font-semibold text-white truncate" title={game.title}>
+      <div className="p-3.5">
+        <div className="text-base font-semibold text-white truncate" title={game.title}>
           {game.title}
         </div>
-        <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+        <div className="mt-1 flex items-center justify-between text-xs text-slate-400">
           <span className="font-mono uppercase">{game.extension.replace('.', '')}</span>
           {game.playTimeMinutes > 0 ? (
             <span className="flex items-center gap-1">
@@ -76,6 +79,33 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onLaunch, compact = fa
           )}
         </div>
       </div>
+    </>
+  );
+
+  if (reduceMotion) {
+    return (
+      <button
+        type="button"
+        data-nav-item
+        onClick={() => onLaunch(game)}
+        className={cardClassName}
+      >
+        {cardBody}
+      </button>
+    );
+  }
+
+  return (
+    <motion.button
+      type="button"
+      data-nav-item
+      whileHover={{ y: -5, scale: 1.02 }}
+      whileTap={{ scale: 0.98 }}
+      transition={{ type: 'spring', stiffness: 380, damping: 24 }}
+      onClick={() => onLaunch(game)}
+      className={cardClassName}
+    >
+      {cardBody}
     </motion.button>
   );
 };

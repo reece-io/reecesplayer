@@ -9,12 +9,37 @@ import {
   MediaFile,
   StreamBookmark,
 } from '../shared/types';
+import { createBaseAppSettings, DEFAULT_HARDWARE_PROFILE, HARDWARE_PROFILES } from '../shared/defaults';
 
 export function getAppRootDir(): string {
   if (app.isPackaged) {
     return path.dirname(app.getPath('exe'));
   }
   return process.cwd();
+}
+
+export function getRuntimesDir(): string {
+  if (app.isPackaged) {
+    return path.join(app.getPath('userData'), 'runtimes');
+  }
+  return path.join(process.cwd(), 'runtimes');
+}
+
+export function getBiosRootDir(): string {
+  return path.join(getAppRootDir(), 'bios');
+}
+
+export function resolveDefaultConsoleBiosDir(platform: 'ps1' | 'ps2'): string {
+  const biosRoot = getBiosRootDir();
+  const candidates =
+    platform === 'ps2'
+      ? [path.join(biosRoot, 'ps2_bios'), path.join(biosRoot, 'ps2')]
+      : [path.join(biosRoot, 'ps1_bios'), path.join(biosRoot, 'ps1')];
+
+  for (const dir of candidates) {
+    if (fs.existsSync(dir)) return dir;
+  }
+  return path.join(biosRoot, platform);
 }
 
 const DEFAULT_BOOKMARKS: StreamBookmark[] = [
@@ -35,6 +60,7 @@ const DEFAULT_BOOKMARKS: StreamBookmark[] = [
     accentColor: '#ef4444',
     iconKey: 'youtube',
     showOnHome: true,
+    preferTvUserAgent: true,
   },
   {
     id: 'prime',
@@ -95,42 +121,18 @@ const DEFAULT_BOOKMARKS: StreamBookmark[] = [
 export function createDefaultSettings(): AppSettings {
   const root = getAppRootDir();
   const romsBase = path.join(root, 'roms');
-  return {
+  return createBaseAppSettings({
     romDirectories: {
       ps2: path.join(romsBase, 'ps2'),
       ps1: path.join(romsBase, 'ps1'),
       gamecube: path.join(romsBase, 'gamecube'),
       atari: path.join(romsBase, 'atari'),
+      xbox: path.join(romsBase, 'xbox'),
     },
     mediaDirectories: [app.getPath('videos')],
-    weatherAutoDetect: true,
-    weatherCity: 'New York',
-    weatherUnit: 'C',
-    themeAccent: 'cyan',
-    adBlockEnabled: true,
-    fullscreenOnLaunch: true,
-    autoConfigureControllers: true,
-    preferExternalMpv: false,
-    backgroundPreset: 'ps-wave',
-    customWallpaperPath: null,
-    customWallpaperType: null,
-    backgroundBlur: 18,
-    backgroundGlow: 65,
-    animationIntensity: 'full',
-    uiSoundsEnabled: true,
-    ambientAudioEnabled: false,
-    audioVolume: 0.45,
-    classicUiMode: false,
-    controllerMapping: {
-      confirm: 'A / Cross',
-      back: 'B / Circle',
-      prevTab: 'LB / L1',
-      nextTab: 'RB / R1',
-      quickMenu: 'Y / Triangle',
-      virtualCursorToggle: 'RS Click / R3',
-      deadzone: 0.25,
-    },
-  };
+    ps1BiosDir: resolveDefaultConsoleBiosDir('ps1'),
+    ps2BiosDir: resolveDefaultConsoleBiosDir('ps2'),
+  });
 }
 
 export class ConfigStore {
@@ -175,18 +177,33 @@ export class ConfigStore {
         const raw = fs.readFileSync(this.filePath, 'utf-8');
         const parsed = JSON.parse(raw) as Partial<AppDataSnapshot>;
         const defaultSettings = createDefaultSettings();
+        const savedProfile = parsed.settings?.hardwareProfile;
+        const validHardwareProfile =
+          savedProfile && savedProfile in HARDWARE_PROFILES
+            ? savedProfile
+            : DEFAULT_HARDWARE_PROFILE;
+
+        const mergedControllerMapping = {
+          ...defaultSettings.controllerMapping,
+          ...(parsed.settings?.controllerMapping ?? {}),
+        };
+        // Migrate earlier builds where quickMenu was mislabeled as Y / Triangle (Y is Quick Search).
+        if (mergedControllerMapping.quickMenu === 'Y / Triangle') {
+          mergedControllerMapping.quickMenu = defaultSettings.controllerMapping.quickMenu;
+        }
+
         return {
           settings: {
             ...defaultSettings,
             ...(parsed.settings ?? {}),
+            hardwareProfile: validHardwareProfile,
+            ps1BiosDir: parsed.settings?.ps1BiosDir || defaultSettings.ps1BiosDir,
+            ps2BiosDir: parsed.settings?.ps2BiosDir || defaultSettings.ps2BiosDir,
             romDirectories: {
               ...defaultSettings.romDirectories,
               ...(parsed.settings?.romDirectories ?? {}),
             },
-            controllerMapping: {
-              ...defaultSettings.controllerMapping,
-              ...(parsed.settings?.controllerMapping ?? {}),
-            },
+            controllerMapping: mergedControllerMapping,
           },
           games: Array.isArray(parsed.games) ? parsed.games : [],
           media: Array.isArray(parsed.media) ? parsed.media : [],
@@ -306,5 +323,14 @@ export class ConfigStore {
         // Ignore directory creation failures for custom unmounted drives
       }
     });
+
+    for (const biosDir of [this.data.settings.ps1BiosDir, this.data.settings.ps2BiosDir]) {
+      if (!biosDir) continue;
+      try {
+        fs.mkdirSync(biosDir, { recursive: true });
+      } catch {
+        // Ignore directory creation failures for custom unmounted drives
+      }
+    }
   }
 }

@@ -18,17 +18,27 @@ interface UseGamepadOptions {
   onToggleFullscreen?: () => void;
   onVirtualClick?: (x: number, y: number) => void;
   onVirtualScroll?: (deltaY: number) => void;
+  onStartMenu?: () => void;
+  focusKey?: string;
   enableDiagnostics?: boolean;
 }
 
 type Direction = 'up' | 'down' | 'left' | 'right';
 
 function getNavItems(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>('[data-nav-item]')).filter((el) => {
+  const overlay = document.querySelector<HTMLElement>('[data-nav-overlay="true"]');
+  const root: ParentNode = overlay ?? document;
+  return Array.from(root.querySelectorAll<HTMLElement>('[data-nav-item]')).filter((el) => {
     const style = window.getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+    if (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      style.opacity === '0' ||
+      style.pointerEvents === 'none'
+    ) {
       return false;
     }
+    if (el.hasAttribute('disabled')) return false;
     const rect = el.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
   });
@@ -175,6 +185,8 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     onToggleFullscreen,
     onVirtualClick,
     onVirtualScroll,
+    onStartMenu,
+    focusKey,
     enableDiagnostics = false,
   } = options;
 
@@ -190,6 +202,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
   });
 
   const focusedElRef = useRef<HTMLElement | null>(null);
+  const focusFirstRef = useRef<() => void>(() => undefined);
   const virtualCursorRef = useRef(virtualCursorEnabled);
   const cursorPosRef = useRef(cursorPos);
   const connectedNameRef = useRef<string | null>(null);
@@ -202,6 +215,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     onToggleFullscreen,
     onVirtualClick,
     onVirtualScroll,
+    onStartMenu,
     enableDiagnostics,
   });
 
@@ -216,8 +230,14 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     onToggleFullscreen,
     onVirtualClick,
     onVirtualScroll,
+    onStartMenu,
     enableDiagnostics,
   };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => focusFirstRef.current(), 80);
+    return () => window.clearTimeout(timer);
+  }, [focusKey]);
 
   useEffect(() => {
     const syncConnected = () => {
@@ -249,10 +269,78 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
       focusedElRef.current = el;
       if (el) {
         el.setAttribute('data-nav-focused', 'true');
-        el.focus({ preventScroll: false });
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        el.focus({ preventScroll: silent });
+        el.scrollIntoView({
+          behavior: silent ? 'auto' : 'smooth',
+          block: 'nearest',
+          inline: 'nearest',
+        });
         if (!silent) uiAudio.playFocusChime();
       }
+    };
+
+    focusFirstRef.current = () => {
+      const items = getNavItems();
+      const root =
+        document.querySelector<HTMLElement>('[data-nav-overlay="true"]') ??
+        document.querySelector<HTMLElement>('main');
+      const first = items.find((el) => !root || root.contains(el)) ?? items[0] ?? null;
+      if (first) setFocusedElement(first, true);
+    };
+
+    const syncFocusFromPointer = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      const item = target?.closest<HTMLElement>('[data-nav-item]');
+      if (item && item !== focusedElRef.current) setFocusedElement(item, true);
+    };
+
+    const syncFocusFromKeyboard = (event: FocusEvent) => {
+      const target = event.target as HTMLElement | null;
+      const item = target?.closest<HTMLElement>('[data-nav-item]');
+      if (item && item !== focusedElRef.current) setFocusedElement(item, true);
+    };
+
+    document.addEventListener('pointerdown', syncFocusFromPointer, true);
+    document.addEventListener('focusin', syncFocusFromKeyboard);
+
+    const adjustFocusedFormControl = (direction: Direction): boolean => {
+      const el = focusedElRef.current;
+      if (!el || (direction !== 'left' && direction !== 'right')) return false;
+
+      const delta = direction === 'right' ? 1 : -1;
+
+      if (el.tagName.toLowerCase() === 'select') {
+        const select = el as HTMLSelectElement;
+        if (select.options.length === 0) return false;
+        const next = Math.max(
+          0,
+          Math.min(select.options.length - 1, select.selectedIndex + delta)
+        );
+        if (next !== select.selectedIndex) {
+          select.selectedIndex = next;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          uiAudio.playFocusChime();
+        }
+        return true;
+      }
+
+      if (el.tagName.toLowerCase() === 'input') {
+        const input = el as HTMLInputElement;
+        if (input.type !== 'range') return false;
+        const step = Number(input.step) || 1;
+        const min = Number(input.min) || 0;
+        const max = Number(input.max) || 100;
+        const next = Math.max(min, Math.min(max, Number(input.value) + delta * step));
+        if (next !== Number(input.value)) {
+          input.value = String(next);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          uiAudio.playFocusChime();
+        }
+        return true;
+      }
+
+      return false;
     };
 
     const tick = (now: number) => {
@@ -291,24 +379,59 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
           });
         }
 
-        // LB / RB tab cycling
-        if (justPressed(4)) {
+        // Do not steal input while the user is typing. B blurs the field so
+        // controller navigation can continue without changing layouts.
+        const editable = document.activeElement as HTMLElement | null;
+        const editableTag = editable?.tagName.toLowerCase();
+        const editableInputType =
+          editableTag === 'input' ? (editable as HTMLInputElement).type.toLowerCase() : '';
+        const isTyping =
+          editableTag === 'textarea' ||
+          (editableTag === 'input' &&
+            !['checkbox', 'radio', 'range', 'button', 'submit', 'reset'].includes(
+              editableInputType
+            ));
+        if (isTyping && !virtualCursorRef.current) {
+          if (justPressed(1)) {
+            editable?.blur();
+            uiAudio.playBackTone();
+          }
+          if (justPressed(9)) {
+            editable?.blur();
+            uiAudio.playTabSwoosh();
+            optionsRef.current.onStartMenu?.();
+          }
+          prevButtonsByPad[activePad.index] = pressedNow;
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+
+        const overlayOpen = Boolean(document.querySelector('[data-nav-overlay="true"]'));
+
+        // Start menu
+        if (justPressed(9)) {
+          uiAudio.playTabSwoosh();
+          optionsRef.current.onStartMenu?.();
+        }
+
+        // LB / RB tab cycling is disabled while an overlay owns navigation.
+        if (!overlayOpen && justPressed(4)) {
           uiAudio.playTabSwoosh();
           optionsRef.current.onPrevTab?.();
         }
-        if (justPressed(5)) {
+        if (!overlayOpen && justPressed(5)) {
           uiAudio.playTabSwoosh();
           optionsRef.current.onNextTab?.();
         }
 
         // Y (button 3) Quick Action / Search
-        if (justPressed(3)) {
+        if (!overlayOpen && justPressed(3)) {
           uiAudio.playSelectChord();
           optionsRef.current.onQuickAction?.();
         }
 
         // Back / Select (button 8) Fullscreen Toggle
-        if (justPressed(8)) {
+        if (!overlayOpen && justPressed(8)) {
           uiAudio.playTabSwoosh();
           optionsRef.current.onToggleFullscreen?.();
         }
@@ -321,7 +444,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
 
         const norm = readNormalizedDirections(activePad, dz);
 
-        if (virtualCursorRef.current) {
+        if (virtualCursorRef.current && !overlayOpen) {
           const lx = Math.abs(activePad.axes[0] || 0) > dz ? activePad.axes[0] : 0;
           const ly = Math.abs(activePad.axes[1] || 0) > dz ? activePad.axes[1] : 0;
           const moveX = norm.rx !== 0 ? norm.rx : lx;
@@ -363,8 +486,11 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
 
           if (dir && now - lastMoveAt > 165) {
             lastMoveAt = now;
-            const next = findNextFocus(focusedElRef.current, dir);
-            if (next) setFocusedElement(next);
+            const adjusted = adjustFocusedFormControl(dir);
+            if (!adjusted) {
+              const next = findNextFocus(focusedElRef.current, dir);
+              if (next) setFocusedElement(next);
+            }
           }
 
           if (justPressed(0)) {
@@ -395,8 +521,27 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     rafId = requestAnimationFrame(tick);
 
     const onKeyDown = (e: KeyboardEvent) => {
-      const activeTag = document.activeElement?.tagName.toLowerCase();
-      if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'webview') return;
+      const activeEl = document.activeElement as HTMLElement | null;
+      const activeTag = activeEl?.tagName.toLowerCase();
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') {
+          activeEl?.blur();
+          return;
+        }
+        optionsRef.current.onBack?.();
+        return;
+      }
+
+      if (
+        activeTag === 'input' ||
+        activeTag === 'textarea' ||
+        activeTag === 'select' ||
+        activeTag === 'webview'
+      ) {
+        return;
+      }
 
       let dir: Direction | null = null;
       if (e.key === 'ArrowUp') dir = 'up';
@@ -414,13 +559,29 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
       }
     };
 
+    const onWindowFocus = () => {
+      // Clear previous button edges so buttons held while closing an emulator don't trigger UI actions.
+      prevButtonsByPad = {};
+      syncConnected();
+      const current = focusedElRef.current;
+      if (current && current.isConnected && getNavItems().includes(current)) {
+        setFocusedElement(current, true);
+      } else {
+        focusFirstRef.current();
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('focus', onWindowFocus);
 
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('gamepadconnected', syncConnected);
       window.removeEventListener('gamepaddisconnected', syncConnected);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('focus', onWindowFocus);
+      document.removeEventListener('pointerdown', syncFocusFromPointer, true);
+      document.removeEventListener('focusin', syncFocusFromKeyboard);
     };
   }, []);
 

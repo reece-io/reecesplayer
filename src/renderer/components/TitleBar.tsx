@@ -56,6 +56,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         {connectedGamepad ? (
           <button
             type="button"
+            data-nav-item
             onClick={onToggleVirtualCursor}
             title="Click or press R3 on controller to toggle Virtual Cursor"
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition ${
@@ -83,6 +84,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <div className="flex items-center ml-2">
           <button
             type="button"
+            data-nav-item
             aria-label="Minimize"
             onClick={() => window.electronAPI?.window.minimize()}
             className="h-8 w-10 flex items-center justify-center rounded-md text-slate-300 hover:bg-white/10 hover:text-white transition"
@@ -91,6 +93,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           </button>
           <button
             type="button"
+            data-nav-item
             aria-label="Maximize"
             onClick={() => window.electronAPI?.window.maximizeToggle()}
             className="h-8 w-10 flex items-center justify-center rounded-md text-slate-300 hover:bg-white/10 hover:text-white transition"
@@ -103,6 +106,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           </button>
           <button
             type="button"
+            data-nav-item
             aria-label="Close"
             onClick={() => window.electronAPI?.window.close()}
             className="h-8 w-10 flex items-center justify-center rounded-md text-slate-300 hover:bg-rose-500/80 hover:text-white transition"

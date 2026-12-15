@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: local-media: http://127.0.0.1:* https://api.open-meteo.com https://geocoding-api.open-meteo.com https://ipapi.co; img-src 'self' data: blob: local-media: https:; media-src 'self' data: blob: local-media: http://127.0.0.1:* https: http:;"
+      content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: local-media:; media-src 'self' blob: local-media: http://127.0.0.1:*; connect-src 'self' ws://localhost:5173 http://localhost:5173 local-media: http://127.0.0.1:* https://api.open-meteo.com https://geocoding-api.open-meteo.com https://ipapi.co; worker-src 'self' blob:; font-src 'self' data:;"
     />
     <title>Reece's Player — 4K Retro Gaming & Cinema Hub</title>
   </head>

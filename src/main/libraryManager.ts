@@ -16,7 +16,9 @@ const PLATFORM_EXTENSIONS: Record<ConsolePlatform, Set<string>> = {
   ps2: new Set(['.iso', '.chd', '.bin', '.cue', '.cso', '.gz']),
   ps1: new Set(['.chd', '.cue', '.bin', '.iso', '.pbp', '.m3u']),
   gamecube: new Set(['.rvz', '.gcz', '.iso', '.ciso', '.wia', '.wbfs', '.dol']),
-  atari: new Set(['.a26', '.a52', '.a78', '.bin', '.rom', '.zip']),
+  // Stella natively supports Atari 2600 ROMs; 5200/7800 (.a52/.a78) require separate emulators.
+  atari: new Set(['.a26', '.bin', '.rom', '.zip']),
+  xbox: new Set(['.iso', '.xiso', '.cso', '.cci']),
 };
 
 const MEDIA_EXTENSIONS = new Set([
@@ -104,7 +106,7 @@ export class LibraryManager {
 
     const platforms: ConsolePlatform[] = targetPlatform
       ? [targetPlatform]
-      : ['ps2', 'ps1', 'gamecube', 'atari'];
+      : ['ps2', 'ps1', 'gamecube', 'atari', 'xbox'];
 
     const untouchedGames = targetPlatform
       ? this.configStore.getGames().filter((g) => g.platform !== targetPlatform)
@@ -260,6 +262,14 @@ export class LibraryManager {
       return { success: false, message: `ROM file missing: ${game.filePath}` };
     }
 
+    if (game.platform === 'ps1' || game.platform === 'ps2') {
+      try {
+        this.emulatorManager.configureEmulatorBios(game.platform);
+      } catch (err) {
+        console.warn('BIOS auto-config warning:', err);
+      }
+    }
+
     const settings = this.configStore.getSettings();
     if (settings.autoConfigureControllers) {
       try {
@@ -272,12 +282,16 @@ export class LibraryManager {
     const cmd = this.emulatorManager.getLaunchCommand(
       game.platform,
       game.filePath,
-      settings.fullscreenOnLaunch
+      settings.fullscreenOnLaunch,
+      connectedControllerIds
     );
     if (!cmd) {
       return {
         success: false,
-        message: `Emulator for ${game.platform.toUpperCase()} is not installed. Open Engine Setup & Dependencies to install it.`,
+        message:
+          game.platform === 'xbox'
+            ? 'xemu is not ready. Install xemu and select the MCPX Boot ROM, Flash BIOS and xbox_hdd.qcow2 in Engine Setup.'
+            : `Emulator for ${game.platform.toUpperCase()} is not installed. Open Engine Setup & Dependencies to install it.`,
       };
     }
 
@@ -287,6 +301,7 @@ export class LibraryManager {
     try {
       const child = spawn(cmd.executable, cmd.args, {
         cwd: path.dirname(cmd.executable),
+        env: cmd.env ? { ...process.env, ...cmd.env } : process.env,
         detached: false,
         stdio: 'ignore',
       });
@@ -295,7 +310,11 @@ export class LibraryManager {
         mainWindow.minimize();
       }
 
-      child.on('exit', (code) => {
+      let settled = false;
+      const restoreWindowAndNotify = (code: number | null) => {
+        if (settled) return;
+        settled = true;
+
         const elapsedMinutes = Math.max(0, Math.round((Date.now() - startedAt) / 60000));
         if (elapsedMinutes > 0) {
           const games = this.configStore.getGames();
@@ -311,17 +330,19 @@ export class LibraryManager {
 
         if (mainWindow && !mainWindow.isDestroyed()) {
           if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.show();
           mainWindow.focus();
           mainWindow.webContents.send('game:exited', { gameId: game.id, code });
         }
+      };
+
+      child.on('exit', (code) => {
+        restoreWindowAndNotify(code);
       });
 
       child.on('error', (err) => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          if (mainWindow.isMinimized()) mainWindow.restore();
-          mainWindow.focus();
-        }
         console.error('Failed to spawn emulator process:', err);
+        restoreWindowAndNotify(-1);
       });
 
       return {

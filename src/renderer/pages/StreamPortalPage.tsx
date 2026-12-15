@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Globe,
+  Info,
   Maximize2,
   Minimize2,
   MousePointerClick,
@@ -11,9 +12,73 @@ import {
   Shield,
   ShieldOff,
   Trash2,
+  Tv,
+  X,
 } from 'lucide-react';
 import { StreamBookmark } from '@shared/types';
 import { uiAudio } from '../utils/uiAudio';
+
+const SMART_TV_USER_AGENT =
+  'Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 TV Safari/537.36';
+const DESKTOP_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+
+function normalizePortalUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+function shouldUseTvUserAgent(rawUrl: string, bookmarks: StreamBookmark[]): boolean {
+  const normalized = normalizePortalUrl(rawUrl);
+  if (!normalized) return false;
+  if (/^https?:\/\/(www\.|m\.)?youtube\.com\/tv(\/|$|\?|#)/i.test(normalized)) {
+    return true;
+  }
+  try {
+    const target = new URL(normalized);
+    return bookmarks.some((bm) => {
+      if (!bm.preferTvUserAgent) return false;
+      try {
+        const bmUrl = new URL(bm.url);
+        return (
+          bmUrl.hostname.toLowerCase() === target.hostname.toLowerCase() &&
+          target.pathname.toLowerCase().startsWith(bmUrl.pathname.toLowerCase())
+        );
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
+function getWidevineDrmService(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(normalizePortalUrl(rawUrl));
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname.toLowerCase();
+    if (host === 'netflix.com' || host.endsWith('.netflix.com')) return 'Netflix';
+    if (
+      host === 'primevideo.com' ||
+      host.endsWith('.primevideo.com') ||
+      ((host === 'amazon.com' || host.endsWith('.amazon.com')) &&
+        (path.startsWith('/gp/video') || path.startsWith('/primevideo')))
+    ) {
+      return 'Prime Video';
+    }
+    if (host === 'disneyplus.com' || host.endsWith('.disneyplus.com')) return 'Disney+';
+    if (host === 'hulu.com' || host.endsWith('.hulu.com')) return 'Hulu';
+    if (host === 'max.com' || host.endsWith('.max.com')) return 'Max';
+    if (host === 'peacocktv.com' || host.endsWith('.peacocktv.com')) return 'Peacock';
+    if (host === 'paramountplus.com' || host.endsWith('.paramountplus.com')) return 'Paramount+';
+    if (host === 'tv.apple.com') return 'Apple TV+';
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 export interface WebviewElement extends HTMLElement {
   src: string;
@@ -31,6 +96,7 @@ export interface WebviewElement extends HTMLElement {
 interface StreamPortalPageProps {
   bookmarks: StreamBookmark[];
   initialUrl: string | null;
+  onConsumeInitialUrl?: () => void;
   adBlockEnabled: boolean;
   blockedAdsCount: number;
   virtualCursorEnabled: boolean;
@@ -48,6 +114,7 @@ interface StreamPortalPageProps {
 export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   bookmarks,
   initialUrl,
+  onConsumeInitialUrl,
   adBlockEnabled,
   blockedAdsCount,
   virtualCursorEnabled,
@@ -60,15 +127,20 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
 }) => {
   const webviewRef = useRef<WebviewElement | null>(null);
   const hudTimerRef = useRef<number | null>(null);
+  const mountedInitialUrlRef = useRef<string | null>(initialUrl);
 
-  const [portalUrl, setPortalUrl] = useState<string>(
-    initialUrl || bookmarks[0]?.url || 'https://www.youtube.com/tv'
+  const startingUrl = initialUrl || bookmarks[0]?.url || 'https://www.youtube.com/tv';
+  const [webviewMode, setWebviewMode] = useState<'tv' | 'desktop'>(() =>
+    shouldUseTvUserAgent(startingUrl, bookmarks) ? 'tv' : 'desktop'
   );
-  const [urlInput, setUrlInput] = useState<string>(portalUrl);
+  const [webviewInitialSrc, setWebviewInitialSrc] = useState<string>(startingUrl);
+  const [currentUrl, setCurrentUrl] = useState<string>(startingUrl);
+  const [urlInput, setUrlInput] = useState<string>(startingUrl);
   const [showAddBookmark, setShowAddBookmark] = useState(false);
   const [newBmName, setNewBmName] = useState('');
   const [newBmUrl, setNewBmUrl] = useState('');
   const [fsHudVisible, setFsHudVisible] = useState(true);
+  const [dismissedDrmServices, setDismissedDrmServices] = useState<string[]>([]);
 
   const pingFsHud = useCallback(() => {
     setFsHudVisible(true);
@@ -78,18 +150,50 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
     }, 2800);
   }, []);
 
-  // Load external initialUrl when user clicks a Home streaming tile
+  const navigatePortal = useCallback(
+    (rawUrl: string, preferTvOverride?: boolean) => {
+      const target = normalizePortalUrl(rawUrl);
+      if (!target) return;
+
+      const nextMode: 'tv' | 'desktop' =
+        (preferTvOverride ?? shouldUseTvUserAgent(target, bookmarks)) ? 'tv' : 'desktop';
+
+      setCurrentUrl(target);
+      setUrlInput(target);
+
+      if (nextMode !== webviewMode) {
+        // Switching between Smart TV and Desktop UA remounts the <webview> so both HTTP headers
+        // and navigator.userAgent reflect the target mode cleanly from the initial request.
+        setWebviewInitialSrc(target);
+        setWebviewMode(nextMode);
+      } else {
+        webviewRef.current?.loadURL(target).catch(() => undefined);
+      }
+    },
+    [bookmarks, webviewMode]
+  );
+
+  // Consume deep-linked initialUrl once without snapping back on subsequent user navigation.
   useEffect(() => {
-    if (initialUrl && initialUrl !== portalUrl) {
-      setPortalUrl(initialUrl);
-      setUrlInput(initialUrl);
-      webviewRef.current?.loadURL(initialUrl).catch(() => undefined);
+    if (!initialUrl) return;
+    if (mountedInitialUrlRef.current === initialUrl) {
+      mountedInitialUrlRef.current = null;
+      onConsumeInitialUrl?.();
+      return;
     }
-  }, [initialUrl, portalUrl]);
+    navigatePortal(initialUrl);
+    onConsumeInitialUrl?.();
+  }, [initialUrl, navigatePortal, onConsumeInitialUrl]);
 
   useEffect(() => {
     if (isFullscreen) pingFsHud();
   }, [isFullscreen, pingFsHud]);
+
+  useEffect(() => {
+    return () => {
+      if (hudTimerRef.current) window.clearTimeout(hudTimerRef.current);
+    };
+  }, []);
 
   // Register virtual cursor actions for <webview>
   useEffect(() => {
@@ -115,14 +219,17 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
     return () => registerWebviewActions(null);
   }, [registerWebviewActions]);
 
-  // Sync URL bar
+  // Sync URL bar & currentUrl whenever the active <webview> navigates
   useEffect(() => {
     const wv = webviewRef.current;
     if (!wv) return;
     const onNav = () => {
       try {
         const u = wv.getURL();
-        if (u) setUrlInput(u);
+        if (u) {
+          setUrlInput(u);
+          setCurrentUrl(u);
+        }
       } catch {
         // ignore
       }
@@ -133,18 +240,11 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
       wv.removeEventListener('did-navigate', onNav);
       wv.removeEventListener('did-navigate-in-page', onNav);
     };
-  }, []);
+  }, [webviewMode]);
 
-  const navigatePortal = (rawUrl: string) => {
-    let target = rawUrl.trim();
-    if (!target) return;
-    if (!/^https?:\/\//i.test(target)) {
-      target = `https://${target}`;
-    }
-    setPortalUrl(target);
-    setUrlInput(target);
-    webviewRef.current?.loadURL(target).catch(() => undefined);
-  };
+  const drmService = useMemo(() => getWidevineDrmService(currentUrl), [currentUrl]);
+  const showDrmNotice =
+    !isFullscreen && Boolean(drmService) && !dismissedDrmServices.includes(drmService!);
 
   const handleAddBookmark = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -245,7 +345,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                   data-nav-item
                   onClick={() => {
                     uiAudio.playSelectChord();
-                    navigatePortal(bm.url);
+                    navigatePortal(bm.url, bm.preferTvUserAgent);
                   }}
                   className="flex items-center gap-2 text-xs font-semibold text-white"
                 >
@@ -258,6 +358,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                 </button>
                 <button
                   type="button"
+                  data-nav-item
                   onClick={() => handleDeleteBookmark(bm.id)}
                   className="opacity-0 group-hover:opacity-100 text-slate-500 hover:text-rose-400 transition ml-1"
                   title="Remove bookmark"
@@ -285,6 +386,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             >
               <input
                 type="text"
+                data-nav-item
                 placeholder="Portal Name (e.g. ESPN, Jellyfin)"
                 value={newBmName}
                 onChange={(e) => setNewBmName(e.target.value)}
@@ -292,6 +394,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
               />
               <input
                 type="text"
+                data-nav-item
                 placeholder="https://..."
                 value={newBmUrl}
                 onChange={(e) => setNewBmUrl(e.target.value)}
@@ -299,6 +402,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
               />
               <button
                 type="submit"
+                data-nav-item
                 className="px-3.5 py-1.5 rounded-xl bg-cyan-400 text-slate-950 text-xs font-bold"
               >
                 Save Portal
@@ -310,6 +414,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
           <div className="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2 shrink-0">
             <button
               type="button"
+              data-nav-item
               onClick={() => webviewRef.current?.canGoBack() && webviewRef.current.goBack()}
               className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300"
             >
@@ -317,6 +422,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             </button>
             <button
               type="button"
+              data-nav-item
               onClick={() => webviewRef.current?.canGoForward() && webviewRef.current.goForward()}
               className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300"
             >
@@ -324,6 +430,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             </button>
             <button
               type="button"
+              data-nav-item
               onClick={() => webviewRef.current?.reload()}
               className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300"
             >
@@ -341,6 +448,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                 <Globe className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
+                  data-nav-item
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
                   className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-950/70 border border-white/10 text-xs text-slate-200 font-mono focus:outline-none focus:border-cyan-400"
@@ -348,11 +456,22 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
               </div>
               <button
                 type="submit"
+                data-nav-item
                 className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white"
               >
                 Go
               </button>
             </form>
+
+            {webviewMode === 'tv' && (
+              <span
+                className="px-2.5 py-1 rounded-xl bg-violet-500/20 border border-violet-400/35 text-[11px] font-semibold text-violet-200 flex items-center gap-1 shrink-0"
+                title="Using Smart TV User-Agent for 10-foot living-room portals"
+              >
+                <Tv className="h-3 w-3" />
+                <span>TV UA</span>
+              </span>
+            )}
 
             <button
               type="button"
@@ -365,6 +484,30 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
               <span>Fullscreen</span>
             </button>
           </div>
+
+          {showDrmNotice && drmService && (
+            <div className="rounded-2xl px-4 py-2.5 bg-amber-500/10 border border-amber-400/30 flex items-center justify-between gap-3 text-xs text-amber-100 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Info className="h-4 w-4 text-amber-400 shrink-0" />
+                <span className="leading-snug">
+                  <strong>{drmService} uses Widevine DRM.</strong> Standard Electron builds do not
+                  bundle Google Widevine CDM, so browsing and sign-in work, but DRM-protected video
+                  streams may not play here. Free/open portals (YouTube, Twitch, Pluto TV, Tubi,
+                  Plex) play directly.
+                </span>
+              </div>
+              <button
+                type="button"
+                data-nav-item
+                onClick={() => setDismissedDrmServices((prev) => [...prev, drmService])}
+                className="p-1 rounded-lg hover:bg-white/10 text-amber-200/80 hover:text-white shrink-0"
+                aria-label="Dismiss Widevine DRM notice"
+                title="Dismiss notice"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
         </>
       )}
 
@@ -379,6 +522,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
           <div className="glass-panel rounded-full px-3 py-1.5 flex items-center gap-2 border border-white/20 shadow-2xl">
             <button
               type="button"
+              data-nav-item
               onClick={() => webviewRef.current?.canGoBack() && webviewRef.current.goBack()}
               className="p-1.5 rounded-full hover:bg-white/15 text-slate-200"
               title="Back"
@@ -387,6 +531,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             </button>
             <button
               type="button"
+              data-nav-item
               onClick={() => webviewRef.current?.reload()}
               className="p-1.5 rounded-full hover:bg-white/15 text-slate-200"
               title="Reload"
@@ -395,6 +540,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             </button>
             <button
               type="button"
+              data-nav-item
               onClick={onToggleVirtualCursor}
               className={`px-2.5 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 ${
                 virtualCursorEnabled ? 'bg-cyan-400 text-slate-950' : 'bg-white/10 text-slate-200'
@@ -405,6 +551,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             </button>
             <button
               type="button"
+              data-nav-item
               onClick={() => onToggleFullscreen(false)}
               className="px-3 py-1 rounded-full bg-rose-500/85 hover:bg-rose-500 text-white text-[11px] font-bold flex items-center gap-1"
             >
@@ -424,12 +571,14 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
         }
       >
         <webview
+          key={webviewMode}
           ref={(el) => {
             webviewRef.current = el as WebviewElement | null;
           }}
-          src={portalUrl}
+          src={webviewInitialSrc}
+          useragent={webviewMode === 'tv' ? SMART_TV_USER_AGENT : DESKTOP_USER_AGENT}
           partition="persist:streamportal"
-          allowpopups={false as unknown as boolean}
+          allowpopups={true}
           className="w-full h-full"
         />
       </div>

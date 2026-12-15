@@ -1,14 +1,18 @@
-import fs from 'fs';
 import path from 'path';
 import http from 'http';
+import crypto from 'crypto';
 import { execFile, spawn, ChildProcess } from 'child_process';
 import { promisify } from 'util';
 import {
+  HardwareProfilePreset,
   MediaAudioTrack,
   MediaProbeInfo,
   MediaSubtitleTrack,
 } from '../shared/types';
 import { EmulatorManager } from './emulatorManager';
+import { ConfigStore } from './configStore';
+import { DEFAULT_HARDWARE_PROFILE, HARDWARE_PROFILES } from '../shared/defaults';
+import { resolveAuthorizedMediaPath } from './pathSecurity';
 
 const execFileAsync = promisify(execFile);
 
@@ -16,12 +20,235 @@ const BROWSER_SAFE_VIDEO_CODECS = new Set(['h264', 'vp8', 'vp9', 'av1']);
 const BROWSER_SAFE_AUDIO_CODECS = new Set(['aac', 'mp3', 'opus', 'vorbis', 'flac']);
 const BROWSER_SAFE_EXTS = new Set(['.mp4', '.m4v', '.webm', '.m3u8']);
 
+type HwVideoEncoder = 'h264_nvenc' | 'h264_amf' | 'h264_qsv';
+type VideoEncoderMode = 'copy' | 'libx264' | HwVideoEncoder;
+
+const HW_H264_CANDIDATES: readonly HwVideoEncoder[] = ['h264_nvenc', 'h264_amf', 'h264_qsv'];
+
 export class MediaEngine {
   private server: http.Server | null = null;
   private serverPort: number | null = null;
   private activeStreams = new Set<ChildProcess>();
+  private readonly streamToken = crypto.randomBytes(24).toString('hex');
+  private hwProbeFfmpegPath: string | null = null;
+  private verifiedHwEncoders: HwVideoEncoder[] = [];
+  private failedHwEncoders = new Set<HwVideoEncoder>();
+  private hwProbePromise: Promise<HwVideoEncoder[]> | null = null;
 
-  constructor(private emulatorManager: EmulatorManager) {}
+  constructor(
+    private emulatorManager: EmulatorManager,
+    private configStore?: ConfigStore
+  ) {}
+
+  private verifyStreamToken(candidate: string | null): boolean {
+    if (!candidate) return false;
+    const expected = Buffer.from(this.streamToken, 'utf-8');
+    const provided = Buffer.from(candidate, 'utf-8');
+    if (expected.length !== provided.length) return false;
+    return crypto.timingSafeEqual(expected, provided);
+  }
+
+  private resolveCorsOrigin(originHeader: string | undefined): string | null | 'reject' {
+    if (!originHeader) return null;
+    if (
+      originHeader === 'http://localhost:5173' ||
+      originHeader === 'http://127.0.0.1:5173' ||
+      originHeader === 'null'
+    ) {
+      return originHeader;
+    }
+    return 'reject';
+  }
+
+  private getActiveHardwareProfile(): HardwareProfilePreset {
+    const profileId =
+      this.configStore?.getSettings().hardwareProfile ?? DEFAULT_HARDWARE_PROFILE;
+    return HARDWARE_PROFILES[profileId] ?? HARDWARE_PROFILES[DEFAULT_HARDWARE_PROFILE];
+  }
+
+  /**
+   * Probes which H.264 hardware encoders both exist in the FFmpeg build AND succeed
+   * on a real 1-frame encode (critical for GPUs like GT 1030 which lack NVENC silicon).
+   */
+  private async probeWorkingHardwareEncoders(ffmpegPath: string): Promise<HwVideoEncoder[]> {
+    if (this.hwProbeFfmpegPath === ffmpegPath && !this.hwProbePromise) {
+      return this.verifiedHwEncoders;
+    }
+    if (this.hwProbePromise && this.hwProbeFfmpegPath === ffmpegPath) {
+      return this.hwProbePromise;
+    }
+
+    this.hwProbeFfmpegPath = ffmpegPath;
+    this.failedHwEncoders.clear();
+
+    this.hwProbePromise = (async () => {
+      const working: HwVideoEncoder[] = [];
+      let encoderList = '';
+      try {
+        const { stdout } = await execFileAsync(ffmpegPath, ['-hide_banner', '-encoders'], {
+          timeout: 5000,
+          windowsHide: true,
+        });
+        encoderList = stdout;
+      } catch {
+        this.verifiedHwEncoders = [];
+        return [];
+      }
+
+      const compiled = HW_H264_CANDIDATES.filter((enc) => encoderList.includes(enc));
+      for (const candidate of compiled) {
+        try {
+          await execFileAsync(
+            ffmpegPath,
+            [
+              '-hide_banner',
+              '-loglevel',
+              'error',
+              '-f',
+              'lavfi',
+              '-i',
+              'color=c=black:s=256x144:d=0.04',
+              '-frames:v',
+              '1',
+              '-pix_fmt',
+              'yuv420p',
+              '-c:v',
+              candidate,
+              '-f',
+              'null',
+              '-',
+            ],
+            { timeout: 4000, windowsHide: true }
+          );
+          working.push(candidate);
+          break;
+        } catch {
+          // Encoder is compiled into FFmpeg but unsupported by this GPU/driver (e.g. GT 1030 NVENC).
+        }
+      }
+
+      this.verifiedHwEncoders = working;
+      return working;
+    })().finally(() => {
+      this.hwProbePromise = null;
+    });
+
+    return this.hwProbePromise;
+  }
+
+  private async getActiveHardwareEncoder(ffmpegPath: string): Promise<HwVideoEncoder | null> {
+    const profile = this.getActiveHardwareProfile();
+    if (!profile.preferHardwareEncode) return null;
+    const verified = await this.probeWorkingHardwareEncoders(ffmpegPath);
+    return verified.find((enc) => !this.failedHwEncoders.has(enc)) ?? null;
+  }
+
+  private buildStreamArgs(
+    filePath: string,
+    audioStreamIndex: number,
+    startSeconds: number,
+    encoder: VideoEncoderMode,
+    profile: HardwareProfilePreset
+  ): string[] {
+    const args: string[] = ['-hide_banner', '-loglevel', 'error'];
+    if (startSeconds > 0) {
+      args.push('-ss', String(startSeconds));
+    }
+
+    args.push(
+      '-i',
+      filePath,
+      '-map',
+      '0:v:0',
+      '-map',
+      `0:${Number.isFinite(audioStreamIndex) ? audioStreamIndex : 0}?`
+    );
+
+    if (encoder === 'copy') {
+      args.push('-c:v', 'copy');
+    } else if (encoder === 'h264_nvenc') {
+      const nvencPreset =
+        profile.ffmpegPreset === 'ultrafast'
+          ? 'p1'
+          : profile.ffmpegPreset === 'veryfast'
+          ? 'p3'
+          : 'p4';
+      args.push(
+        '-c:v',
+        'h264_nvenc',
+        '-preset',
+        nvencPreset,
+        '-rc',
+        'vbr',
+        '-cq',
+        String(profile.ffmpegCrf),
+        '-b:v',
+        '0',
+        '-pix_fmt',
+        'yuv420p'
+      );
+    } else if (encoder === 'h264_amf') {
+      const amfQuality = profile.ffmpegPreset === 'fast' ? 'balanced' : 'speed';
+      args.push(
+        '-c:v',
+        'h264_amf',
+        '-quality',
+        amfQuality,
+        '-rc',
+        'cqp',
+        '-qp_i',
+        String(profile.ffmpegCrf),
+        '-qp_p',
+        String(profile.ffmpegCrf),
+        '-pix_fmt',
+        'yuv420p'
+      );
+    } else if (encoder === 'h264_qsv') {
+      const qsvPreset =
+        profile.ffmpegPreset === 'ultrafast'
+          ? 'veryfast'
+          : profile.ffmpegPreset === 'veryfast'
+          ? 'faster'
+          : 'fast';
+      args.push(
+        '-c:v',
+        'h264_qsv',
+        '-preset',
+        qsvPreset,
+        '-global_quality',
+        String(profile.ffmpegCrf),
+        '-pix_fmt',
+        'yuv420p'
+      );
+    } else {
+      args.push(
+        '-c:v',
+        'libx264',
+        '-preset',
+        profile.ffmpegPreset,
+        '-crf',
+        String(profile.ffmpegCrf),
+        '-pix_fmt',
+        'yuv420p'
+      );
+    }
+
+    args.push(
+      '-c:a',
+      'aac',
+      '-ac',
+      '2',
+      '-b:a',
+      '320k',
+      '-movflags',
+      'frag_keyframe+empty_moov+default_base_moof',
+      '-f',
+      'mp4',
+      'pipe:1'
+    );
+
+    return args;
+  }
 
   private resolveBinaries(): {
     ffmpeg: string | null;
@@ -43,90 +270,177 @@ export class MediaEngine {
     }
 
     this.server = http.createServer((req, res) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405, { 'X-Content-Type-Options': 'nosniff' });
+        res.end('Method not allowed');
+        return;
+      }
+
       if (!req.url || !req.url.startsWith('/stream')) {
-        res.writeHead(404);
+        res.writeHead(404, { 'X-Content-Type-Options': 'nosniff' });
         res.end('Not found');
         return;
       }
 
-      const urlObj = new URL(req.url, 'http://127.0.0.1');
-      const filePath = urlObj.searchParams.get('path');
-      const audioStreamIndex = parseInt(urlObj.searchParams.get('audio') || '0', 10);
-      const startSeconds = Math.max(0, parseFloat(urlObj.searchParams.get('start') || '0') || 0);
-      const copyVideo = urlObj.searchParams.get('copyVideo') === '1';
-
-      if (!filePath || !fs.existsSync(filePath)) {
-        res.writeHead(404);
-        res.end('File missing');
+      const corsOrigin = this.resolveCorsOrigin(req.headers.origin);
+      if (corsOrigin === 'reject') {
+        res.writeHead(403, { 'X-Content-Type-Options': 'nosniff' });
+        res.end('Forbidden origin');
         return;
       }
 
+      const urlObj = new URL(req.url, 'http://127.0.0.1');
+      if (!this.verifyStreamToken(urlObj.searchParams.get('token'))) {
+        res.writeHead(403, { 'X-Content-Type-Options': 'nosniff' });
+        res.end('Unauthorized stream request');
+        return;
+      }
+
+      const rawPath = urlObj.searchParams.get('path');
+      const auth = resolveAuthorizedMediaPath(rawPath, this.configStore, 'video');
+      if (!auth.ok) {
+        res.writeHead(auth.status, { 'X-Content-Type-Options': 'nosniff' });
+        res.end(auth.reason);
+        return;
+      }
+
+      const filePath = auth.filePath;
+      const parsedAudio = parseInt(urlObj.searchParams.get('audio') || '0', 10);
+      const audioStreamIndex =
+        Number.isFinite(parsedAudio) && parsedAudio >= 0 && parsedAudio <= 64 ? parsedAudio : 0;
+      const parsedStart = parseFloat(urlObj.searchParams.get('start') || '0');
+      const startSeconds =
+        Number.isFinite(parsedStart) && parsedStart > 0
+          ? Math.min(parsedStart, 7 * 86400)
+          : 0;
+      const copyVideo = urlObj.searchParams.get('copyVideo') === '1';
+
       const { ffmpeg } = this.resolveBinaries();
       if (!ffmpeg) {
-        res.writeHead(503);
+        res.writeHead(503, { 'X-Content-Type-Options': 'nosniff' });
         res.end('FFmpeg runtime not installed');
         return;
       }
 
-      const args: string[] = [
-        '-hide_banner',
-        '-loglevel',
-        'error',
-      ];
-      if (startSeconds > 0) {
-        args.push('-ss', String(startSeconds));
-      }
-      args.push(
-        '-i',
-        filePath,
-        '-map',
-        '0:v:0',
-        '-map',
-        `0:${Number.isFinite(audioStreamIndex) ? audioStreamIndex : 0}?`,
-        '-c:v',
-        copyVideo ? 'copy' : 'libx264',
-        ...(copyVideo ? [] : ['-preset', 'ultrafast', '-crf', '19', '-pix_fmt', 'yuv420p']),
-        '-c:a',
-        'aac',
-        '-ac',
-        '2',
-        '-b:a',
-        '320k',
-        '-movflags',
-        'frag_keyframe+empty_moov+default_base_moof',
-        '-f',
-        'mp4',
-        'pipe:1'
-      );
-
-      res.writeHead(200, {
+      const responseHeaders = (encoder: VideoEncoderMode): Record<string, string> => ({
         'Content-Type': 'video/mp4',
         'Cache-Control': 'no-store',
-        'Access-Control-Allow-Origin': '*',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'X-Video-Encoder': encoder,
+        ...(corsOrigin ? { 'Access-Control-Allow-Origin': corsOrigin, Vary: 'Origin' } : {}),
       });
 
-      const proc = spawn(ffmpeg, args, { windowsHide: true });
-      this.activeStreams.add(proc);
+      if (req.method === 'HEAD') {
+        res.writeHead(200, responseHeaders(copyVideo ? 'copy' : 'libx264'));
+        res.end();
+        return;
+      }
 
-      proc.stdout.pipe(res);
-      proc.stderr.on('data', (d) => {
-        const msg = d.toString().trim();
-        if (msg) console.warn('[ffmpeg stream]', msg);
-      });
+      const profile = this.getActiveHardwareProfile();
+      let clientClosed = false;
+      let activeProc: ChildProcess | null = null;
 
-      const cleanup = () => {
+      const killActiveProc = () => {
+        if (!activeProc) return;
+        const proc = activeProc;
+        activeProc = null;
         this.activeStreams.delete(proc);
         if (!proc.killed) {
           proc.kill('SIGKILL');
         }
       };
 
-      req.on('close', cleanup);
-      res.on('close', cleanup);
-      proc.on('exit', () => {
-        this.activeStreams.delete(proc);
-        if (!res.writableEnded) res.end();
-      });
+      const onClientClose = () => {
+        clientClosed = true;
+        killActiveProc();
+      };
+
+      req.on('close', onClientClose);
+      res.on('close', onClientClose);
+
+      const startPipeline = (encoder: VideoEncoderMode, allowSoftwareFallback: boolean) => {
+        if (clientClosed) return;
+
+        const args = this.buildStreamArgs(
+          filePath,
+          audioStreamIndex,
+          startSeconds,
+          encoder,
+          profile
+        );
+
+        const proc = spawn(ffmpeg, args, { windowsHide: true });
+        activeProc = proc;
+        this.activeStreams.add(proc);
+
+        let headersSent = false;
+        let fellBack = false;
+
+        proc.stdout.once('data', (firstChunk: Buffer) => {
+          if (clientClosed || fellBack) {
+            killActiveProc();
+            return;
+          }
+          headersSent = true;
+          res.writeHead(200, responseHeaders(encoder));
+          res.write(firstChunk);
+          proc.stdout.pipe(res);
+        });
+
+        proc.stderr.on('data', (d) => {
+          const msg = d.toString().trim();
+          if (msg) console.warn(`[ffmpeg stream:${encoder}]`, msg);
+        });
+
+        const handleFailureOrExit = (code: number | null) => {
+          this.activeStreams.delete(proc);
+          if (activeProc === proc) activeProc = null;
+
+          if (
+            !clientClosed &&
+            !headersSent &&
+            !fellBack &&
+            allowSoftwareFallback &&
+            encoder !== 'copy' &&
+            encoder !== 'libx264'
+          ) {
+            fellBack = true;
+            this.failedHwEncoders.add(encoder);
+            console.warn(
+              `[ffmpeg stream] Hardware encoder ${encoder} failed before streaming (code=${code}); falling back to libx264.`
+            );
+            startPipeline('libx264', false);
+            return;
+          }
+
+          if (!res.writableEnded) {
+            if (!headersSent && !clientClosed) {
+              res.writeHead(500);
+              res.end('FFmpeg stream failed');
+            } else {
+              res.end();
+            }
+          }
+        };
+
+        proc.on('error', () => handleFailureOrExit(-1));
+        proc.on('exit', (code) => handleFailureOrExit(code));
+      };
+
+      void (async () => {
+        if (copyVideo) {
+          startPipeline('copy', false);
+          return;
+        }
+        const hwEncoder = await this.getActiveHardwareEncoder(ffmpeg);
+        if (clientClosed) return;
+        if (hwEncoder) {
+          startPipeline(hwEncoder, true);
+        } else {
+          startPipeline('libx264', false);
+        }
+      })();
     });
 
     await new Promise<void>((resolve) => {
@@ -148,8 +462,9 @@ export class MediaEngine {
     const hasFfmpeg = Boolean(ffmpeg);
     const hasMpv = Boolean(mpv);
     const port = hasFfmpeg ? await this.ensureStreamServer() : null;
+    const auth = resolveAuthorizedMediaPath(filePath, this.configStore, 'video');
 
-    if (!ffprobe || !fs.existsSync(filePath)) {
+    if (!ffprobe || !auth.ok) {
       return {
         filePath,
         durationSeconds: 0,
@@ -165,6 +480,7 @@ export class MediaEngine {
       };
     }
 
+    const safeFilePath = auth.filePath;
     try {
       const { stdout } = await execFileAsync(ffprobe, [
         '-v',
@@ -173,7 +489,7 @@ export class MediaEngine {
         'json',
         '-show_format',
         '-show_streams',
-        filePath,
+        safeFilePath,
       ]);
 
       const parsed = JSON.parse(stdout) as {
@@ -226,6 +542,10 @@ export class MediaEngine {
         !BROWSER_SAFE_EXTS.has(ext) ||
         !BROWSER_SAFE_VIDEO_CODECS.has(videoCodec) ||
         !BROWSER_SAFE_AUDIO_CODECS.has(primaryAudioCodec);
+      const hwVideoEncoder =
+        ffmpeg && needsTranscode && !BROWSER_SAFE_VIDEO_CODECS.has(videoCodec)
+          ? await this.getActiveHardwareEncoder(ffmpeg)
+          : null;
 
       return {
         filePath,
@@ -236,6 +556,7 @@ export class MediaEngine {
         needsTranscode,
         hasFfmpeg,
         hasMpv,
+        hwVideoEncoder,
         streamServerPort: port,
         audioTracks,
         subtitleTracks,
@@ -262,19 +583,24 @@ export class MediaEngine {
     audioStreamIndex: number,
     startSeconds = 0
   ): Promise<string> {
-    const probe = await this.probe(filePath);
+    const auth = resolveAuthorizedMediaPath(filePath, this.configStore, 'video');
+    const safePath = auth.ok ? auth.filePath : filePath;
+    const probe = await this.probe(safePath);
     if (!probe.hasFfmpeg || !probe.streamServerPort) {
-      return `local-media://file?path=${encodeURIComponent(filePath)}`;
+      return `local-media://file?path=${encodeURIComponent(safePath)}`;
     }
     const copyVideo = BROWSER_SAFE_VIDEO_CODECS.has(probe.videoCodec) ? '1' : '0';
     return `http://127.0.0.1:${probe.streamServerPort}/stream?path=${encodeURIComponent(
-      filePath
-    )}&audio=${audioStreamIndex}&start=${Math.floor(startSeconds)}&copyVideo=${copyVideo}`;
+      safePath
+    )}&audio=${audioStreamIndex}&start=${Math.floor(startSeconds)}&copyVideo=${copyVideo}&token=${
+      this.streamToken
+    }`;
   }
 
   async extractSubtitleVtt(filePath: string, subtitleStreamIndex: number): Promise<string | null> {
     const { ffmpeg } = this.resolveBinaries();
-    if (!ffmpeg || !fs.existsSync(filePath)) return null;
+    const auth = resolveAuthorizedMediaPath(filePath, this.configStore, 'video');
+    if (!ffmpeg || !auth.ok) return null;
 
     try {
       const { stdout } = await execFileAsync(
@@ -284,7 +610,7 @@ export class MediaEngine {
           '-loglevel',
           'error',
           '-i',
-          filePath,
+          auth.filePath,
           '-map',
           `0:${subtitleStreamIndex}`,
           '-f',
@@ -301,7 +627,8 @@ export class MediaEngine {
 
   async getThumbnailAt(filePath: string, seconds: number): Promise<string | null> {
     const { ffmpeg } = this.resolveBinaries();
-    if (!ffmpeg || !fs.existsSync(filePath)) return null;
+    const auth = resolveAuthorizedMediaPath(filePath, this.configStore, 'video');
+    if (!ffmpeg || !auth.ok) return null;
 
     return new Promise((resolve) => {
       const chunks: Buffer[] = [];
@@ -314,7 +641,7 @@ export class MediaEngine {
           '-ss',
           String(Math.max(0, Math.floor(seconds))),
           '-i',
-          filePath,
+          auth.filePath,
           '-frames:v',
           '1',
           '-vf',
@@ -352,8 +679,9 @@ export class MediaEngine {
         message: 'Portable mpv runtime is not installed. Install it in Engine Setup.',
       };
     }
-    if (!fs.existsSync(filePath)) {
-      return { success: false, message: `Video file missing: ${filePath}` };
+    const auth = resolveAuthorizedMediaPath(filePath, this.configStore, 'video');
+    if (!auth.ok) {
+      return { success: false, message: `Video file unavailable: ${auth.reason}` };
     }
 
     const args = [
@@ -361,7 +689,7 @@ export class MediaEngine {
       '--fs',
       '--keep-open=no',
       ...(startSeconds > 2 ? [`--start=${Math.floor(startSeconds)}`] : []),
-      filePath,
+      auth.filePath,
     ];
 
     spawn(mpv, args, {
@@ -370,7 +698,10 @@ export class MediaEngine {
       stdio: 'ignore',
     }).unref();
 
-    return { success: true, message: `Launched ${path.basename(filePath)} in native mpv (hwdec=auto)` };
+    return {
+      success: true,
+      message: `Launched ${path.basename(auth.filePath)} in native mpv (hwdec=auto)`,
+    };
   }
 
   shutdown(): void {
