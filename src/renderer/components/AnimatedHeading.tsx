@@ -47,19 +47,23 @@ export const AnimatedHeading: React.FC<AnimatedHeadingProps> = ({
 
   if (reduceMotion) {
     return (
-      <div className={`min-w-0 ${className}`}>
+      <div className={`min-w-0 flex-1 ${className}`}>
         {eyebrow && <div className="mb-1.5">{eyebrow}</div>}
         <HeadingTag className={`${TITLE_SIZE_CLASSES[size]} flex items-center gap-3 min-w-0 ${titleClassName}`}>
           {icon && <span className="shrink-0">{icon}</span>}
-          <span className="truncate">{title}</span>
+          <span className="break-words">{title}</span>
         </HeadingTag>
-        {subtitle && <div className={`${SUBTITLE_SIZE_CLASSES[size]} mt-1`}>{subtitle}</div>}
+        {subtitle && (
+          <div className={`${SUBTITLE_SIZE_CLASSES[size]} mt-1 whitespace-normal break-words`}>
+            {subtitle}
+          </div>
+        )}
       </div>
     );
   }
 
   return (
-    <div key={keyValue} className={`min-w-0 ${className}`}>
+    <div key={keyValue} className={`min-w-0 flex-1 ${className}`}>
       {eyebrow && (
         <motion.div
           initial={{ opacity: 0, transform: 'translate3d(0, 6px, 0)' }}
@@ -78,7 +82,7 @@ export const AnimatedHeading: React.FC<AnimatedHeadingProps> = ({
       >
         <HeadingTag className={`${TITLE_SIZE_CLASSES[size]} flex items-center gap-3 min-w-0 ${titleClassName}`}>
           {icon && <span className="shrink-0">{icon}</span>}
-          <span className="truncate">{title}</span>
+          <span className="break-words">{title}</span>
         </HeadingTag>
       </motion.div>
 
@@ -87,7 +91,7 @@ export const AnimatedHeading: React.FC<AnimatedHeadingProps> = ({
           initial={{ opacity: 0, transform: 'translate3d(0, 6px, 0)' }}
           animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)' }}
           transition={{ duration: 0.19, delay: eyebrow ? 0.07 : 0.04, ease: EASE_OUT }}
-          className={`${SUBTITLE_SIZE_CLASSES[size]} mt-1`}
+          className={`${SUBTITLE_SIZE_CLASSES[size]} mt-1 whitespace-normal break-words`}
         >
           {subtitle}
         </motion.div>

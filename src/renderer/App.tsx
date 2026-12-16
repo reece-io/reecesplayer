@@ -367,15 +367,22 @@ export default function App() {
     if (activeTab !== 'home') {
       setAmbientColor(null);
     }
-    // Sync 432Hz ambient synth mood & automatic Stream Portal / Browser Games / inactive-media ducking
+    // Sync 432Hz ambient synth mood; active playback inside Stream Portal, Browser Games & 4K Media handles ducking directly.
     uiAudio.setMood(activeTab);
-    uiAudio.setDuckReason('stream', activeTab === 'stream');
-    uiAudio.setDuckReason('browser-games', activeTab === 'games');
+    if (activeTab !== 'stream') {
+      uiAudio.setDuckReason('stream', false);
+    }
+    if (activeTab !== 'games') {
+      setBrowserGameActive(false);
+      uiAudio.setDuckReason('browser-games', false);
+    } else {
+      uiAudio.setDuckReason('browser-games', browserGameActive);
+    }
     if (activeTab !== 'media') {
       uiAudio.setDuckReason('media', false);
       uiAudio.setDuckReason('media-web', false);
     }
-  }, [activeTab]);
+  }, [activeTab, browserGameActive]);
 
   // Hold background menu music softly muted during the Splash boot chime, then fade in smoothly (~2.0s)
   useEffect(() => {
@@ -1252,6 +1259,7 @@ export default function App() {
                   onSetVirtualCursor={(enabled) => gamepad.setVirtualCursorEnabled(enabled)}
                   onToggleFullscreen={handleToggleStreamFullscreen}
                   onNavigate={navigateToTab}
+                  onMediaPlaybackChange={(playing) => uiAudio.setDuckReason('stream', playing)}
                   onOpenStreamingSettings={() =>
                     handleOpenSettingsSection('streaming', 'streaming-sites')
                   }

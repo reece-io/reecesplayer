@@ -798,13 +798,13 @@ body,
    ========================================================================= */
 svg.lucide {
   stroke-width: 2.25;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.62));
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
 }
 
 .console-icon-active,
 [data-nav-focused='true'] svg.lucide,
 [data-nav-item]:focus-visible svg.lucide {
-  filter: drop-shadow(0 2px 7px rgba(0, 0, 0, 0.72));
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
 }
 
 /* Bold sculpted console section heading icon badge */
@@ -823,19 +823,18 @@ svg.lucide {
 .settings-icon-badge svg.lucide {
   stroke-width: 2.35;
   color: var(--accent-primary);
-  filter: drop-shadow(0 0 8px var(--accent-glow)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.78));
+  filter: drop-shadow(0 0 6px var(--accent-glow));
 }
 
-/* Deliberate architectural glass header bar inside Settings panels */
+/* Clean architectural header divider inside Settings panels (zero dark box smudge) */
 .settings-panel-header {
   position: relative;
-  padding-bottom: 0.85rem;
+  padding-bottom: 0.9rem;
   border-bottom: 1px solid rgba(255, 255, 255, 0.11);
 }
 
 .settings-panel-header h3 {
   letter-spacing: -0.015em;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.68);
 }
 
 /* =========================================================================
@@ -888,22 +887,15 @@ svg.lucide {
     );
 }
 
-/* Crisp glass header bar treatment inside clear PS3 panels so titles read like etched glass */
+/* Clean crystal hairline divider inside clear PS3 panels (no overhanging dark box artifact) */
 [data-ps3-glass='true'] .settings-panel-header {
-  margin: -1.5rem -1.5rem 0.25rem -1.5rem;
-  padding: 1.15rem 1.5rem 1rem 1.5rem;
-  border-top-left-radius: calc(var(--radius-panel) - 1px);
-  border-top-right-radius: calc(var(--radius-panel) - 1px);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 54%, rgba(4, 7, 14, 0.34) 100%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
 }
 
 [data-ps3-glass='true'] .glass-panel h1,
 [data-ps3-glass='true'] .glass-panel h2,
 [data-ps3-glass='true'] .glass-panel h3 {
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85), 0 1px 2px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
 }
 
 [data-ps3-glass='true'] .glass-pill {

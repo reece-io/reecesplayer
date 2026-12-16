@@ -594,16 +594,16 @@ const SectionPanel: React.FC<SectionPanelProps> = ({
       className={`glass-panel p-6 lg:p-7 space-y-5 ${isHighlighted ? 'settings-deep-link-burst' : ''}`}
     >
       <div className="settings-panel-header flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-4 min-w-0">
+        <div className="flex items-start gap-4 min-w-0 flex-1">
           <div className="settings-icon-badge h-12 w-12 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
             {icon}
           </div>
-          <div className="min-w-0">
-            <h3 className="text-xl lg:text-2xl font-extrabold tracking-tight text-[#F8FAFC] leading-snug">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-xl lg:text-2xl font-extrabold tracking-tight text-[#F8FAFC] leading-snug whitespace-normal break-words">
               {title}
             </h3>
             {subtitle && (
-              <p className="text-sm lg:text-[15px] text-slate-300/90 mt-1 leading-relaxed">
+              <p className="text-sm lg:text-[15px] text-slate-300/90 mt-1 leading-relaxed whitespace-normal break-words">
                 {subtitle}
               </p>
             )}
@@ -1295,10 +1295,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             )}
                           </div>
                           <div className="p-3.5 space-y-1">
-                            <div className="text-sm font-extrabold text-[#F8FAFC]">
+                            <div className="text-sm font-extrabold text-[#F8FAFC] whitespace-normal break-words">
                               {preset.name}
                             </div>
-                            <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
+                            <p className="text-xs text-slate-400 leading-relaxed whitespace-normal break-words">
                               {preset.description}
                             </p>
                           </div>
@@ -1761,7 +1761,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                 {wp.label}
                               </span>
                             </div>
-                            <div className="text-xs text-slate-400 mt-1 line-clamp-2">
+                            <div className="text-xs text-slate-400 mt-1 whitespace-normal break-words">
                               {wp.tagline}
                             </div>
                           </div>
@@ -1825,7 +1825,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             <div className="text-sm font-bold text-[#F8FAFC] truncate">
                               {bg.label}
                             </div>
-                            <div className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">
+                            <div className="text-[11px] text-slate-400 mt-0.5 whitespace-normal break-words">
                               {bg.desc}
                             </div>
                           </div>

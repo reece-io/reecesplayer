@@ -13,7 +13,6 @@ import {
   RefreshCw,
   Shield,
   ShieldOff,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { uiAudio } from '../utils/uiAudio';
@@ -209,11 +208,15 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
   const [fsHudVisible, setFsHudVisible] = useState(true);
   const [controlMode, setControlMode] = useState<BrowserGameControlMode>('keyboard-arrows');
 
-  // Report active browser game session to App.tsx so DynamicBackground pauses & UI navigation yields cleanly
+  // Report active browser game session to App.tsx & duck console music ONLY while a game site is open
   useEffect(() => {
     const active = Boolean(activeSite);
     onGameSessionChange?.(active);
-    return () => onGameSessionChange?.(false);
+    uiAudio.setDuckReason('browser-games', active);
+    return () => {
+      onGameSessionChange?.(false);
+      uiAudio.setDuckReason('browser-games', false);
+    };
   }, [activeSite, onGameSessionChange]);
 
   const pingFsHud = useCallback(() => {
@@ -416,27 +419,26 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
   // =========================================================================
   if (!activeSite) {
     return (
-      <div className="space-y-6 pb-8">
-        <div className="glass-panel p-6 lg:p-8 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-2 max-w-3xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.1] border border-white/20 text-[11px] font-mono uppercase tracking-[0.14em] text-[#F8FAFC]">
-              <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
-              <span>Instant Play · Full Controller Support</span>
+      <div className="space-y-6 pb-10">
+        {/* Consistent 10-Foot Console Page Header matching Retro Vault, 4K Media & Settings */}
+        <div className="glass-panel px-6 py-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="flex items-start gap-4 min-w-0 flex-1">
+            <div className="settings-icon-badge h-12 w-12 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+              <Joystick className="h-6 w-6 text-slate-100" />
             </div>
             <AnimatedHeading
               as="h1"
               size="app"
               title="Browser Games"
-              icon={<Joystick className="h-6 w-6 text-slate-200" />}
-              subtitle="Play thousands of free arcade, 3D WebGL, indie, and puzzle web games from the couch with Native Gamepad, Controller-to-Keyboard Bridge, Virtual Cursor, and Ad Shield."
+              subtitle="Instant-play arcade, 3D WebGL, indie, and puzzle web games with Native Gamepad, Arrows/WASD Bridge, Virtual Cursor, and Ad Shield."
               reduceMotion={reduceMotion}
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="glass-pill px-4 py-2.5 rounded-2xl text-xs lg:text-sm text-slate-200 flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="glass-pill px-4 py-2.5 rounded-2xl text-xs lg:text-sm font-semibold text-slate-200 flex items-center gap-2.5">
               <Gamepad2 className="h-4 w-4 text-emerald-300 shrink-0" />
-              <span>Arrows / WASD Bridge +</span>
+              <span>{CONTROL_MODE_LABELS[controlMode]} ·</span>
               <XboxGlyphCombo buttons={['L3', 'R3']} size="xs" />
               <span>Cursor</span>
             </div>
@@ -464,16 +466,16 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
           </div>
         </div>
 
-        {/* Top 5 Free Browser Game Sites Grid with High-Res Console Artwork */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        {/* Top 5 Free Browser Game Sites Grid with Glassy Panels & TileArtwork */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-5 py-1">
           {BROWSER_GAME_PORTALS.map((portal, index) => (
             <button
               key={portal.id}
               type="button"
               data-nav-item
               onClick={() => handleOpenSite(portal)}
-              className={`console-tile console-btn group relative overflow-hidden rounded-[24px] border border-white/14 hover:border-white/38 text-left p-6 flex flex-col justify-between min-h-[210px] ${
-                index === 0 ? 'md:col-span-2 xl:col-span-2' : ''
+              className={`glass-panel console-tile console-btn group relative overflow-hidden border border-white/14 hover:border-white/35 text-left p-6 flex flex-col justify-between min-h-[214px] ${
+                index < 2 ? 'lg:col-span-3' : 'lg:col-span-2'
               }`}
             >
               <TileArtwork
@@ -481,12 +483,12 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
                 accentColor={portal.accentColor}
                 reduceMotion={reduceMotion}
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#05070c]/95 via-[#05070c]/42 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#05070c]/68 via-[#05070c]/18 to-transparent" />
 
               <div className="relative z-10 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-black/55 border border-white/18 text-[11px] font-mono uppercase tracking-wider text-slate-100">
+                <span className="glass-pill inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-mono uppercase tracking-wider text-slate-100">
                   <span
-                    className="h-2 w-2 rounded-full"
+                    className="h-2 w-2 rounded-full shrink-0"
                     style={{ backgroundColor: portal.accentColor }}
                   />
                   <span>{portal.category}</span>
@@ -497,10 +499,10 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
               </div>
 
               <div className="relative z-10 space-y-1.5 mt-8">
-                <div className="text-2xl lg:text-3xl font-extrabold tracking-tight text-[#F8FAFC] drop-shadow">
+                <div className="text-2xl lg:text-3xl font-extrabold tracking-tight text-[#F8FAFC] break-words">
                   {portal.name}
                 </div>
-                <p className="text-xs lg:text-sm text-slate-200/90 max-w-xl leading-relaxed">
+                <p className="text-xs lg:text-sm text-slate-200/90 max-w-xl leading-relaxed whitespace-normal break-words">
                   {portal.tagline}
                 </p>
                 <div className="pt-2 inline-flex items-center gap-2 text-xs font-bold text-[#F8FAFC]">
@@ -534,7 +536,7 @@ export const BrowserGamesPage: React.FC<BrowserGamesPageProps> = ({
         className={
           isFullscreen
             ? 'w-full h-full bg-black relative'
-            : 'relative w-full max-w-[1680px] flex-1 min-h-[500px] glass-panel rounded-[26px] overflow-hidden border border-white/14 bg-black shadow-[0_24px_70px_rgba(0,0,0,0.75)]'
+            : 'relative w-full max-w-[1680px] flex-1 min-h-[500px] glass-panel overflow-hidden border border-white/14 bg-black shadow-[0_24px_70px_rgba(0,0,0,0.75)]'
         }
       >
         {/* Minimal Floating Top Controls (Collapsible Menu + Controller Mode Badge + Fullscreen) */}

@@ -234,17 +234,41 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
     }
   }, [mediaWebSite.enabled, viewMode]);
 
-  // Notify shell when Dedicated Web Media is active (ducks PS5 ambient synth cleanly)
+  // Duck console music ONLY when Dedicated Web Media <webview> is actively playing audio/video
   useEffect(() => {
-    const active = viewMode === 'web' && Boolean(normalizedWebUrl);
-    onWebMediaActiveChange?.(active);
-    if (viewMode === 'web' && videoRef.current && !videoRef.current.paused) {
+    const webActive = viewMode === 'web' && Boolean(normalizedWebUrl);
+    if (!webActive) {
+      onWebMediaActiveChange?.(false);
+      return;
+    }
+
+    if (videoRef.current && !videoRef.current.paused) {
       videoRef.current.pause();
     }
+
+    const wv = webviewRef.current;
+    if (!wv) {
+      onWebMediaActiveChange?.(false);
+      return;
+    }
+
+    const handleMediaStart = () => onWebMediaActiveChange?.(true);
+    const handleMediaStop = () => onWebMediaActiveChange?.(false);
+
+    wv.addEventListener('media-started-playing', handleMediaStart);
+    wv.addEventListener('media-paused', handleMediaStop);
+    wv.addEventListener('did-start-loading', handleMediaStop);
+    wv.addEventListener('crashed', handleMediaStop);
+    onWebMediaActiveChange?.(false);
+
     return () => {
+      wv.removeEventListener('media-started-playing', handleMediaStart);
+      wv.removeEventListener('media-paused', handleMediaStop);
+      wv.removeEventListener('did-start-loading', handleMediaStop);
+      wv.removeEventListener('crashed', handleMediaStop);
       onWebMediaActiveChange?.(false);
     };
-  }, [normalizedWebUrl, onWebMediaActiveChange, viewMode]);
+  }, [mediaWebSite.preferTvUserAgent, normalizedWebUrl, onWebMediaActiveChange, viewMode]);
 
   // Register real-OS-mouse virtual cursor actions for Dedicated Web Media <webview>
   useEffect(() => {
@@ -338,6 +362,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
     setCurrentTime(0);
     setTranscodeOffset(0);
     setIsTranscodedStream(false);
+    setIsPlaying(false);
     setLaunchedExternally(false);
     setMpvNotice(null);
     setForceInlineForId(null);
@@ -348,6 +373,8 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
     let cancelled = false;
     if (!activeMedia) {
       setProbe(null);
+      setIsPlaying(false);
+      setLaunchedExternally(false);
       return;
     }
 

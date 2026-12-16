@@ -123,6 +123,7 @@ interface StreamPortalPageProps {
   onSetVirtualCursor?: (enabled: boolean) => void;
   onToggleFullscreen: (force?: boolean) => Promise<void> | void;
   onNavigate: (tab: NavTab) => void;
+  onMediaPlaybackChange?: (playing: boolean) => void;
   onOpenStreamingSettings?: () => void;
   onOverlayChange?: (open: boolean) => void;
   onShowToast?: (type: 'info' | 'error', message: string) => void;
@@ -225,6 +226,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   onSetVirtualCursor,
   onToggleFullscreen,
   onNavigate,
+  onMediaPlaybackChange,
   onOpenStreamingSettings,
   onOverlayChange,
   onShowToast,
@@ -450,15 +452,27 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
       if (failEvent.errorCode === -3) return;
     };
 
+    const onMediaStarted = () => onMediaPlaybackChange?.(true);
+    const onMediaStopped = () => onMediaPlaybackChange?.(false);
+
     wv.addEventListener('did-navigate', onNavigateEvent);
     wv.addEventListener('did-navigate-in-page', onNavigateEvent);
     wv.addEventListener('did-fail-load', onFailLoad);
+    wv.addEventListener('media-started-playing', onMediaStarted);
+    wv.addEventListener('media-paused', onMediaStopped);
+    wv.addEventListener('did-start-loading', onMediaStopped);
+    wv.addEventListener('crashed', onMediaStopped);
     return () => {
       wv.removeEventListener('did-navigate', onNavigateEvent);
       wv.removeEventListener('did-navigate-in-page', onNavigateEvent);
       wv.removeEventListener('did-fail-load', onFailLoad);
+      wv.removeEventListener('media-started-playing', onMediaStarted);
+      wv.removeEventListener('media-paused', onMediaStopped);
+      wv.removeEventListener('did-start-loading', onMediaStopped);
+      wv.removeEventListener('crashed', onMediaStopped);
+      onMediaPlaybackChange?.(false);
     };
-  }, [bookmarks, webviewMode]);
+  }, [bookmarks, onMediaPlaybackChange, webviewMode, webviewPartition]);
 
   const drmService = getWidevineDrmService(currentUrl);
   const showDrmInMenu = Boolean(drmService && !drmNoticeDismissed);
