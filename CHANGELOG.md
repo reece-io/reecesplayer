@@ -4,6 +4,25 @@ All notable changes to **Reece's Player** are documented in this file.
 
 ---
 
+## [0.1.1] — 2026-12-16
+
+### Pass 1 — UI Edge Audit, Glassy Home Panels, Windowed 4K Media & Music Fade Slider
+- **Global Scrollable Edge & Focus-Halo Clipping Fixes (`SettingsPage.tsx`, `ContentRail.tsx`, `XboxGuideOverlay.tsx`, `RetroVaultPage.tsx`, `MediaPlayerPage.tsx`, `index.css`):** Added generous inner breathing room (`px-3.5 py-3 -mx-3.5`, `py-5 px-5 -mx-5`) and layout-only containment across sticky sidebars, horizontal rails, track lists, and scrolling panels so focus halos and scale-pop never clip at any UI scale.
+- **Restored Glassy Transparency on Home & Left-Aligned Action Buttons (`index.css`, `TileArtwork.tsx`, `HeroStage.tsx`, `ContentRail.tsx`):** Tuned `.glass-panel` / `HeroStage` translucent gradient scrims and `TileArtwork` surfaces so animated backgrounds shine through clearly, and moved Home rail action pills (`Explore Vault`, `Open 4K Player`, `Manage Sites`) cleanly inline beside each section heading.
+- **Windowed 4K Media Default & Protected OS Fullscreen (`App.tsx`, `MediaPlayerPage.tsx`, `main.ts`):** Opened **4K Media** in windowed mode by default (`mediaFullscreen = false`, decoupled from `gameFullscreen`) and guarded OS-level fullscreen (`F11` / Guide) against accidental exits via `B` / `Escape` (consumed cleanly by active in-app overlays or sub-player fullscreen first).
+- **Music Fade & Crossfade Duration Slider (`uiAudio.ts`, `SettingsPage.tsx`, `types.ts`, `defaults.ts`, `configStore.ts`, `App.tsx`):** Added persisted `musicFadeDurationSec` (`1.0s–6.0s`, default `3.5s`) controlling smooth song fade-in, cycling crossfade duration, and playback ducking recovery.
+
+### Pass 2 — Interactive 3D Solar System Explorer & Astronomical Fact Guide
+- **Astronomical Dataset (`solarSystemFacts.ts`):** Added real-world telemetry and 3 facts per celestial body across all 4 systems: **Sol** (Sun + Mercury–Neptune), **TRAPPIST-1** (M8V star + `b`–`h`), **Alpha Centauri** (A/B & Proxima + `Proxima d`, `b`, `c`), and **Kepler-186** (M1V star + `b`–`f`).
+- **Interactive 3D Orbital Explorer (`SolarSystemExplorer.tsx`, `useGamepadNavigation.ts`):** Built a locked-60-FPS DPR-1 3D perspective canvas with dynamic starlight terminators, Z-sorted tilted planetary rings, luminous coronas, habitable-zone orbital bands, deep-space opening zoom-in, Left Stick / mouse drag 360° orbit, Right Stick / wheel zoom, `LB`/`RB` body cycling (`analogCameraMode`), speed controls (`0.25x`–`12x`), `Pure 3D View` HUD toggle, 4-system switcher + **Use as Background**, and **`Inspect <System>`** launcher pill anchored in the bottom-right corner of both Home views (`HomePage.tsx`, `XboxOneHomeDashboard.tsx`, `App.tsx`).
+
+### Pass 3 — One-Click UI Profiles, Fine-Grained Customization Controls & v0.1.1 Release Sync
+- **6 One-Click UI Profiles (`types.ts`, `defaults.ts`, `SettingsPage.tsx`, `XboxGuideOverlay.tsx`, `App.tsx`):** Added **PS3 Crystal Glass**, **Cosmic Observatory**, **OLED Pure Cinema**, **Xbox One Dashboard**, **Brushed Studio Matte**, and **Neon Prism Arcade** right at the top of **Appearance & Display** with live swatch previews, `"Active Match"` detection, and one-press coordinated application.
+- **Panel Transparency, Corner Roundness & Glass Reflection Sheen (`index.css`, `HeroStage.tsx`, `configStore.ts`, `SettingsPage.tsx`, `App.tsx`):** Added persisted **Panel Transparency** (`panelOpacity: 25–95%`, driving `--console-panel-opacity` globally across Home, Guide, Settings, and every surface material), synchronized **Corner Roundness** (`sharp` / `console` / `soft`, overridden to `2px` in Xbox One UI Mode), and **Glass Reflection Sheen** (`off` / `subtle` / `crisp`) controlling top bevel and diagonal reflection strength.
+- **v0.1.1 Version & Documentation Alignment:** Audited every customization control and synced `0.1.1` / `v0.1.1` across `package.json`, `package-lock.json`, `emulatorManager.ts`, `libraryManager.ts`, `App.tsx`, `HomePage.tsx`, `scripts/installer-template/`, `docs/EXTERNAL-DRIVE-SETUP.md`, `AGENTS.md`, `README.md`, and `CHANGELOG.md`.
+
+---
+
 ## [0.1.0] — 2026-12-16
 
 ### Pass 1 — Spatial Navigation Overhaul, Sticky Spacious Settings, Slider Fixes & Console Quick Setup

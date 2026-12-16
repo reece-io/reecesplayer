@@ -46,7 +46,7 @@ const LIBRETRO_SYSTEM_FOLDERS: Record<ConsolePlatform, string[]> = {
   xbox: ['Microsoft_-_Xbox'],
 };
 
-const DOWNLOAD_USER_AGENT = "ReecesPlayer-Hub/0.1.0 (Windows NT 10.0; Win64; x64)";
+const DOWNLOAD_USER_AGENT = "ReecesPlayer-Hub/0.1.1 (Windows NT 10.0; Win64; x64)";
 
 const PLATFORM_EXTENSIONS: Record<ConsolePlatform, Set<string>> = {
   ps2: new Set(['.iso', '.chd', '.bin', '.cue', '.cso', '.gz']),

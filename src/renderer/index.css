@@ -53,6 +53,7 @@
   --console-focus-blur: 30px;
   --console-focus-spread: 6px;
   --console-focus-glow-spread: 0px;
+  --console-panel-opacity: 0.62;
   --rail-gap: 1.15rem;
   --btn-focus-scale: 1.02;
   --glass-blur: 14px;
@@ -63,6 +64,10 @@
   --glass-pill-bottom: rgba(12, 15, 24, 0.6);
   --radius-panel: 24px;
   --radius-tile: 16px;
+  --radius-control: 14px;
+  --reflection-top-alpha: 0.28;
+  --reflection-diag-alpha: 0.08;
+  --reflection-diag-tail: 0.025;
   --rail-focus-scale: 1.045;
   --console-panel-shadow:
     0 22px 46px -14px rgba(0, 0, 0, 0.84),
@@ -149,20 +154,45 @@ html[data-ui-scale='tv-xl'] {
   --glass-pill-bottom: rgba(16, 21, 34, 0.52);
 }
 
-/* Tile Corner Styles */
-[data-tile-corners='sharp'] {
+/* Tile & Panel Corner Roundness Styles */
+[data-tile-corners='sharp'],
+[data-corner-radius='sharp'] {
   --radius-panel: 10px;
   --radius-tile: 8px;
+  --radius-control: 8px;
 }
 
-[data-tile-corners='rounded'] {
+[data-tile-corners='rounded'],
+[data-corner-radius='console'] {
   --radius-panel: 24px;
   --radius-tile: 16px;
+  --radius-control: 14px;
 }
 
-[data-tile-corners='pill-soft'] {
+[data-tile-corners='pill-soft'],
+[data-corner-radius='soft'] {
   --radius-panel: 32px;
   --radius-tile: 24px;
+  --radius-control: 20px;
+}
+
+/* Glass Reflection Sheen Controls (Off / Subtle / Crisp) */
+[data-glass-reflection='off'] {
+  --reflection-top-alpha: 0;
+  --reflection-diag-alpha: 0;
+  --reflection-diag-tail: 0;
+}
+
+[data-glass-reflection='subtle'] {
+  --reflection-top-alpha: 0.28;
+  --reflection-diag-alpha: 0.09;
+  --reflection-diag-tail: 0.025;
+}
+
+[data-glass-reflection='crisp'] {
+  --reflection-top-alpha: 0.62;
+  --reflection-diag-alpha: 0.24;
+  --reflection-diag-tail: 0.085;
 }
 
 /* Shadow & Depth Intensity */
@@ -554,14 +584,39 @@ body,
   position: relative;
   background:
     linear-gradient(150deg, var(--accent-tint-top) 0%, var(--accent-tint-bottom) 48%, transparent 100%),
-    linear-gradient(168deg, rgba(22, 29, 44, 0.88), rgba(10, 14, 22, 0.94));
+    linear-gradient(
+      168deg,
+      rgb(16 22 34 / calc(var(--console-panel-opacity, 0.62) * 0.78)),
+      rgb(9 13 22 / calc(var(--console-panel-opacity, 0.62) * 0.96))
+    );
   border: 1px solid var(--console-tile-border);
   border-radius: var(--radius-panel);
   box-shadow:
     var(--console-panel-shadow),
     var(--console-tile-extra-glow),
+    inset 0 1.5px 0 rgb(255 255 255 / var(--reflection-top-alpha, 0.28)),
     var(--console-bevel-inset);
   contain: layout style;
+}
+
+.glass-panel:not(.console-tile)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    126deg,
+    rgb(255 255 255 / var(--reflection-diag-alpha, 0.08)) 0%,
+    rgb(255 255 255 / var(--reflection-diag-tail, 0.025)) 18%,
+    transparent 34%,
+    transparent 80%,
+    rgb(255 255 255 / calc(var(--reflection-diag-tail, 0.025) * 1.4)) 100%
+  );
+}
+
+[data-glass-reflection='off'] .glass-panel:not(.console-tile)::before {
+  display: none;
 }
 
 /* Reserve GPU backdrop-filter blur strictly for top-level modal/drawer overlays (smoked-glass default) */
@@ -569,7 +624,11 @@ body,
 .glass-overlay-surface {
   background:
     linear-gradient(150deg, var(--accent-tint-top) 0%, var(--accent-tint-bottom) 48%, transparent 100%),
-    linear-gradient(165deg, var(--glass-bg-top), var(--glass-bg-bottom));
+    linear-gradient(
+      165deg,
+      rgb(17 22 34 / min(0.96, calc(var(--console-panel-opacity, 0.62) * 0.88 + 0.14))),
+      rgb(9 12 19 / min(0.98, calc(var(--console-panel-opacity, 0.62) * 1.02 + 0.16)))
+    );
   backdrop-filter: blur(var(--glass-blur)) saturate(135%);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
 }
@@ -577,11 +636,15 @@ body,
 .glass-pill {
   background:
     linear-gradient(135deg, var(--accent-tint-top) 0%, transparent 72%),
-    linear-gradient(180deg, rgba(26, 33, 49, 0.86), rgba(13, 17, 27, 0.92));
+    linear-gradient(
+      180deg,
+      rgb(22 29 44 / min(0.96, calc(var(--console-panel-opacity, 0.62) * 0.78 + 0.08))),
+      rgb(11 15 25 / min(0.98, calc(var(--console-panel-opacity, 0.62) * 0.94 + 0.08)))
+    );
   border: 1px solid var(--console-tile-border);
   box-shadow:
-    0 10px 22px -10px rgba(0, 0, 0, 0.78),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    0 10px 22px -10px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgb(255 255 255 / max(0.08, var(--reflection-top-alpha, 0.24)));
 }
 
 /* MATERIAL 1: MATTE OBSIDIAN — Velvety anodized dark console finish, zero blur */
@@ -589,14 +652,22 @@ body,
 [data-surface-material='matte-obsidian'] [data-nav-overlay='true'] .glass-panel {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, transparent 24%),
-    linear-gradient(168deg, #131823 0%, #0b0e16 100%);
+    linear-gradient(
+      168deg,
+      rgb(19 24 35 / min(0.99, calc(var(--console-panel-opacity, 0.62) * 0.54 + 0.50))) 0%,
+      rgb(11 14 22 / min(0.99, calc(var(--console-panel-opacity, 0.62) * 0.54 + 0.52))) 100%
+    );
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-color: rgba(255, 255, 255, 0.14);
 }
 
 [data-surface-material='matte-obsidian'] .glass-pill {
-  background: linear-gradient(180deg, #1a202e 0%, #10141f 100%);
+  background: linear-gradient(
+    180deg,
+    rgb(26 32 46 / min(0.99, calc(var(--console-panel-opacity, 0.62) * 0.5 + 0.52))) 0%,
+    rgb(16 20 31 / min(0.99, calc(var(--console-panel-opacity, 0.62) * 0.5 + 0.54))) 100%
+  );
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-color: rgba(255, 255, 255, 0.16);
@@ -629,7 +700,11 @@ body,
       transparent 5px
     ),
     linear-gradient(155deg, rgba(255, 255, 255, 0.08) 0%, transparent 32%),
-    linear-gradient(170deg, #161c28 0%, #0a0e16 100%);
+    linear-gradient(
+      170deg,
+      rgb(22 28 40 / min(0.99, calc(var(--console-panel-opacity, 0.62) * 0.54 + 0.50))) 0%,
+      rgb(10 14 22 / min(0.99, calc(var(--console-panel-opacity, 0.62) * 0.54 + 0.52))) 100%
+    );
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-color: rgba(226, 232, 240, 0.22);
@@ -659,7 +734,12 @@ body,
 [data-surface-material='ceramic-slate'] [data-nav-overlay='true'] .glass-panel {
   background:
     radial-gradient(ellipse 90% 40% at 50% 0%, rgba(255, 255, 255, 0.09), transparent 68%),
-    linear-gradient(165deg, #1c2434 0%, #121825 58%, #0d121d 100%);
+    linear-gradient(
+      165deg,
+      rgb(28 36 52 / min(0.99, calc(var(--console-panel-opacity, 0.62) * 0.54 + 0.50))) 0%,
+      rgb(18 24 37 / min(0.99, calc(var(--console-panel-opacity, 0.62) * 0.54 + 0.52))) 58%,
+      rgb(13 18 29 / min(0.99, calc(var(--console-panel-opacity, 0.62) * 0.54 + 0.52))) 100%
+    );
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-color: rgba(226, 232, 240, 0.22);
@@ -683,14 +763,14 @@ body,
 /* MATERIAL 4: PURE OLED CONTRAST — Deep pitch-black #000000 with razor-sharp luminous borders */
 [data-surface-material='oled-contrast'] .glass-panel:not(.console-tile),
 [data-surface-material='oled-contrast'] [data-nav-overlay='true'] .glass-panel {
-  background: #000000 !important;
+  background: rgb(0 0 0 / min(1, calc(var(--console-panel-opacity, 0.62) * 0.56 + 0.45))) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.28);
   box-shadow:
     0 20px 44px -10px rgba(0, 0, 0, 0.96),
     0 0 22px -10px var(--accent-glow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    inset 0 1px 0 rgb(255 255 255 / max(0.08, var(--reflection-top-alpha, 0.34)));
 }
 
 [data-surface-material='oled-contrast'] .glass-pill {
@@ -708,10 +788,9 @@ body,
   border-color: rgba(255, 255, 255, 0.24) !important;
 }
 
-/* Off-screen content-visibility skipping for silky 60 FPS vertical scrolling */
+/* Layout containment for vertical rail sections (avoid paint clipping on focus halos) */
 .console-rail-section {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 320px;
+  contain: layout style;
 }
 
 /* =========================================================================
@@ -766,16 +845,25 @@ svg.lucide {
    ========================================================================= */
 [data-ps3-glass='true'] .glass-panel:not(.console-tile) {
   background:
-    linear-gradient(155deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.025) 26%, transparent 50%),
+    linear-gradient(
+      155deg,
+      rgb(255 255 255 / calc(var(--reflection-diag-alpha, 0.12) * 0.55)) 0%,
+      rgb(255 255 255 / var(--reflection-diag-tail, 0.025)) 26%,
+      transparent 50%
+    ),
     linear-gradient(155deg, var(--accent-tint-top) 0%, transparent 56%),
-    linear-gradient(180deg, rgba(9, 13, 24, 0.34) 0%, rgba(5, 8, 16, 0.5) 100%);
+    linear-gradient(
+      180deg,
+      rgb(9 13 24 / calc(var(--console-panel-opacity, 0.62) * 0.54)) 0%,
+      rgb(5 8 16 / calc(var(--console-panel-opacity, 0.62) * 0.78)) 100%
+    );
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.34);
   box-shadow:
     0 24px 54px -16px rgba(0, 0, 0, 0.76),
     0 0 26px -12px var(--accent-glow),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.62),
+    inset 0 1.5px 0 rgb(255 255 255 / var(--reflection-top-alpha, 0.62)),
     inset 0 -1px 0 rgba(255, 255, 255, 0.14),
     inset 1px 0 0 rgba(255, 255, 255, 0.22),
     inset -1px 0 0 rgba(255, 255, 255, 0.1);
@@ -791,12 +879,12 @@ svg.lucide {
   background:
     linear-gradient(
       126deg,
-      rgba(255, 255, 255, 0.24) 0%,
-      rgba(255, 255, 255, 0.085) 16%,
+      rgb(255 255 255 / var(--reflection-diag-alpha, 0.24)) 0%,
+      rgb(255 255 255 / var(--reflection-diag-tail, 0.085)) 16%,
       rgba(255, 255, 255, 0.015) 28%,
       transparent 38%,
       transparent 78%,
-      rgba(255, 255, 255, 0.06) 100%
+      rgb(255 255 255 / calc(var(--reflection-diag-tail, 0.06) * 0.75)) 100%
     );
 }
 
@@ -852,10 +940,19 @@ svg.lucide {
 }
 
 [data-ps3-glass='true'] .console-tile {
-  border-color: rgba(255, 255, 255, 0.26);
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 34%, transparent 58%),
+    linear-gradient(150deg, var(--accent-tint-top) 0%, transparent 60%),
+    linear-gradient(
+      180deg,
+      rgb(8 12 22 / calc(var(--console-panel-opacity, 0.62) * 0.44)) 0%,
+      rgb(5 8 16 / calc(var(--console-panel-opacity, 0.62) * 0.68)) 100%
+    );
+  border-color: rgba(255, 255, 255, 0.3);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.48),
-    0 16px 34px -14px rgba(0, 0, 0, 0.72);
+    inset 0 1.5px 0 rgb(255 255 255 / max(0.18, var(--reflection-top-alpha, 0.52))),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+    0 16px 34px -14px rgba(0, 0, 0, 0.68);
 }
 
 /* =========================================================================
@@ -1023,6 +1120,10 @@ svg.lucide {
 
 .console-btn {
   min-height: 44px;
+}
+
+.console-btn:not(.rounded-full) {
+  border-radius: var(--radius-control);
 }
 
 .console-btn:focus-visible,
@@ -1317,6 +1418,7 @@ svg.lucide {
   font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
   --radius-panel: 2px;
   --radius-tile: 2px;
+  --radius-control: 2px;
   --rail-focus-scale: 1.03;
   --console-bg: #101010;
   --console-focus-ring: var(--accent-primary);

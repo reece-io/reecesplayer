@@ -64,6 +64,7 @@ interface MediaPlayerPageProps {
   onNavigate: (tab: NavTab) => void;
   onPlayingStateChange: (playing: boolean) => void;
   onWebMediaActiveChange?: (active: boolean) => void;
+  registerBackHandler?: (handler: (() => boolean) | null) => void;
   registerWebviewActions?: (actions: WebviewMouseActions | null) => void;
   onShowToast?: (type: 'info' | 'error', message: string) => void;
 }
@@ -96,6 +97,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
   onNavigate,
   onPlayingStateChange,
   onWebMediaActiveChange,
+  registerBackHandler,
   registerWebviewActions,
   onShowToast,
 }) => {
@@ -265,6 +267,20 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
       if (webFsHudTimerRef.current) window.clearTimeout(webFsHudTimerRef.current);
     };
   }, [isFullscreen, pingWebFsHud, viewMode]);
+
+  // Pressing B while in player fullscreen exits ONLY player fullscreen back to windowed media view
+  useEffect(() => {
+    if (!registerBackHandler) return;
+    registerBackHandler(() => {
+      if (isFullscreen) {
+        uiAudio.playBack();
+        void onToggleFullscreen(false);
+        return true;
+      }
+      return false;
+    });
+    return () => registerBackHandler(null);
+  }, [isFullscreen, onToggleFullscreen, registerBackHandler]);
 
   useEffect(() => {
     onPlayingStateChange(isPlaying || launchedExternally);
@@ -1299,7 +1315,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                 Local Media Library ({media.length})
               </h3>
             </div>
-            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+            <div className="flex-1 overflow-y-auto console-rail-scroll space-y-2 px-2.5 py-2 -mx-2">
               {media.length > 0 ? (
                 media.map((item) => {
                   const selected = activeMedia?.id === item.id;

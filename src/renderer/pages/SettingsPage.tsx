@@ -64,6 +64,7 @@ import {
   ClockFormat,
   ConsoleBiosStatus,
   ConsolePlatform,
+  CornerRadiusStyle,
   EmulatorInfo,
   EmulatorInstallProgress,
   FlushMissingRomsResult,
@@ -71,6 +72,7 @@ import {
   FocusScalePop,
   FullscreenSettings,
   GameRom,
+  GlassReflectionStyle,
   HardwareProfileId,
   HardwareTierId,
   MusicLibrarySettings,
@@ -80,10 +82,10 @@ import {
   SurfaceMaterial,
   ThemeAccent,
   TileBorderStyle,
-  TileCornerStyle,
   TileDensity,
   TileTitlesMode,
   TopBarStyle,
+  UiProfilePreset,
   UiScaleMode,
   VirtualCursorGlow,
   VirtualCursorSize,
@@ -95,6 +97,7 @@ import {
   DEFAULT_MUSIC_LIBRARY_SETTINGS,
   HARDWARE_PROFILES,
   HARDWARE_TIER_ORDER,
+  UI_PROFILE_PRESETS,
 } from '@shared/defaults';
 import {
   GamepadLiveState,
@@ -122,9 +125,12 @@ export type SettingsSectionId =
   | 'system';
 
 export type SettingsTargetId =
+  | 'ui-profiles'
   | 'accent-theme'
   | 'xbox-one-ui'
   | 'surface-material'
+  | 'panel-opacity'
+  | 'glass-reflection'
   | 'surface-depth'
   | 'background-engine'
   | 'solar-systems'
@@ -154,6 +160,7 @@ export type SettingsTargetId =
   | 'open-source-music'
   | 'ui-feedback-sounds'
   | 'master-volume'
+  | 'music-fade-duration'
   | 'synth-mood-preview'
   | 'foley-audition'
   | 'virtual-cursor'
@@ -200,6 +207,7 @@ interface SettingsPageProps {
   onFlushMissingRoms: () => Promise<FlushMissingRomsResult>;
   onScanRoms?: (platform?: ConsolePlatform) => Promise<void> | void;
   onRefreshStatuses: () => Promise<void>;
+  onShowToast?: (type: 'info' | 'error', text: string) => void;
   registerBackHandler?: (handler: (() => boolean) | null) => void;
   onMinimizeWindow?: () => void;
   onExitApp?: () => void;
@@ -399,10 +407,25 @@ const QUICK_SETUP_CONSOLES: Array<{
   },
 ];
 
-const TILE_CORNER_OPTIONS: Array<{ id: TileCornerStyle; label: string; hint: string }> = [
-  { id: 'sharp', label: 'Sharp Console', hint: 'Clean edges' },
-  { id: 'rounded', label: 'Rounded Modern', hint: 'Balanced' },
-  { id: 'pill-soft', label: 'Pill-Soft', hint: 'Extra soft' },
+const CORNER_RADIUS_OPTIONS: Array<{
+  id: CornerRadiusStyle;
+  tileCorner: 'sharp' | 'rounded' | 'pill-soft';
+  label: string;
+  hint: string;
+}> = [
+  { id: 'sharp', tileCorner: 'sharp', label: 'Sharp', hint: 'Crisp 8–10px edges' },
+  { id: 'console', tileCorner: 'rounded', label: 'Console', hint: 'Balanced studio curves' },
+  { id: 'soft', tileCorner: 'pill-soft', label: 'Soft', hint: 'Extra-round curves' },
+];
+
+const GLASS_REFLECTION_OPTIONS: Array<{
+  id: GlassReflectionStyle;
+  label: string;
+  hint: string;
+}> = [
+  { id: 'off', label: 'Off', hint: 'Clean zero-sheen panels' },
+  { id: 'subtle', label: 'Subtle', hint: 'Soft top highlight' },
+  { id: 'crisp', label: 'Crisp', hint: 'Sharp crystal reflection' },
 ];
 
 const SURFACE_MATERIALS: Array<{
@@ -620,6 +643,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onFlushMissingRoms,
   onScanRoms,
   onRefreshStatuses,
+  onShowToast,
   registerBackHandler,
   onMinimizeWindow,
   onExitApp,
@@ -978,8 +1002,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const handleResetAppearance = async () => {
     uiAudio.playConfirm();
-    await onUpdateSettings({ ...DEFAULT_APPEARANCE_SETTINGS });
+    await onUpdateSettings({ ...DEFAULT_APPEARANCE_SETTINGS, xboxOneUiMode: false });
+    onShowToast?.('info', 'Appearance settings restored to console defaults.');
     setAppearanceNotice('Appearance settings restored to console defaults.');
+    window.setTimeout(() => setAppearanceNotice(null), 4000);
+  };
+
+  const isUiProfileMatched = (preset: UiProfilePreset): boolean => {
+    const entries = Object.entries(preset.settings) as Array<[keyof AppSettings, unknown]>;
+    return entries.every(([k, expected]) => settings[k] === expected);
+  };
+
+  const handleApplyUiProfile = async (preset: UiProfilePreset) => {
+    uiAudio.playConfirm();
+    await onUpdateSettings(preset.settings);
+    onShowToast?.('info', `${preset.name} profile applied.`);
+    setAppearanceNotice(`${preset.name} UI Profile applied.`);
     window.setTimeout(() => setAppearanceNotice(null), 4000);
   };
 
@@ -1098,7 +1136,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <aside
           ref={categoryListRef}
           aria-label="Settings Categories"
-          className="lg:w-72 xl:w-80 shrink-0 space-y-4 lg:sticky lg:top-5 lg:self-start lg:max-h-[calc(100vh-9.5rem)] lg:overflow-y-auto console-rail-scroll pr-1"
+          className="lg:w-[19.5rem] xl:w-[21.5rem] shrink-0 space-y-4 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100vh-9.5rem)] lg:overflow-y-auto console-rail-scroll px-3.5 py-3 -mx-3.5"
         >
           <div className="glass-panel p-5">
             <AnimatedHeading
@@ -1215,6 +1253,60 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     <span>{appearanceNotice}</span>
                   </div>
                 )}
+
+                {/* 00. One-Click UI Profiles */}
+                <SectionPanel
+                  settingId="ui-profiles"
+                  title="One-Click UI Profiles"
+                  subtitle="Apply a curated living-room look in one press, then tweak any individual slider or finish afterward."
+                  icon={<Layers className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                    {UI_PROFILE_PRESETS.map((preset) => {
+                      const matched = isUiProfileMatched(preset);
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          data-nav-item
+                          onClick={() => void handleApplyUiProfile(preset)}
+                          className={`console-tile text-left rounded-2xl overflow-hidden border ${
+                            matched
+                              ? 'bg-white/[0.16] border-white/45 text-[#F8FAFC]'
+                              : 'bg-[#07090e]/60 border-white/12 text-slate-300 hover:border-white/30'
+                          }`}
+                        >
+                          <div
+                            className="h-16 w-full relative border-b border-white/12"
+                            style={{ background: preset.preview }}
+                          >
+                            <span className="absolute top-2 left-2.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-black/60 border border-white/15 text-[10px] font-mono uppercase text-slate-100">
+                              <span
+                                className="h-2 w-2 rounded-full shrink-0"
+                                style={{ backgroundColor: preset.accentDot }}
+                              />
+                              <span>{preset.badge}</span>
+                            </span>
+                            {matched && (
+                              <span className="absolute top-2 right-2.5 px-2 py-0.5 rounded-full bg-[#F8FAFC] text-slate-950 text-[10px] font-extrabold uppercase shadow">
+                                Active Match
+                              </span>
+                            )}
+                          </div>
+                          <div className="p-3.5 space-y-1">
+                            <div className="text-sm font-extrabold text-[#F8FAFC]">
+                              {preset.name}
+                            </div>
+                            <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
+                              {preset.description}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </SectionPanel>
 
                 {/* 0. 1-to-1 Xbox One UI Mode */}
                 <SectionPanel
@@ -1390,6 +1482,72 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         </button>
                       );
                     })}
+                  </div>
+                </SectionPanel>
+
+                {/* 2a. Fine-Grained Panel Transparency & Glass Reflection Sheen */}
+                <SectionPanel
+                  settingId="panel-opacity"
+                  title="Panel Transparency &amp; Glass Reflection"
+                  subtitle="Dial in exact see-through panel opacity (25%–95%) and control top-edge bevel + diagonal glass sheen strength."
+                  icon={<SlidersHorizontal className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-[#07090e]/55 border border-white/12">
+                      <div>
+                        <div className="text-sm font-bold text-[#F8FAFC]">
+                          Panel Transparency / Opacity
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          Lower values let solar systems &amp; wallpapers shine right through panels
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <ConsoleSlider
+                          ariaLabel="Panel Transparency Opacity"
+                          min={25}
+                          max={95}
+                          step={1}
+                          value={settings.panelOpacity ?? 62}
+                          onChange={(val) => void onUpdateSettings({ panelOpacity: val })}
+                          className="w-48 sm:w-56"
+                        />
+                        <span className="glass-pill px-3 py-1 rounded-xl text-sm font-mono font-extrabold text-[#F8FAFC] w-16 text-center">
+                          {settings.panelOpacity ?? 62}%
+                        </span>
+                      </div>
+                    </div>
+
+                    <div
+                      data-setting-id="glass-reflection"
+                      className="space-y-2"
+                    >
+                      <div className="text-xs font-mono uppercase tracking-[0.12em] text-slate-400">
+                        Glass Reflection Sheen
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {GLASS_REFLECTION_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playNavHorizontal();
+                              void onUpdateSettings({ glassReflection: opt.id });
+                            }}
+                            className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                              (settings.glassReflection || 'subtle') === opt.id
+                                ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                                : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                            }`}
+                          >
+                            <div className="text-sm font-bold">{opt.label}</div>
+                            <div className="text-xs text-slate-400">{opt.hint}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </SectionPanel>
 
@@ -1942,34 +2100,50 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 6. Tile Corner Style */}
+                {/* 6. Corner Roundness */}
                 <SectionPanel
                   settingId="tile-corners"
-                  title="Tile & Panel Corner Style"
-                  subtitle="Pick sharp console corners, modern rounded cards, or extra-soft curved panels."
+                  title="Corner Roundness"
+                  subtitle={
+                    settings.xboxOneUiMode && !settings.classicUiMode
+                      ? 'Xbox One UI Mode is active (locked to sharp 2px Metro corners until disabled).'
+                      : 'Adjust panel, tile, and button roundness globally across the entire console shell.'
+                  }
                   icon={<Square className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {TILE_CORNER_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-nav-item
-                        onClick={() => {
-                          uiAudio.playNavHorizontal();
-                          void onUpdateSettings({ tileCorners: opt.id });
-                        }}
-                        className={`console-btn text-left px-4 py-3 rounded-2xl border ${
-                          settings.tileCorners === opt.id
-                            ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
-                            : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
-                        }`}
-                      >
-                        <div className="text-sm font-bold">{opt.label}</div>
-                        <div className="text-xs text-slate-400">{opt.hint}</div>
-                      </button>
-                    ))}
+                    {CORNER_RADIUS_OPTIONS.map((opt) => {
+                      const activeCorner =
+                        settings.cornerRadius ||
+                        (settings.tileCorners === 'sharp'
+                          ? 'sharp'
+                          : settings.tileCorners === 'pill-soft'
+                          ? 'soft'
+                          : 'console');
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playNavHorizontal();
+                            void onUpdateSettings({
+                              cornerRadius: opt.id,
+                              tileCorners: opt.tileCorner,
+                            });
+                          }}
+                          className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                            activeCorner === opt.id
+                              ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                              : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                          }`}
+                        >
+                          <div className="text-sm font-bold">{opt.label}</div>
+                          <div className="text-xs text-slate-400">{opt.hint}</div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </SectionPanel>
 
@@ -2866,7 +3040,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       </div>
 
                       {/* Selectable Track List */}
-                      <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                      <div className="space-y-1.5 max-h-56 overflow-y-auto console-rail-scroll px-2.5 py-2 -mx-2">
                         {musicLib.tracks.map((track) => {
                           const activeId = playingCustomTrackId ?? musicLib.activeCustomTrackId;
                           const isCurrent =
@@ -2923,7 +3097,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     <div className="rounded-2xl bg-[#07090e]/45 border border-white/10 p-4 text-xs lg:text-sm text-slate-300">
                       No local tracks added yet. Use <strong>Add Tracks</strong> or{' '}
                       <strong>Choose Folder</strong> above to load royalty-free or open-source
-                      music (MP3, OGG, WAV, FLAC, M4A) — or enjoy the 7 built-in multi-instrument
+                      music (MP3, OGG, WAV, FLAC, M4A) — or enjoy the 10 built-in multi-instrument
                       songs above.
                     </div>
                   )}
@@ -2984,6 +3158,37 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       />
                       <span className="glass-pill px-3 py-1 rounded-xl text-sm font-mono font-extrabold text-[#F8FAFC] w-16 text-center">
                         {Math.round(settings.audioVolume * 100)}%
+                      </span>
+                    </div>
+                  </div>
+                </SectionPanel>
+
+                {/* 3b. Music Fade & Crossfade Duration */}
+                <SectionPanel
+                  settingId="music-fade-duration"
+                  title="Music Fade & Crossfade Duration"
+                  subtitle="Control how slowly console music fades in, blends between songs during cycling, and recovers after games or movies."
+                  icon={<Repeat className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-[#07090e]/55 border border-white/12">
+                    <span className="text-sm font-bold text-[#F8FAFC]">
+                      Fade &amp; Blend Time
+                    </span>
+                    <div className="flex items-center gap-4">
+                      <ConsoleSlider
+                        ariaLabel="Music Fade and Crossfade Duration"
+                        min={1}
+                        max={6}
+                        step={0.5}
+                        value={settings.musicFadeDurationSec ?? 3.5}
+                        onChange={(val) =>
+                          void onUpdateSettings({ musicFadeDurationSec: val })
+                        }
+                        className="w-52 sm:w-64"
+                      />
+                      <span className="glass-pill px-3 py-1 rounded-xl text-sm font-mono font-extrabold text-[#F8FAFC] w-16 text-center">
+                        {(settings.musicFadeDurationSec ?? 3.5).toFixed(1)}s
                       </span>
                     </div>
                   </div>

@@ -39,6 +39,7 @@ import { ProfileSelectScreen } from './components/ProfileSelectScreen';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { XboxButtonGlyph, XboxGlyphCombo } from './components/XboxButtonGlyph';
 import { DynamicBackground } from './components/DynamicBackground';
+import { SolarSystemExplorer } from './components/SolarSystemExplorer';
 import { VirtualCursorOverlay } from './components/VirtualCursorOverlay';
 import { HomePage } from './pages/HomePage';
 import { RetroVaultPage } from './pages/RetroVaultPage';
@@ -67,7 +68,7 @@ const TAB_ORDER: Array<'home' | 'vault' | 'media' | 'stream' | 'games' | 'settin
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [appVersion, setAppVersion] = useState('0.1.0');
+  const [appVersion, setAppVersion] = useState('0.1.1');
   const [runtimesDir, setRuntimesDir] = useState('./runtimes/');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [streamLaunchUrl, setStreamLaunchUrl] = useState<string | null>(null);
@@ -109,10 +110,15 @@ export default function App() {
   );
   const [settingsTargetId, setSettingsTargetId] = useState<SettingsTargetId | null>(null);
   const [pageOverlayOpen, setPageOverlayOpen] = useState(false);
+  const [solarExplorerOpen, setSolarExplorerOpen] = useState(false);
   const [browserGameActive, setBrowserGameActive] = useState(false);
   const [streamFullscreen, setStreamFullscreen] = useState(false);
+  const [mediaFullscreen, setMediaFullscreen] = useState(false);
+  const [gameFullscreen, setGameFullscreen] = useState(false);
   const [runningGame, setRunningGame] = useState<RunningGameSession | null>(null);
   const streamEnteredOsFsRef = useRef(false);
+  const mediaEnteredOsFsRef = useRef(false);
+  const gameEnteredOsFsRef = useRef(false);
   const launchSplashTimerRef = useRef<number | null>(null);
   const pageBackHandlerRef = useRef<(() => boolean) | null>(null);
   const guideBackHandlerRef = useRef<(() => boolean) | null>(null);
@@ -222,11 +228,55 @@ export default function App() {
     [handleToggleFullscreen, isFullscreen, streamFullscreen]
   );
 
-  // Stream Portal ALWAYS opens in windowed mode (never auto-fullscreen on launch or tab switch)
+  // Stream Portal & 4K Media ALWAYS open in windowed mode (never auto-fullscreen on launch, Home open, or tab switch)
+  const handleToggleMediaFullscreen = useCallback(
+    async (force?: boolean) => {
+      const next = typeof force === 'boolean' ? force : !mediaFullscreen;
+      setMediaFullscreen(next);
+      if (next) {
+        if (!isFullscreen) {
+          mediaEnteredOsFsRef.current = true;
+          await handleToggleFullscreen(true);
+        }
+      } else if (mediaEnteredOsFsRef.current) {
+        mediaEnteredOsFsRef.current = false;
+        await handleToggleFullscreen(false);
+      }
+    },
+    [handleToggleFullscreen, isFullscreen, mediaFullscreen]
+  );
+
+  const handleToggleGameFullscreen = useCallback(
+    async (force?: boolean) => {
+      const next = typeof force === 'boolean' ? force : !gameFullscreen;
+      setGameFullscreen(next);
+      if (next) {
+        if (!isFullscreen) {
+          gameEnteredOsFsRef.current = true;
+          await handleToggleFullscreen(true);
+        }
+      } else if (gameEnteredOsFsRef.current) {
+        gameEnteredOsFsRef.current = false;
+        await handleToggleFullscreen(false);
+      }
+    },
+    [gameFullscreen, handleToggleFullscreen, isFullscreen]
+  );
+
   useEffect(() => {
     setStreamFullscreen(false);
+    setMediaFullscreen(false);
+    setGameFullscreen(false);
     if (activeTab !== 'stream' && streamEnteredOsFsRef.current) {
       streamEnteredOsFsRef.current = false;
+      void handleToggleFullscreen(false);
+    }
+    if (activeTab !== 'media' && mediaEnteredOsFsRef.current) {
+      mediaEnteredOsFsRef.current = false;
+      void handleToggleFullscreen(false);
+    }
+    if (activeTab !== 'games' && gameEnteredOsFsRef.current) {
+      gameEnteredOsFsRef.current = false;
       void handleToggleFullscreen(false);
     }
   }, [activeTab, handleToggleFullscreen]);
@@ -338,6 +388,7 @@ export default function App() {
       uiSoundsEnabled: settings.uiSoundsEnabled,
       ambientAudioEnabled: settings.ambientAudioEnabled,
       audioVolume: settings.audioVolume,
+      musicFadeDurationSec: settings.musicFadeDurationSec,
       classicUiMode: settings.classicUiMode,
       musicLibrary: settings.musicLibrary,
     });
@@ -345,6 +396,7 @@ export default function App() {
     settings.uiSoundsEnabled,
     settings.ambientAudioEnabled,
     settings.audioVolume,
+    settings.musicFadeDurationSec,
     settings.classicUiMode,
     settings.musicLibrary,
   ]);
@@ -427,6 +479,9 @@ export default function App() {
 
   const navigateToTab = useCallback(
     (nextTab: NavTab) => {
+      if (nextTab !== 'home') {
+        setSolarExplorerOpen(false);
+      }
       setActiveTab((prev) => {
         if (prev === nextTab) return prev;
         if (nextTab !== 'home' && !settings.classicUiMode && settings.animationIntensity !== 'reduced') {
@@ -488,10 +543,10 @@ export default function App() {
       setGuideMenuOpen(false);
     } else if (quickMenuOpen) {
       setQuickMenuOpen(false);
+    } else if (solarExplorerOpen) {
+      setSolarExplorerOpen(false);
     } else if (pageBackHandlerRef.current?.()) {
-      // Consumed by active in-app overlay (e.g. Stream Portal / Browser Games menu)
-    } else if (isFullscreen) {
-      void handleToggleFullscreen(false);
+      // Consumed by active in-app overlay or sub-player fullscreen (never exits OS Fullscreen)
     } else if (activeTab === 'setup') {
       navigateToTab('vault');
     } else if (activeTab !== 'home') {
@@ -501,11 +556,10 @@ export default function App() {
     activeTab,
     bootStage,
     guideMenuOpen,
-    handleToggleFullscreen,
-    isFullscreen,
     navigateToTab,
     profileSwitcherOpen,
     quickMenuOpen,
+    solarExplorerOpen,
   ]);
 
   const handleVirtualCursorChange = useCallback(
@@ -542,7 +596,7 @@ export default function App() {
     setQuickMenuOpen((open) => !open);
   }, []);
 
-  const strictFullscreenGame = isFullscreen && activeTab === 'games' && browserGameActive;
+  const strictFullscreenGame = gameFullscreen && activeTab === 'games' && browserGameActive;
 
   const gamepad = useGamepadNavigation({
     deadzone: settings.controllerMapping.deadzone,
@@ -552,7 +606,13 @@ export default function App() {
     onBack: handleBackAction,
     onQuickAction: handleQuickSearch,
     onToggleFullscreen: () =>
-      activeTab === 'stream' ? handleToggleStreamFullscreen() : handleToggleFullscreen(),
+      activeTab === 'stream'
+        ? handleToggleStreamFullscreen()
+        : activeTab === 'media'
+        ? handleToggleMediaFullscreen()
+        : activeTab === 'games'
+        ? handleToggleGameFullscreen()
+        : handleToggleFullscreen(),
     onVirtualMouseMove: (x, y, held) => webviewActionsRef.current?.onMouseMove(x, y, held),
     onVirtualMouseButton: (x, y, button, down) =>
       webviewActionsRef.current?.onMouseButton(x, y, button, down),
@@ -565,9 +625,12 @@ export default function App() {
     overlayOpen:
       guideMenuOpen ||
       quickMenuOpen ||
+      solarExplorerOpen ||
       pageOverlayOpen ||
       bootStage === 'profile-select' ||
       profileSwitcherOpen,
+    analogCameraMode:
+      solarExplorerOpen && !guideMenuOpen && !quickMenuOpen && !profileSwitcherOpen,
     gamePassthrough: activeTab === 'games' && browserGameActive,
     strictGameIsolation: strictFullscreenGame,
     keepVirtualCursorOnBack:
@@ -580,7 +643,7 @@ export default function App() {
     onBackgroundGuideTrigger: () => {
       void window.electronAPI?.library.focusAppForGuide();
     },
-    focusKey: `${bootStage}:${profileSwitcherOpen}:${guideMenuOpen}:${guideActiveSubView}:${focusRevision}`,
+    focusKey: `${bootStage}:${profileSwitcherOpen}:${guideMenuOpen}:${guideActiveSubView}:${solarExplorerOpen}:${focusRevision}`,
     enableDiagnostics:
       activeTab === 'settings' || (guideMenuOpen && guideActiveSubView === 'controller'),
   });
@@ -684,6 +747,7 @@ export default function App() {
   );
 
   const handleOpenMedia = (item: MediaFile) => {
+    setMediaFullscreen(false);
     setActiveMedia(item);
     navigateToTab('media');
   };
@@ -721,6 +785,37 @@ export default function App() {
       syncedPartial.ps3GlassMode = partial.surfaceMaterial === 'ps3-clear-glass';
     } else if (partial.ps3GlassMode !== undefined && partial.surfaceMaterial === undefined) {
       syncedPartial.surfaceMaterial = partial.ps3GlassMode ? 'ps3-clear-glass' : 'smoked-glass';
+    }
+    if (partial.xboxOneUiMode === true && partial.classicUiMode === undefined) {
+      syncedPartial.classicUiMode = false;
+    } else if (partial.classicUiMode === true && partial.xboxOneUiMode === undefined) {
+      syncedPartial.xboxOneUiMode = false;
+    }
+    if (partial.focusGlowStrength !== undefined && partial.focusGlow === undefined) {
+      const clamped = Math.max(0, Math.min(100, Math.round(partial.focusGlowStrength)));
+      syncedPartial.focusGlowStrength = clamped;
+      syncedPartial.focusGlow = clamped <= 35 ? 'subtle' : clamped >= 75 ? 'vivid' : 'balanced';
+    } else if (partial.focusGlow !== undefined && partial.focusGlowStrength === undefined) {
+      syncedPartial.focusGlowStrength =
+        partial.focusGlow === 'subtle' ? 25 : partial.focusGlow === 'vivid' ? 100 : 60;
+    }
+    if (partial.panelOpacity !== undefined) {
+      syncedPartial.panelOpacity = Math.max(25, Math.min(95, Math.round(partial.panelOpacity)));
+    }
+    if (partial.cornerRadius !== undefined && partial.tileCorners === undefined) {
+      syncedPartial.tileCorners =
+        partial.cornerRadius === 'sharp'
+          ? 'sharp'
+          : partial.cornerRadius === 'soft'
+          ? 'pill-soft'
+          : 'rounded';
+    } else if (partial.tileCorners !== undefined && partial.cornerRadius === undefined) {
+      syncedPartial.cornerRadius =
+        partial.tileCorners === 'sharp'
+          ? 'sharp'
+          : partial.tileCorners === 'pill-soft'
+          ? 'soft'
+          : 'console';
     }
     let optimisticNext: AppSettings | null = null;
     setSettings((prev) => {
@@ -762,6 +857,7 @@ export default function App() {
       ('uiSoundsEnabled' in partial ||
         'ambientAudioEnabled' in partial ||
         'audioVolume' in partial ||
+        'musicFadeDurationSec' in partial ||
         'classicUiMode' in partial ||
         'musicLibrary' in partial)
     ) {
@@ -770,6 +866,7 @@ export default function App() {
         uiSoundsEnabled: nextAudio.uiSoundsEnabled,
         ambientAudioEnabled: nextAudio.ambientAudioEnabled,
         audioVolume: nextAudio.audioVolume,
+        musicFadeDurationSec: nextAudio.musicFadeDurationSec,
         classicUiMode: nextAudio.classicUiMode,
         musicLibrary: nextAudio.musicLibrary,
       });
@@ -852,7 +949,8 @@ export default function App() {
     telemetry.hardwareReport?.recommendedTier
   );
   const immersiveFullscreen =
-    (isFullscreen && (activeTab === 'media' || activeTab === 'games')) ||
+    (activeTab === 'games' && gameFullscreen) ||
+    (activeTab === 'media' && mediaFullscreen) ||
     (activeTab === 'stream' && streamFullscreen);
   const hideBarsInFullscreen =
     isFullscreen &&
@@ -872,14 +970,24 @@ export default function App() {
       ? 100
       : 60;
   const gs = glowStrength / 100;
-  const rootFocusStyle = xboxOneUiMode
-    ? undefined
+  const panelOpacityPct =
+    typeof settings.panelOpacity === 'number'
+      ? Math.max(25, Math.min(95, settings.panelOpacity))
+      : 62;
+  const rootFocusStyle: React.CSSProperties = xboxOneUiMode
+    ? ({
+        '--console-panel-opacity': (panelOpacityPct / 100).toFixed(2),
+      } as React.CSSProperties)
     : ({
+        '--console-panel-opacity': (panelOpacityPct / 100).toFixed(2),
         '--console-focus-blur': `${Math.round(4 + gs * 54)}px`,
         '--console-focus-spread': `${Math.round(2 + gs * 8)}px`,
         '--console-focus-glow-spread': `${Math.round(gs * 5)}px`,
         '--console-focus-halo': `rgba(248, 250, 252, ${(0.06 + gs * 0.34).toFixed(2)})`,
       } as React.CSSProperties);
+  const resolvedCornerRadius = xboxOneUiMode ? 'sharp' : settings.cornerRadius || 'console';
+  const resolvedGlassReflection =
+    settings.classicUiMode || xboxOneUiMode ? 'off' : settings.glassReflection || 'subtle';
   const needsFixedHeightWrapper =
     immersiveFullscreen || activeTab === 'media' || activeTab === 'stream' || activeTab === 'games';
 
@@ -889,6 +997,8 @@ export default function App() {
       data-accent={settings.themeAccent}
       data-focus-glow={settings.focusGlow || 'balanced'}
       data-tile-corners={settings.tileCorners || 'rounded'}
+      data-corner-radius={resolvedCornerRadius}
+      data-glass-reflection={resolvedGlassReflection}
       data-tile-density={settings.tileDensity || 'balanced'}
       data-focus-scale={settings.focusScalePop || 'console'}
       data-tile-titles={settings.tileTitlesMode || 'always'}
@@ -1059,6 +1169,8 @@ export default function App() {
                   classicUiMode={settings.classicUiMode}
                   xboxOneUiMode={xboxOneUiMode}
                   reduceMotion={reduceMotion}
+                  solarSystemId={settings.solarSystemId}
+                  onInspectSolarSystem={() => setSolarExplorerOpen(true)}
                   onAmbientColorChange={setAmbientColor}
                   onLaunchGame={handleLaunchGame}
                   onOpenMedia={handleOpenMedia}
@@ -1102,7 +1214,7 @@ export default function App() {
                   activeMedia={activeMedia}
                   mediaWebSite={settings.mediaWebSite}
                   webviewPartition={profilesState.activePartition}
-                  isFullscreen={isFullscreen}
+                  isFullscreen={mediaFullscreen}
                   preferExternalMpv={settings.preferExternalMpv}
                   virtualCursorEnabled={gamepad.virtualCursorEnabled}
                   reduceMotion={reduceMotion}
@@ -1110,7 +1222,7 @@ export default function App() {
                   onScanMedia={handleScanMedia}
                   onPickMediaFile={handlePickMediaFile}
                   onClearMedia={handleClearMedia}
-                  onToggleFullscreen={handleToggleFullscreen}
+                  onToggleFullscreen={handleToggleMediaFullscreen}
                   onToggleVirtualCursor={handleManualToggleVirtualCursor}
                   onOpenMediaSettings={() =>
                     handleOpenSettingsSection('libraries', 'web-media-site')
@@ -1118,6 +1230,7 @@ export default function App() {
                   onNavigate={navigateToTab}
                   onPlayingStateChange={(playing) => uiAudio.setDuckReason('media', playing)}
                   onWebMediaActiveChange={(active) => uiAudio.setDuckReason('media-web', active)}
+                  registerBackHandler={registerPageBackHandler}
                   registerWebviewActions={registerWebviewActions}
                   onShowToast={showToast}
                 />
@@ -1158,13 +1271,13 @@ export default function App() {
                   adBlockEnabled={settings.adBlockEnabled}
                   blockedAdsCount={blockedAdsCount}
                   virtualCursorEnabled={gamepad.virtualCursorEnabled}
-                  isFullscreen={isFullscreen}
+                  isFullscreen={gameFullscreen}
                   overlayBlocked={guideMenuOpen || quickMenuOpen || profileSwitcherOpen}
                   deadzone={settings.controllerMapping.deadzone}
                   reduceMotion={reduceMotion}
                   onToggleAdBlock={handleToggleAdBlock}
                   onToggleVirtualCursor={handleManualToggleVirtualCursor}
-                  onToggleFullscreen={handleToggleFullscreen}
+                  onToggleFullscreen={handleToggleGameFullscreen}
                   onOverlayChange={setPageOverlayOpen}
                   onGameSessionChange={setBrowserGameActive}
                   registerBackHandler={registerPageBackHandler}
@@ -1218,6 +1331,7 @@ export default function App() {
                   onFlushMissingRoms={handleFlushMissingRoms}
                   onScanRoms={handleScanRoms}
                   onRefreshStatuses={refreshEmulatorStatuses}
+                  onShowToast={showToast}
                   registerBackHandler={registerPageBackHandler}
                   onMinimizeWindow={() => void window.electronAPI?.window.minimize()}
                   onExitApp={() => void window.electronAPI?.window.close()}
@@ -1317,7 +1431,7 @@ export default function App() {
         onResumeRunningGame={() => void handleResumeRunningGame()}
         onMinimizeRunningGame={() => void handleMinimizeRunningGame()}
         onCloseRunningGame={() => void handleCloseRunningGame()}
-        onExitGameFullscreen={() => void handleToggleFullscreen(false)}
+        onExitGameFullscreen={() => void handleToggleGameFullscreen(false)}
         onOpenGamesControls={() => openBrowserGamesMenuRef.current?.()}
         onExitStreamFullscreen={() => void handleToggleStreamFullscreen(false)}
         onOpenStreamControls={() => openStreamMenuRef.current?.()}
@@ -1329,6 +1443,7 @@ export default function App() {
         onFlushMissingRoms={handleFlushMissingRoms}
         onScanRoms={handleScanRoms}
         onRefreshStatuses={refreshEmulatorStatuses}
+        onShowToast={showToast}
         onToggleFullscreen={() => handleToggleFullscreen()}
         onToggleVirtualCursor={handleManualToggleVirtualCursor}
       />
@@ -1451,6 +1566,26 @@ export default function App() {
             onDeleteProfile={handleDeleteProfile}
             onCancel={() => setProfileSwitcherOpen(false)}
             registerBackHandler={registerProfileBackHandler}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Interactive 3D Solar System Explorer */}
+      <AnimatePresence>
+        {solarExplorerOpen && (
+          <SolarSystemExplorer
+            initialSystemId={settings.solarSystemId || 'sol'}
+            activeBackgroundPreset={settings.backgroundPreset}
+            activeBackgroundSystemId={settings.solarSystemId || 'sol'}
+            deadzone={settings.controllerMapping.deadzone}
+            reduceMotion={reduceMotion}
+            onSetBackgroundSolarSystem={(sysId) =>
+              void handleUpdateSettings({
+                backgroundPreset: 'solar-system',
+                solarSystemId: sysId,
+              })
+            }
+            onClose={() => setSolarExplorerOpen(false)}
           />
         )}
       </AnimatePresence>

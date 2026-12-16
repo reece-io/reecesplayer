@@ -54,6 +54,18 @@ export type TopBarStyle = 'floating' | 'full-width' | 'minimal';
 
 export type TileCornerStyle = 'sharp' | 'rounded' | 'pill-soft';
 
+export type CornerRadiusStyle = 'sharp' | 'console' | 'soft';
+
+export type GlassReflectionStyle = 'off' | 'subtle' | 'crisp';
+
+export type UiProfileId =
+  | 'ps3-crystal-glass'
+  | 'cosmic-observatory'
+  | 'oled-pure-cinema'
+  | 'xbox-one-dashboard'
+  | 'brushed-studio-matte'
+  | 'neon-prism-arcade';
+
 export type GlassSurfaceStyle = 'minimal' | 'smoked' | 'deep-frost';
 
 export type SurfaceMaterial =
@@ -356,6 +368,9 @@ export interface AppSettings {
   focusGlow: FocusGlowIntensity;
   focusGlowStrength: number;
   tileCorners: TileCornerStyle;
+  cornerRadius: CornerRadiusStyle;
+  panelOpacity: number;
+  glassReflection: GlassReflectionStyle;
   tileDensity: TileDensity;
   focusScalePop: FocusScalePop;
   tileTitlesMode: TileTitlesMode;
@@ -383,6 +398,7 @@ export interface AppSettings {
   uiSoundsEnabled: boolean;
   ambientAudioEnabled: boolean;
   audioVolume: number;
+  musicFadeDurationSec: number;
   showSplashScreen: boolean;
   classicUiMode: boolean;
   xboxOneUiMode: boolean;
@@ -469,6 +485,16 @@ export interface RunningGameSession {
   emulatorName: string;
   startedAt: number;
   minimized: boolean;
+}
+
+export interface UiProfilePreset {
+  id: UiProfileId;
+  name: string;
+  badge: string;
+  description: string;
+  preview: string;
+  accentDot: string;
+  settings: Partial<AppSettings>;
 }
 
 export interface ElectronAPI {

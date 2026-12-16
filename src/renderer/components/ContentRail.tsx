@@ -70,7 +70,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
 
   const sectionContent = (
     <>
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex flex-wrap items-center gap-3.5">
         <div className="flex items-center gap-3 min-w-0">
           <span
             aria-hidden="true"
@@ -86,11 +86,6 @@ export const ContentRail: React.FC<ContentRailProps> = ({
             motionKey={`rail-heading-${id}`}
             reduceMotion={reduceMotion}
           />
-          {subtitle && (
-            <span className="hidden sm:inline text-xs lg:text-sm font-mono text-slate-400 truncate">
-              {subtitle}
-            </span>
-          )}
         </div>
 
         {actionLabel && onAction && (
@@ -101,18 +96,24 @@ export const ContentRail: React.FC<ContentRailProps> = ({
               uiAudio.playTabSwitch();
               onAction();
             }}
-            className="console-btn text-sm lg:text-base font-bold text-slate-200 hover:text-white flex items-center gap-2 px-4 py-2 rounded-xl glass-pill shrink-0"
+            className="console-btn glass-pill text-sm lg:text-base font-bold text-[#F8FAFC] hover:text-white flex items-center gap-2 px-4 py-2 rounded-xl border border-white/22 bg-white/[0.08] hover:bg-white/[0.15] backdrop-blur-[var(--glass-pill-blur)] shrink-0"
           >
             <span>{actionLabel}</span>
             <ArrowRight className="h-4 w-4" />
           </button>
+        )}
+
+        {subtitle && (
+          <span className="hidden sm:inline text-xs lg:text-sm font-mono text-slate-400 truncate">
+            {subtitle}
+          </span>
         )}
       </div>
 
       {/* Horizontal spatial rail with generous padding so focus halo + Z-lift never clip */}
       <div
         data-console-rail="true"
-        className="console-rail-row flex overflow-x-auto console-rail-scroll py-3.5 px-3 -mx-3"
+        className="console-rail-row flex overflow-x-auto console-rail-scroll py-5 px-5 -mx-5"
       >
         {items.map((item) => {
           const isHighlighted = activeId === item.id;
@@ -164,7 +165,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
                   reduceMotion={reduceMotion}
                 />
               ) : (
-                <div className="absolute inset-0 bg-gradient-to-br from-[#161d2f]/88 via-[#0d121e]/90 to-[#06080e]/95">
+                <div className="absolute inset-0 bg-gradient-to-br from-[#161d2f]/34 via-[#0d121e]/40 to-[#06080e]/48">
                   <div
                     className="absolute -right-8 -top-8 h-32 w-32 rounded-full blur-2xl opacity-26 pointer-events-none"
                     style={{ backgroundColor: item.accentColor || 'var(--accent-primary)' }}
@@ -179,14 +180,14 @@ export const ContentRail: React.FC<ContentRailProps> = ({
               {/* Crisp Top Specular Reflection Hairline */}
               <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/45 to-transparent z-10" />
 
-              {/* High-Contrast Legibility Scrim */}
+              {/* High-Contrast Translucent Legibility Scrim */}
               <div
                 className={`absolute inset-0 ${
                   isCover
-                    ? 'bg-gradient-to-t from-[#05070c]/96 via-[#05070c]/32 to-transparent'
+                    ? 'bg-gradient-to-t from-[#05070c]/88 via-[#05070c]/26 to-transparent'
                     : item.artworkUrl
-                    ? 'bg-gradient-to-t from-[#06080d]/95 via-[#06080d]/35 to-transparent'
-                    : 'bg-gradient-to-t from-[#06080d]/92 via-transparent to-transparent'
+                    ? 'bg-gradient-to-t from-[#06080d]/84 via-[#06080d]/26 to-transparent'
+                    : 'bg-gradient-to-t from-[#06080d]/62 via-[#06080d]/14 to-transparent'
                 }`}
               />
 

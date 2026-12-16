@@ -74,14 +74,14 @@ export const HeroStage: React.FC<HeroStageProps> = ({ item, reduceMotion = false
         className="absolute -right-24 -top-24 h-96 w-96 rounded-full blur-[96px] opacity-26"
         style={{ background: accentDot }}
       />
-      {/* Editorial cinema gradient scrims keep 10-foot typography razor-sharp while showcasing right-side art */}
-      <div className="absolute inset-0 bg-gradient-to-r from-[#05070d]/96 via-[#05070d]/72 to-[#05070d]/15" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#05070d]/90 via-transparent to-[#05070d]/22" />
+      {/* Sleek translucent cinema scrims preserve living background depth & 10-foot typography contrast */}
+      <div className="absolute inset-0 bg-gradient-to-r from-[#05070d]/68 via-[#05070d]/32 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#05070d]/58 via-transparent to-transparent" />
     </div>
   );
 
   return (
-    <section className="glass-panel relative rounded-[28px] overflow-hidden min-h-[304px] lg:min-h-[344px] flex items-end">
+    <section className="glass-panel relative overflow-hidden min-h-[304px] lg:min-h-[344px] flex items-end">
       {/* Crisp top-edge architectural light reflection */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/45 to-transparent z-20" />
       {/* Damped Crossfading Ambient Backdrop */}

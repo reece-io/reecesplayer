@@ -477,7 +477,8 @@ function createMainWindow(): void {
     mainWindow?.webContents.send('window:fullscreen', false);
   });
 
-  // Intercept F11 and Escape at window level so fullscreen never traps focus
+  // Intercept F11 at window level so explicit fullscreen toggle remains reliable
+  // (Escape / B back navigation must never cancel OS-level Fullscreen Mode)
   mainWindow.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
     if (input.key === 'F11') {
@@ -486,9 +487,6 @@ function createMainWindow(): void {
         const next = !mainWindow.isFullScreen();
         mainWindow.setFullScreen(next);
       }
-    } else if (input.key === 'Escape' && mainWindow?.isFullScreen()) {
-      mainWindow.setFullScreen(false);
-      mainWindow.webContents.send('window:exitFullscreenShortcut');
     }
   });
 
@@ -1175,7 +1173,7 @@ app.on('web-contents-created', (_event, contents) => {
       return { action: 'deny' };
     });
 
-    // Ensure F11 / Esc inside <webview> cleanly controls Electron window fullscreen
+    // Ensure F11 inside <webview> cleanly controls Electron window fullscreen
     contents.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown') return;
       if (input.key === 'F11') {
@@ -1183,9 +1181,6 @@ app.on('web-contents-created', (_event, contents) => {
         if (mainWindow) {
           mainWindow.setFullScreen(!mainWindow.isFullScreen());
         }
-      } else if (input.key === 'Escape' && mainWindow?.isFullScreen()) {
-        mainWindow.setFullScreen(false);
-        mainWindow.webContents.send('window:exitFullscreenShortcut');
       }
     });
 

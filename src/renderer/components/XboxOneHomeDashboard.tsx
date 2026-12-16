@@ -7,6 +7,7 @@ import {
   Globe,
   Joystick,
   LayoutGrid,
+  Orbit,
   Play,
   RefreshCw,
   Settings,
@@ -21,11 +22,13 @@ import {
   HardwareTierId,
   MediaFile,
   NavTab,
+  SolarSystemId,
   StreamBookmark,
   SystemTelemetry,
   XboxSystemStatus,
 } from '@shared/types';
 import { HARDWARE_PROFILES } from '@shared/defaults';
+import { SOLAR_SYSTEM_DATASETS } from '../data/solarSystemFacts';
 import { uiAudio } from '../utils/uiAudio';
 import { getCoverImageUrl } from '../utils/coverArt';
 import {
@@ -49,6 +52,8 @@ interface XboxOneHomeDashboardProps {
   connectedGamepad: string | null;
   adBlockEnabled: boolean;
   reduceMotion?: boolean;
+  solarSystemId?: SolarSystemId;
+  onInspectSolarSystem?: () => void;
   onLaunchGame: (game: GameRom) => void;
   onOpenMedia: (item: MediaFile) => void;
   onOpenStreamUrl: (url: string) => void;
@@ -105,6 +110,8 @@ export const XboxOneHomeDashboard: React.FC<XboxOneHomeDashboardProps> = ({
   connectedGamepad,
   adBlockEnabled,
   reduceMotion = false,
+  solarSystemId = 'sol',
+  onInspectSolarSystem,
   onLaunchGame,
   onOpenMedia,
   onOpenStreamUrl,
@@ -274,8 +281,10 @@ export const XboxOneHomeDashboard: React.FC<XboxOneHomeDashboardProps> = ({
     },
   ];
 
+  const solarDataset = SOLAR_SYSTEM_DATASETS[solarSystemId] ?? SOLAR_SYSTEM_DATASETS.sol;
+
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-6 pb-20">
       {/* ===================================================================
           SIGNATURE XBOX ONE MAIN HERO ROW: Large Primary Hero + 2x2 Tile Grid
          =================================================================== */}
@@ -898,6 +907,24 @@ export const XboxOneHomeDashboard: React.FC<XboxOneHomeDashboardProps> = ({
           <span>Xbox Guide</span>
         </span>
       </div>
+
+      {onInspectSolarSystem && (
+        <div className="fixed bottom-[4.35rem] right-8 z-20">
+          <button
+            type="button"
+            data-nav-item
+            aria-label={`Inspect ${solarDataset.shortName} in 3D`}
+            onClick={() => {
+              uiAudio.playConfirm();
+              onInspectSolarSystem();
+            }}
+            className="glass-pill rounded-full px-3.5 py-2 inline-flex items-center gap-2 text-xs font-semibold text-slate-100 border border-white/15 hover:border-white/30 shadow-lg transition-[transform,border-color,background-color] duration-150"
+          >
+            <Orbit className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+            <span>Inspect {solarDataset.shortName}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

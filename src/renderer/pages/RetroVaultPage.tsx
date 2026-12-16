@@ -422,7 +422,7 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
           />
           <div
             data-console-rail="true"
-            className="flex gap-4 overflow-x-auto console-rail-scroll py-3 px-2 -mx-2"
+            className="flex gap-4 overflow-x-auto console-rail-scroll py-5 px-5 -mx-5"
           >
             {recentGames.map((game) => (
               <div key={game.id} className="w-60 shrink-0">
@@ -482,7 +482,7 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
         {/* Platform Filter Pills (All, PS2, PS1, GameCube, Atari 2600, Original Xbox) */}
         <div
           data-console-rail="true"
-          className="flex items-center gap-2.5 overflow-x-auto console-rail-scroll py-2 px-1 -mx-1"
+          className="flex items-center gap-2.5 overflow-x-auto console-rail-scroll py-3.5 px-4 -mx-4"
         >
           {CATEGORIES.map((cat) => {
             const isActive = selectedPlatform === cat.id;
@@ -674,7 +674,7 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
 
         {/* Installed Catalogue Grid */}
         {catalogueGames.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-4 p-2 -m-2">
             {catalogueGames.map((game) => (
               <GameCard
                 key={game.id}

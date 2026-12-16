@@ -6,8 +6,10 @@ import {
   AppSettings,
   BackgroundPreset,
   ConsolePlatform,
+  CornerRadiusStyle,
   FocusScalePop,
   GameRom,
+  GlassReflectionStyle,
   HardwareProfileId,
   HardwareTierId,
   MediaFile,
@@ -17,6 +19,7 @@ import {
   SurfaceMaterial,
   ThemeAccent,
   TileBorderStyle,
+  TileCornerStyle,
   TileDensity,
   TileTitlesMode,
   TopBarStyle,
@@ -408,6 +411,36 @@ export class ConfigStore {
             ? 100
             : 60;
 
+        const validCornerRadii: CornerRadiusStyle[] = ['sharp', 'console', 'soft'];
+        const rawCornerRadius = parsed.settings?.cornerRadius as CornerRadiusStyle | undefined;
+        const resolvedCornerRadius: CornerRadiusStyle =
+          rawCornerRadius && validCornerRadii.includes(rawCornerRadius)
+            ? rawCornerRadius
+            : parsed.settings?.tileCorners === 'sharp'
+            ? 'sharp'
+            : parsed.settings?.tileCorners === 'pill-soft'
+            ? 'soft'
+            : defaultSettings.cornerRadius;
+        const resolvedTileCorners: TileCornerStyle =
+          resolvedCornerRadius === 'sharp'
+            ? 'sharp'
+            : resolvedCornerRadius === 'soft'
+            ? 'pill-soft'
+            : 'rounded';
+
+        const rawPanelOpacity = parsed.settings?.panelOpacity;
+        const resolvedPanelOpacity =
+          typeof rawPanelOpacity === 'number' && Number.isFinite(rawPanelOpacity)
+            ? Math.max(25, Math.min(95, Math.round(rawPanelOpacity)))
+            : defaultSettings.panelOpacity;
+
+        const validReflections: GlassReflectionStyle[] = ['off', 'subtle', 'crisp'];
+        const rawReflection = parsed.settings?.glassReflection as GlassReflectionStyle | undefined;
+        const resolvedGlassReflection: GlassReflectionStyle =
+          rawReflection && validReflections.includes(rawReflection)
+            ? rawReflection
+            : defaultSettings.glassReflection;
+
         return {
           settings: {
             ...defaultSettings,
@@ -415,6 +448,10 @@ export class ConfigStore {
             classicUiMode: resolvedClassic,
             xboxOneUiMode: resolvedXboxOne,
             focusGlowStrength: resolvedGlowStrength,
+            tileCorners: resolvedTileCorners,
+            cornerRadius: resolvedCornerRadius,
+            panelOpacity: resolvedPanelOpacity,
+            glassReflection: resolvedGlassReflection,
             tileDensity: resolvedDensity,
             focusScalePop: resolvedFocusScale,
             tileTitlesMode: resolvedTitleMode,
@@ -454,6 +491,11 @@ export class ConfigStore {
                 ? parsed.settings!.musicLibrary!.tracks
                 : defaultSettings.musicLibrary.tracks,
             },
+            musicFadeDurationSec:
+              typeof parsed.settings?.musicFadeDurationSec === 'number' &&
+              Number.isFinite(parsed.settings.musicFadeDurationSec)
+                ? Math.max(1.0, Math.min(6.0, Math.round(parsed.settings.musicFadeDurationSec * 10) / 10))
+                : defaultSettings.musicFadeDurationSec,
           },
           games: Array.isArray(parsed.games) ? parsed.games : [],
           media: Array.isArray(parsed.media) ? parsed.media : [],
@@ -509,6 +551,25 @@ export class ConfigStore {
     } else if (partial.focusGlow !== undefined && partial.focusGlowStrength === undefined) {
       syncedPatch.focusGlowStrength =
         partial.focusGlow === 'subtle' ? 25 : partial.focusGlow === 'vivid' ? 100 : 60;
+    }
+    // Clamp panelOpacity and keep cornerRadius <-> tileCorners cleanly synchronized
+    if (partial.panelOpacity !== undefined) {
+      syncedPatch.panelOpacity = Math.max(25, Math.min(95, Math.round(partial.panelOpacity)));
+    }
+    if (partial.cornerRadius !== undefined && partial.tileCorners === undefined) {
+      syncedPatch.tileCorners =
+        partial.cornerRadius === 'sharp'
+          ? 'sharp'
+          : partial.cornerRadius === 'soft'
+          ? 'pill-soft'
+          : 'rounded';
+    } else if (partial.tileCorners !== undefined && partial.cornerRadius === undefined) {
+      syncedPatch.cornerRadius =
+        partial.tileCorners === 'sharp'
+          ? 'sharp'
+          : partial.tileCorners === 'pill-soft'
+          ? 'soft'
+          : 'console';
     }
     this.data.settings = {
       ...current,

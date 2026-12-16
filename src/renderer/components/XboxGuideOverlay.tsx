@@ -105,6 +105,7 @@ interface XboxGuideOverlayProps {
   onFlushMissingRoms: () => Promise<FlushMissingRomsResult>;
   onScanRoms?: (platform?: GameRom['platform']) => Promise<void> | void;
   onRefreshStatuses: () => Promise<void>;
+  onShowToast?: (type: 'info' | 'error', text: string) => void;
   onToggleFullscreen: () => Promise<void> | void;
   onToggleVirtualCursor: () => void;
 }
@@ -188,6 +189,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
   onFlushMissingRoms,
   onScanRoms,
   onRefreshStatuses,
+  onShowToast,
   onToggleFullscreen,
   onToggleVirtualCursor,
 }) => {
@@ -513,7 +515,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
             <div
               ref={scrollPaneRef}
               data-nav-sequential="true"
-              className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-5"
+              className="flex-1 min-h-0 overflow-y-auto console-rail-scroll px-3.5 py-2.5 -mx-2 space-y-5"
             >
               {/* ================================================================
                   XBOX ONE AUTHENTIC GUIDE TABS (Flat Stacked Rows + Left Accent)
@@ -1746,6 +1748,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                   onFlushMissingRoms={onFlushMissingRoms}
                   onScanRoms={onScanRoms}
                   onRefreshStatuses={onRefreshStatuses}
+                  onShowToast={onShowToast}
                   onMinimizeWindow={() => {
                     uiAudio.playBack();
                     onClose();

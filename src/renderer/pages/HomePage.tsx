@@ -11,6 +11,7 @@ import {
   Globe,
   Joystick,
   LayoutGrid,
+  Orbit,
   RefreshCw,
   Settings,
   Sparkles,
@@ -25,11 +26,14 @@ import {
   HardwareTierId,
   MediaFile,
   NavTab,
+  SolarSystemId,
   StreamBookmark,
   SystemTelemetry,
   XboxSystemStatus,
 } from '@shared/types';
 import { HARDWARE_PROFILES } from '@shared/defaults';
+import { SOLAR_SYSTEM_DATASETS } from '../data/solarSystemFacts';
+import { uiAudio } from '../utils/uiAudio';
 import { GameCard } from '../components/GameCard';
 import { XboxIcon } from '../components/XboxIcon';
 import { HeroItem, HeroStage, HeroTone } from '../components/HeroStage';
@@ -56,6 +60,8 @@ interface HomePageProps {
   classicUiMode: boolean;
   xboxOneUiMode?: boolean;
   reduceMotion?: boolean;
+  solarSystemId?: SolarSystemId;
+  onInspectSolarSystem?: () => void;
   onLaunchGame: (game: GameRom) => void;
   onOpenMedia: (item: MediaFile) => void;
   onOpenStreamUrl: (url: string) => void;
@@ -189,6 +195,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   classicUiMode,
   xboxOneUiMode = false,
   reduceMotion = false,
+  solarSystemId = 'sol',
+  onInspectSolarSystem,
   onLaunchGame,
   onOpenMedia,
   onOpenStreamUrl,
@@ -1024,6 +1032,8 @@ export const HomePage: React.FC<HomePageProps> = ({
         connectedGamepad={connectedGamepad}
         adBlockEnabled={adBlockEnabled}
         reduceMotion={reduceMotion}
+        solarSystemId={solarSystemId}
+        onInspectSolarSystem={onInspectSolarSystem}
         onLaunchGame={onLaunchGame}
         onOpenMedia={onOpenMedia}
         onOpenStreamUrl={onOpenStreamUrl}
@@ -1039,13 +1049,15 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   }
 
-  // Full-App Animated Living-Room Console Home Hub (v0.1.0)
+  // Full-App Animated Living-Room Console Home Hub (v0.1.1)
   const handleTileSelect = (tile: RailTileItem) => {
     actionMap.get(tile.id)?.();
   };
 
+  const solarDataset = SOLAR_SYSTEM_DATASETS[solarSystemId] ?? SOLAR_SYSTEM_DATASETS.sol;
+
   return (
-    <div className="space-y-8 pb-12">
+    <div className="space-y-8 pb-20">
       <HeroStage item={activeHero} reduceMotion={skipMotion} />
 
       <ContentRail
@@ -1131,6 +1143,24 @@ export const HomePage: React.FC<HomePageProps> = ({
         onFocusItem={(tile) => setFocusedHeroId(tile.id)}
         onSelectItem={handleTileSelect}
       />
+
+      {onInspectSolarSystem && (
+        <div className="fixed bottom-[4.35rem] right-8 z-20">
+          <button
+            type="button"
+            data-nav-item
+            aria-label={`Inspect ${solarDataset.shortName} in 3D`}
+            onClick={() => {
+              uiAudio.playConfirm();
+              onInspectSolarSystem();
+            }}
+            className="glass-pill rounded-full px-3.5 py-2 inline-flex items-center gap-2 text-xs font-semibold text-slate-100 border border-white/15 hover:border-white/30 shadow-lg transition-[transform,border-color,background-color] duration-150"
+          >
+            <Orbit className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+            <span>Inspect {solarDataset.shortName}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

@@ -35,6 +35,8 @@ interface UseGamepadOptions {
   keepVirtualCursorOnBack?: boolean;
   /** True while a native emulator process is running in the background */
   externalEmulatorRunning?: boolean;
+  /** True when an interactive 3D Explorer owns Left Stick (orbit), Right Stick (zoom), and LB/RB */
+  analogCameraMode?: boolean;
   /** Invoked when Xbox Guide (16) is pressed while Reece's Player is unfocused/minimized during gameplay */
   onBackgroundGuideTrigger?: () => void;
   /** Optional explicit focus trigger (e.g. emulator exit or splash end) */
@@ -570,6 +572,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     strictGameIsolation = false,
     keepVirtualCursorOnBack = false,
     externalEmulatorRunning = false,
+    analogCameraMode = false,
     onBackgroundGuideTrigger,
     focusKey,
     enableDiagnostics = false,
@@ -621,6 +624,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     strictGameIsolation,
     keepVirtualCursorOnBack,
     externalEmulatorRunning,
+    analogCameraMode,
     onBackgroundGuideTrigger,
     enableDiagnostics,
   });
@@ -645,6 +649,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     strictGameIsolation,
     keepVirtualCursorOnBack,
     externalEmulatorRunning,
+    analogCameraMode,
     onBackgroundGuideTrigger,
     enableDiagnostics,
   };
@@ -1156,9 +1161,10 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
 
         // ============================================================
         // RIGHT STICK: Real-Mouse Wheel over <webview> OR Global Smooth Scroll
+        // (Yielded in analogCameraMode so Right Stick controls 3D camera zoom)
         // ============================================================
         const rMag = Math.hypot(norm.rx, norm.ry);
-        if (rMag > dz) {
+        if (rMag > dz && !optionsRef.current.analogCameraMode) {
           const normRx =
             Math.abs(norm.rx) > dz
               ? Math.sign(norm.rx) *
@@ -1329,12 +1335,13 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
             optionsRef.current.onVirtualMouseWheel?.(curX, curY, 0, 140);
           }
         } else {
-          // Standard Spatial / Sequential UI Navigation (never trapped on text fields!)
+          // Standard Spatial / Sequential UI Navigation (D-Pad only when analogCameraMode is active)
+          const camMode = Boolean(optionsRef.current.analogCameraMode);
           let dir: Direction | null = null;
-          if (norm.up) dir = 'up';
-          else if (norm.down) dir = 'down';
-          else if (norm.left) dir = 'left';
-          else if (norm.right) dir = 'right';
+          if (camMode ? Boolean(pressedNow[12]) : norm.up) dir = 'up';
+          else if (camMode ? Boolean(pressedNow[13]) : norm.down) dir = 'down';
+          else if (camMode ? Boolean(pressedNow[14]) : norm.left) dir = 'left';
+          else if (camMode ? Boolean(pressedNow[15]) : norm.right) dir = 'right';
 
           if (dir && now - lastMoveAt > 155) {
             lastMoveAt = now;

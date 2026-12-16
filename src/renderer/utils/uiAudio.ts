@@ -855,16 +855,26 @@ class UiAudioEngine {
   private ambientEnabled = false;
   private classicUiMode = false;
   private volume = 0.45;
+  private musicFadeDurationSec = 3.5;
   private duckReasons = new Set<string>();
   private unlockListenersBound = false;
 
   private readonly SONG_TARGET_GAIN = 0.25;
   private readonly SANCTUARY_TARGET_GAIN = 0.135;
-  private readonly FADE_IN_TIME_CONSTANT = 0.85; // Lush ~2.4s fade-in curve
   private readonly DUCK_OUT_TIME_CONSTANT = 0.24; // Smooth ~0.7s fade-out when media/game starts
-  private readonly CROSSFADE_OUT_SEC = 1.65;
-  private readonly CROSSFADE_IN_SEC = 2.4;
   private readonly CYCLE_INTERVAL_MS = 150_000; // Auto-crossfade every ~2.5 minutes when cycling is ON
+
+  private getFadeInTimeConstant(): number {
+    return Math.max(0.28, this.musicFadeDurationSec / 2.8);
+  }
+
+  private getCrossfadeOutSec(): number {
+    return Math.max(0.7, this.musicFadeDurationSec * 0.58);
+  }
+
+  private getCrossfadeInSec(): number {
+    return Math.max(1.0, this.musicFadeDurationSec);
+  }
 
   private isDucked(): boolean {
     return this.duckReasons.size > 0;
@@ -1152,7 +1162,7 @@ class UiAudioEngine {
         builtInTrack: nextEntry.trackId,
       };
       this.stopCustomAudio(false);
-      this.retireActiveDeck(this.CROSSFADE_OUT_SEC);
+      this.retireActiveDeck(this.getCrossfadeOutSec());
       this.notifyBuiltInTrackChange(nextEntry.trackId);
       this.notifyCustomTrackChange(null);
       this.startMultiInstrumentSong(nextEntry.trackId);
@@ -1162,7 +1172,7 @@ class UiAudioEngine {
         sourceMode: 'custom-library',
         activeCustomTrackId: nextEntry.track.id,
       };
-      this.retireActiveDeck(this.CROSSFADE_OUT_SEC);
+      this.retireActiveDeck(this.getCrossfadeOutSec());
       this.playCustomTrack(nextEntry.track);
     }
     this.scheduleMusicCycle();
@@ -1176,6 +1186,7 @@ class UiAudioEngine {
     uiSoundsEnabled: boolean;
     ambientAudioEnabled: boolean;
     audioVolume: number;
+    musicFadeDurationSec?: number;
     classicUiMode: boolean;
     musicLibrary?: MusicLibrarySettings;
   }): void {
@@ -1187,6 +1198,9 @@ class UiAudioEngine {
       0,
       Math.min(1, Number.isFinite(opts.audioVolume) ? opts.audioVolume : 0.45)
     );
+    if (typeof opts.musicFadeDurationSec === 'number' && Number.isFinite(opts.musicFadeDurationSec)) {
+      this.musicFadeDurationSec = Math.max(1.0, Math.min(6.0, opts.musicFadeDurationSec));
+    }
 
     if (opts.musicLibrary) {
       this.musicLibrary = {
@@ -1213,7 +1227,7 @@ class UiAudioEngine {
 
     if (trackChanged && this.ambientEnabled) {
       this.clearCycleTimers();
-      this.retireActiveDeck(this.CROSSFADE_OUT_SEC);
+      this.retireActiveDeck(this.getCrossfadeOutSec());
       if (this.musicLibrary.sourceMode !== 'custom-library') {
         this.stopCustomAudio(false);
       }
@@ -1301,7 +1315,7 @@ class UiAudioEngine {
       };
       this.stopCustomAudio(false);
       if (this.activeDeck?.kind !== 'sanctuary') {
-        this.retireActiveDeck(this.CROSSFADE_OUT_SEC);
+        this.retireActiveDeck(this.getCrossfadeOutSec());
         this.startSanctuarySynth();
       } else {
         this.syncAmbientGain();
@@ -1324,7 +1338,7 @@ class UiAudioEngine {
     };
     this.notifyBuiltInTrackChange(trackId);
     this.stopCustomAudio(false);
-    this.retireActiveDeck(this.CROSSFADE_OUT_SEC);
+    this.retireActiveDeck(this.getCrossfadeOutSec());
     this.syncMusicPlayback();
     this.scheduleMusicCycle();
   }
@@ -1425,7 +1439,7 @@ class UiAudioEngine {
       this.musicLibrary.sourceMode === 'custom-library' && this.musicLibrary.tracks.length > 0;
 
     if (useCustom) {
-      this.retireActiveDeck(this.CROSSFADE_OUT_SEC);
+      this.retireActiveDeck(this.getCrossfadeOutSec());
       const tracks = this.musicLibrary.tracks;
       const target =
         tracks.find((t) => t.id === this.musicLibrary.activeCustomTrackId) ?? tracks[0];
@@ -1449,7 +1463,7 @@ class UiAudioEngine {
 
     if (this.musicLibrary.builtInTrack === 'pure-432-sanctuary') {
       if (this.activeDeck?.kind !== 'sanctuary') {
-        this.retireActiveDeck(this.CROSSFADE_OUT_SEC);
+        this.retireActiveDeck(this.getCrossfadeOutSec());
         this.startSanctuarySynth();
       } else {
         this.syncAmbientGain();
@@ -1459,7 +1473,7 @@ class UiAudioEngine {
         this.activeDeck?.kind !== 'song' ||
         this.activeDeck.trackId !== this.musicLibrary.builtInTrack
       ) {
-        this.retireActiveDeck(this.CROSSFADE_OUT_SEC);
+        this.retireActiveDeck(this.getCrossfadeOutSec());
         this.startMultiInstrumentSong(this.musicLibrary.builtInTrack);
       } else {
         this.syncAmbientGain();
@@ -1481,8 +1495,7 @@ class UiAudioEngine {
     if (this.isDucked()) {
       this.musicBusGain.gain.setTargetAtTime(0.0001, now, this.DUCK_OUT_TIME_CONSTANT);
     } else {
-      // Smooth ~2.0s fade-in when recovering from ducking or starting playback
-      this.musicBusGain.gain.setTargetAtTime(activeTarget, now, this.FADE_IN_TIME_CONSTANT);
+      this.musicBusGain.gain.setTargetAtTime(activeTarget, now, this.getFadeInTimeConstant());
     }
   }
 
@@ -1560,8 +1573,13 @@ class UiAudioEngine {
         this.customFadeRaf = null;
         return;
       }
-      // Silky ~2.4s fade-in vs warm ~1.4s crossfade out (~0.45s duck out)
-      const rate = diff > 0 ? 1.28 : this.isDucked() ? 6.2 : 2.1;
+      // Configurable smooth fade-in vs warm crossfade out (~0.45s duck out)
+      const rate =
+        diff > 0
+          ? 4.6 / Math.max(1.0, this.musicFadeDurationSec)
+          : this.isDucked()
+          ? 6.2
+          : 3.4 / Math.max(1.0, this.musicFadeDurationSec);
       this.customCurrentGain += diff * Math.min(1, dt * rate);
       this.customAudioEl.volume = Math.max(0, Math.min(1, this.customCurrentGain));
       this.customFadeRaf = requestAnimationFrame(stepFade);
@@ -2112,7 +2130,7 @@ class UiAudioEngine {
     const now = ctx.currentTime;
     const deckGain = ctx.createGain();
     deckGain.gain.setValueAtTime(0.0001, now);
-    deckGain.gain.setTargetAtTime(1.0, now + 0.02, this.CROSSFADE_IN_SEC / 3.0);
+    deckGain.gain.setTargetAtTime(1.0, now + 0.02, this.getCrossfadeInSec() / 3.0);
     deckGain.connect(bus);
     deckGain.connect(reverbSend);
     deckGain.connect(delayLeft);
@@ -2132,7 +2150,7 @@ class UiAudioEngine {
     }
 
     if (this.activeDeck) {
-      this.retireActiveDeck(this.CROSSFADE_OUT_SEC);
+      this.retireActiveDeck(this.getCrossfadeOutSec());
     }
 
     const song = MULTI_INSTRUMENT_SONGS[trackId] ?? MULTI_INSTRUMENT_SONGS['morning-horizon'];
@@ -2146,7 +2164,7 @@ class UiAudioEngine {
     // Smooth overall bus ramp if waking up from silent state / ducking
     const now = ctx.currentTime;
     if (!this.isDucked()) {
-      bus.gain.setTargetAtTime(this.SONG_TARGET_GAIN, now + 0.02, this.FADE_IN_TIME_CONSTANT);
+      bus.gain.setTargetAtTime(this.SONG_TARGET_GAIN, now + 0.02, this.getFadeInTimeConstant());
     }
 
     const eighthNoteSec = 60 / song.bpm / 2;
@@ -2420,7 +2438,7 @@ class UiAudioEngine {
     const { ctx, bus, reverbSend, delayLeft } = audioBus;
 
     if (this.activeDeck) {
-      this.retireActiveDeck(this.CROSSFADE_OUT_SEC);
+      this.retireActiveDeck(this.getCrossfadeOutSec());
     }
 
     const deckGain = this.createCrossfadeDeckGain(ctx, bus, reverbSend, delayLeft);
@@ -2432,7 +2450,11 @@ class UiAudioEngine {
     const initialChordMidi = preset.chordsMidi[this.chordIndex % preset.chordsMidi.length];
 
     if (!this.isDucked()) {
-      bus.gain.setTargetAtTime(this.SANCTUARY_TARGET_GAIN, now + 0.02, this.FADE_IN_TIME_CONSTANT);
+      bus.gain.setTargetAtTime(
+        this.SANCTUARY_TARGET_GAIN,
+        now + 0.02,
+        this.getFadeInTimeConstant()
+      );
     }
 
     const padFilter = ctx.createBiquadFilter();

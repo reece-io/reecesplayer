@@ -7,6 +7,7 @@ import {
   HardwareTierId,
   MediaWebSiteSettings,
   MusicLibrarySettings,
+  UiProfilePreset,
   VirtualCursorSettings,
 } from './types';
 
@@ -147,6 +148,9 @@ export const DEFAULT_APPEARANCE_SETTINGS: Pick<
   | 'focusGlow'
   | 'focusGlowStrength'
   | 'tileCorners'
+  | 'cornerRadius'
+  | 'panelOpacity'
+  | 'glassReflection'
   | 'tileDensity'
   | 'focusScalePop'
   | 'tileTitlesMode'
@@ -173,6 +177,9 @@ export const DEFAULT_APPEARANCE_SETTINGS: Pick<
   focusGlow: 'balanced',
   focusGlowStrength: 60,
   tileCorners: 'rounded',
+  cornerRadius: 'console',
+  panelOpacity: 62,
+  glassReflection: 'subtle',
   tileDensity: 'balanced',
   focusScalePop: 'console',
   tileTitlesMode: 'always',
@@ -218,6 +225,10 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     focusGlowStrength:
       overrides?.focusGlowStrength ?? DEFAULT_APPEARANCE_SETTINGS.focusGlowStrength,
     tileCorners: overrides?.tileCorners ?? DEFAULT_APPEARANCE_SETTINGS.tileCorners,
+    cornerRadius: overrides?.cornerRadius ?? DEFAULT_APPEARANCE_SETTINGS.cornerRadius,
+    panelOpacity: overrides?.panelOpacity ?? DEFAULT_APPEARANCE_SETTINGS.panelOpacity,
+    glassReflection:
+      overrides?.glassReflection ?? DEFAULT_APPEARANCE_SETTINGS.glassReflection,
     tileDensity: overrides?.tileDensity ?? DEFAULT_APPEARANCE_SETTINGS.tileDensity,
     focusScalePop: overrides?.focusScalePop ?? DEFAULT_APPEARANCE_SETTINGS.focusScalePop,
     tileTitlesMode: overrides?.tileTitlesMode ?? DEFAULT_APPEARANCE_SETTINGS.tileTitlesMode,
@@ -250,6 +261,7 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     uiSoundsEnabled: overrides?.uiSoundsEnabled ?? true,
     ambientAudioEnabled: overrides?.ambientAudioEnabled ?? false,
     audioVolume: overrides?.audioVolume ?? 0.45,
+    musicFadeDurationSec: overrides?.musicFadeDurationSec ?? 3.5,
     showSplashScreen: overrides?.showSplashScreen ?? DEFAULT_APPEARANCE_SETTINGS.showSplashScreen,
     classicUiMode: overrides?.classicUiMode ?? false,
     xboxOneUiMode:
@@ -280,3 +292,161 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     xboxHddPath: overrides?.xboxHddPath ?? '',
   };
 }
+
+export const UI_PROFILE_PRESETS: UiProfilePreset[] = [
+  {
+    id: 'ps3-crystal-glass',
+    name: 'PS3 Crystal Glass',
+    badge: 'Clear Glass',
+    description:
+      'Translucent architectural glass with crisp diagonal reflections over the Sol solar system.',
+    preview:
+      'linear-gradient(128deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.06) 28%, rgba(56,189,248,0.22) 60%, #050a18 100%)',
+    accentDot: '#38bdf8',
+    settings: {
+      surfaceMaterial: 'ps3-clear-glass',
+      ps3GlassMode: true,
+      themeAccent: 'console-ice',
+      backgroundPreset: 'solar-system',
+      solarSystemId: 'sol',
+      glassReflection: 'crisp',
+      shadowDepth: 'console',
+      panelOpacity: 44,
+      cornerRadius: 'console',
+      tileCorners: 'rounded',
+      tileBorderStyle: 'beveled',
+      focusGlow: 'balanced',
+      focusGlowStrength: 65,
+      xboxOneUiMode: false,
+      classicUiMode: false,
+    },
+  },
+  {
+    id: 'cosmic-observatory',
+    name: 'Cosmic Observatory',
+    badge: 'Space & Aurora',
+    description:
+      'Smoked dark glass, Dynamic Aurora theme, vivid focus halos, and TRAPPIST-1 with live orbit trackers.',
+    preview:
+      'radial-gradient(circle at 22% 52%, rgba(248,113,113,0.75) 0%, transparent 36%), linear-gradient(135deg, #06141a 0%, rgba(52,211,153,0.34) 48%, rgba(56,189,248,0.28) 100%)',
+    accentDot: '#34d399',
+    settings: {
+      surfaceMaterial: 'smoked-glass',
+      ps3GlassMode: false,
+      themeAccent: 'dynamic-aurora',
+      backgroundPreset: 'solar-system',
+      solarSystemId: 'trappist-1',
+      showSolarOrbitTrackers: true,
+      focusGlow: 'vivid',
+      focusGlowStrength: 95,
+      shadowDepth: 'dramatic',
+      panelOpacity: 52,
+      glassReflection: 'subtle',
+      cornerRadius: 'console',
+      tileCorners: 'rounded',
+      xboxOneUiMode: false,
+      classicUiMode: false,
+    },
+  },
+  {
+    id: 'oled-pure-cinema',
+    name: 'OLED Pure Cinema',
+    badge: 'OLED Black',
+    description:
+      'True pitch-black OLED panels, Crimson Cinema accent, subtle halos, and focus-only titles.',
+    preview:
+      'radial-gradient(circle at 80% 30%, rgba(244,63,94,0.34) 0%, transparent 45%), linear-gradient(160deg, #000000 0%, #050508 100%)',
+    accentDot: '#f43f5e',
+    settings: {
+      surfaceMaterial: 'oled-contrast',
+      ps3GlassMode: false,
+      themeAccent: 'crimson-cinema',
+      backgroundPreset: 'obsidian-minimal',
+      tileBorderStyle: 'luminous',
+      focusGlow: 'subtle',
+      focusGlowStrength: 30,
+      tileTitlesMode: 'on-focus',
+      shadowDepth: 'subtle',
+      panelOpacity: 92,
+      glassReflection: 'off',
+      cornerRadius: 'console',
+      tileCorners: 'rounded',
+      xboxOneUiMode: false,
+      classicUiMode: false,
+    },
+  },
+  {
+    id: 'xbox-one-dashboard',
+    name: 'Xbox One Dashboard',
+    badge: '1-to-1 Metro',
+    description:
+      'Authentic 1-to-1 Xbox One shell with sharp 2px charcoal tiles, Hero + 2x2 grid, and emerald rims.',
+    preview:
+      'linear-gradient(135deg, #107c10 0%, #171717 34%, #101010 100%)',
+    accentDot: '#22c55e',
+    settings: {
+      xboxOneUiMode: true,
+      classicUiMode: false,
+      themeAccent: 'xbox-emerald',
+      cornerRadius: 'sharp',
+      tileCorners: 'sharp',
+      surfaceMaterial: 'matte-obsidian',
+      ps3GlassMode: false,
+      tileBorderStyle: 'clean',
+      shadowDepth: 'console',
+      panelOpacity: 86,
+      glassReflection: 'off',
+      focusGlow: 'balanced',
+      focusGlowStrength: 70,
+    },
+  },
+  {
+    id: 'brushed-studio-matte',
+    name: 'Brushed Studio Matte',
+    badge: 'Non-Glass',
+    description:
+      'Tactile brushed carbon hardware finish, Amber Gold highlights, beveled rims, and Cyber Citadel.',
+    preview:
+      'repeating-linear-gradient(135deg, rgba(255,255,255,0.08) 0 1px, transparent 1px 5px), linear-gradient(145deg, rgba(245,158,11,0.3) 0%, #141923 48%, #090c14 100%)',
+    accentDot: '#f59e0b',
+    settings: {
+      surfaceMaterial: 'brushed-carbon',
+      ps3GlassMode: false,
+      themeAccent: 'amber-gold',
+      backgroundPreset: 'cyber-neon-citadel',
+      tileBorderStyle: 'beveled',
+      shadowDepth: 'console',
+      panelOpacity: 84,
+      glassReflection: 'subtle',
+      cornerRadius: 'console',
+      tileCorners: 'rounded',
+      xboxOneUiMode: false,
+      classicUiMode: false,
+    },
+  },
+  {
+    id: 'neon-prism-arcade',
+    name: 'Neon Prism Arcade',
+    badge: 'Synthwave',
+    description:
+      'Dynamic Prism gradient theme, Synthwave grid horizon, crisp glass sheen, and spacious rails.',
+    preview:
+      'linear-gradient(145deg, rgba(56,189,248,0.45) 0%, rgba(168,85,247,0.45) 52%, rgba(251,113,133,0.4) 100%)',
+    accentDot: '#c084fc',
+    settings: {
+      surfaceMaterial: 'smoked-glass',
+      ps3GlassMode: false,
+      themeAccent: 'dynamic-prism',
+      backgroundPreset: 'synthwave-grid',
+      focusGlow: 'vivid',
+      focusGlowStrength: 95,
+      tileDensity: 'spacious',
+      panelOpacity: 56,
+      glassReflection: 'crisp',
+      cornerRadius: 'soft',
+      tileCorners: 'pill-soft',
+      xboxOneUiMode: false,
+      classicUiMode: false,
+    },
+  },
+];

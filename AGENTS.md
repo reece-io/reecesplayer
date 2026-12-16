@@ -8,7 +8,7 @@ Reece's Player is a Windows 10/11 10-foot living-room console OS and 4K multimed
 
 Supported retro consoles: PlayStation 2 (PCSX2), PlayStation 1 (DuckStation), GameCube/Wii (Dolphin), Atari 2600 (Stella), and Original Xbox (xemu).
 
-- **Version:** 0.1.0
+- **Version:** 0.1.1
 - **Stack:** Electron 33, React 18, TypeScript 5, Vite 7, Tailwind CSS 3, Framer Motion 11, Lucide React, hls.js, systeminformation, 7zip-bin
 - **Main process:** Node/CommonJS, compiled by `tsc -p tsconfig.node.json` to `dist-electron/`
 - **Renderer:** React/ES modules, built by Vite to `dist/`
@@ -71,6 +71,7 @@ src/
       ContentRail.tsx                Dense horizontally-scrolling rails (2:3, 16:9, 1:1) with content-visibility: auto
       GameCard.tsx                   Full-bleed PS5/Xbox-style edge-to-edge console game cover
       SolarSystemBackground.tsx      High-res 60 FPS moving space engine with 4 real astronomical solar systems (Sol, TRAPPIST-1, Alpha Centauri, Kepler-186)
+      SolarSystemExplorer.tsx        Interactive 3D perspective orbital explorer + astronomical fact guide (Sol, TRAPPIST-1, Alpha Centauri, Kepler-186)
       DynamicBackground.tsx          8 GPU-scaled engines + 6 animated Cyber/Sci-Fi wallpapers + Custom Wallpaper (DPR capped at 1, auto-paused)
       VirtualCursorOverlay.tsx       Zero-render GPU translate3d virtual cursor (4 styles, 4 sizes, 3 glow levels)
       XboxSystemFilesCard.tsx        Shared Xbox system-file status/import/apply card
@@ -84,8 +85,9 @@ src/
       BrowserGamesPage.tsx   Full Browser Games portal (Top 5 free web game sites) with Native Gamepad, Arrows/WASD Controller Bridge, L3+R3 Cursor & fullscreen Y menu
       EngineSetupPage.tsx    Portable emulator/FFmpeg/mpv downloader, BIOS/Xbox setup, targeted console jump
       SettingsPage.tsx       Full-screen decluttered 8-section Settings tab & Xbox Guide sub-pages (ordered most->least important) with burst-glow deep links
-    hooks/               useGamepadNavigation (real-OS webview mouse cursor, strict fullscreen game isolation, non-trapping text inputs, L3+R3 cursor, Right Stick scroll), useSystemStats, useWeather
-    utils/               uiAudio (7 432Hz songs incl. Minecraft-inspired felt piano + poly-synths + smooth fade-in + 2.5m cycling + startup boot chime + ducking), cyberWallpapers, coverArt, srtToVtt
+    hooks/               useGamepadNavigation (real-OS webview mouse cursor, strict fullscreen game isolation, non-trapping text inputs, L3+R3 cursor, Right Stick scroll, analogCameraMode), useSystemStats, useWeather
+    data/                solarSystemFacts.ts (astronomical metrics & facts for Sol, TRAPPIST-1, Alpha Centauri, Kepler-186)
+    utils/               uiAudio (10 432Hz songs + Pure Sanctuary incl. 5 Minecraft-style piano themes + shared reverb + configurable 1.0–6.0s fades), cyberWallpapers, coverArt, srtToVtt
     index.css            Console surface materials (matte, carbon, ceramic, OLED, PS3 clear glass, smoked), 1-to-1 Xbox One UI tokens, 11 palettes, custom sliders, burst-glow keyframes
 scripts/
   package-drive.ps1      External-drive packager (auto-cleans stale Setup EXEs in release/ and stages release/external-drive/)
@@ -191,7 +193,7 @@ Follow the principles in `.agents/skills/` (`UI-UX Pro Max`, `Animate by Emile K
 
 ## Release & Version-Bumping Checklist
 
-Whenever Reece's Player bumps to a new version (e.g. `0.1.0` -> `0.1.1`), **always update all of the following together in the same change** before packaging or committing:
+Whenever Reece's Player bumps to a new version (e.g. `0.1.1` -> `0.1.2`), **always update all of the following together in the same change** before packaging or committing:
 
 1. `package.json` — `"version"`
 2. `package-lock.json` — root `"version"` AND `"packages": { "": { "version": ... } }`
