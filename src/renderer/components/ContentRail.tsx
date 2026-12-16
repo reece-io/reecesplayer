@@ -112,7 +112,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
       {/* Horizontal spatial rail with generous padding so focus halo + Z-lift never clip */}
       <div
         data-console-rail="true"
-        className="flex gap-4 lg:gap-5 overflow-x-auto console-rail-scroll py-3.5 px-3 -mx-3"
+        className="console-rail-row flex overflow-x-auto console-rail-scroll py-3.5 px-3 -mx-3"
       >
         {items.map((item) => {
           const isHighlighted = activeId === item.id;
@@ -192,8 +192,8 @@ export const ContentRail: React.FC<ContentRailProps> = ({
 
               {isCover ? (
                 /* Modern PS5 / Xbox Series X Game Cover: Edge-to-Edge Art + Subtle Platform Badge + Sculptural Title */
-                <div className="relative z-10 h-full w-full p-3.5 lg:p-4 flex flex-col justify-between">
-                  <div className="flex items-start justify-between gap-2">
+                <div className="console-tile-titles relative z-10 h-full w-full p-3.5 lg:p-4 flex flex-col justify-between">
+                  <div className="console-tile-extra-meta flex items-start justify-between gap-2">
                     {item.badge ? (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#06080e]/85 border border-white/22 text-[10px] lg:text-[11px] font-bold uppercase tracking-[0.12em] text-[#F8FAFC] shadow-[0_4px_12px_rgba(0,0,0,0.7)]">
                         <span
@@ -224,8 +224,8 @@ export const ContentRail: React.FC<ContentRailProps> = ({
                 </div>
               ) : (
                 /* Rich App / Station / Media Tile: Glyph + Optional Status Pill + Clean 10-Foot Title + Single Meta Line */
-                <div className="relative z-10 h-full w-full p-4 flex flex-col justify-between">
-                  <div className="flex items-start justify-between gap-2">
+                <div className="console-tile-titles relative z-10 h-full w-full p-4 flex flex-col justify-between">
+                  <div className="console-tile-extra-meta flex items-start justify-between gap-2">
                     {item.glyph ? (
                       <div className="h-11 w-11 rounded-xl bg-white/[0.09] border border-white/[0.15] flex items-center justify-center shrink-0">
                         {item.glyph}
@@ -266,7 +266,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
                       {item.title}
                     </div>
                     {compactMeta && (
-                      <div className="text-xs lg:text-[13px] text-slate-200/90 truncate mt-0.5 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+                      <div className="console-tile-extra-meta text-xs lg:text-[13px] text-slate-200/90 truncate mt-0.5 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
                         {compactMeta}
                       </div>
                     )}

@@ -7,6 +7,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { path7za } from '7zip-bin';
 import {
+  ConsoleBiosStatus,
   ConsolePlatform,
   ControllerDbStatus,
   EmulatorInfo,
@@ -800,6 +801,7 @@ export class EmulatorManager {
     vcRedist: VcRedistStatus;
     controllerDb: ControllerDbStatus;
     xbox: XboxSystemStatus;
+    bios: ConsoleBiosStatus;
   }> {
     const platforms: ConsolePlatform[] = ['ps2', 'ps1', 'gamecube', 'atari', 'xbox'];
     const emulators = platforms.map((p) => this.getEmulatorStatus(p));
@@ -810,7 +812,25 @@ export class EmulatorManager {
     const vcRedist = await this.checkVcRedist();
     const controllerDb = this.getControllerDbStatus();
     const xbox = this.getXboxSystemStatus();
-    return { emulators, mediaRuntimes, vcRedist, controllerDb, xbox };
+    const ps1Dir = this.resolveConsoleBiosDir(
+      'ps1',
+      path.join(this.runtimesDir, 'duckstation'),
+      null,
+      false
+    );
+    const ps2Dir = this.resolveConsoleBiosDir(
+      'ps2',
+      path.join(this.runtimesDir, 'pcsx2'),
+      null,
+      false
+    );
+    const bios: ConsoleBiosStatus = {
+      ps1Ready: Boolean(ps1Dir && dirHasBiosFiles(ps1Dir)),
+      ps2Ready: Boolean(ps2Dir && dirHasBiosFiles(ps2Dir)),
+      ps1Dir,
+      ps2Dir,
+    };
+    return { emulators, mediaRuntimes, vcRedist, controllerDb, xbox, bios };
   }
 
   private fetchText(url: string, redirects = 0): Promise<string> {
@@ -821,7 +841,7 @@ export class EmulatorManager {
         url,
         {
           headers: {
-            'User-Agent': 'ReecesPlayer-Hub/0.0.9',
+            'User-Agent': 'ReecesPlayer-Hub/0.1.0',
             Accept: 'application/vnd.github+json, text/html, */*',
           },
         },
@@ -864,7 +884,7 @@ export class EmulatorManager {
       const lib = url.startsWith('https') ? https : http;
       const req = lib.get(
         url,
-        { headers: { 'User-Agent': 'ReecesPlayer-Hub/0.0.9' } },
+        { headers: { 'User-Agent': 'ReecesPlayer-Hub/0.1.0' } },
         (res) => {
           if (
             res.statusCode &&
@@ -939,7 +959,7 @@ export class EmulatorManager {
         url,
         {
           method: 'HEAD',
-          headers: { 'User-Agent': 'ReecesPlayer-Hub/0.0.9' },
+          headers: { 'User-Agent': 'ReecesPlayer-Hub/0.1.0' },
         },
         (res) => {
           res.resume();

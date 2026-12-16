@@ -4,6 +4,30 @@ All notable changes to **Reece's Player** are documented in this file.
 
 ---
 
+## [0.1.0] — 2026-12-16
+
+### Pass 1 — Spatial Navigation Overhaul, Sticky Spacious Settings, Slider Fixes & Console Quick Setup
+- **Nearest-Row Spatial Controller Navigation (`useGamepadNavigation.ts`):** Rebalanced `findNextFocus` so vertical row/band proximity takes precedence over strict X-axis alignment—stopping `Up` / `Down` from skipping nearby offset tiles or buttons.
+- **Sticky Settings Sidebar, Spacious Rework & Quick Setup (`SettingsPage.tsx`, `XboxGuideOverlay.tsx`, `index.css`):** Anchored the Settings category rail (`position: sticky`), enlarged section headings and panel breathing room for 10-foot TV legibility, and added a 4-step **Console Quick Setup** wizard (Profile, ROM & Media Folders, Emulator & BIOS Status, Appearance Preview).
+- **Working Sliders & Extra UI Customization (`DynamicBackground.tsx`, `App.tsx`, `types.ts`, `defaults.ts`, `configStore.ts`, `ContentRail.tsx`, `ConsoleTopBar.tsx`):** Wired **Background Brightness**, **Background Soft Blur**, and **Focus Glow Strength** sliders to live CSS/canvas filter variables across all background modes, and added persisted **Tile Density**, **Focus Scale Pop**, **Tile Titles Mode**, and **Top Bar Style** controls.
+
+### Pass 2 — Realistic Solar Systems with Orbit Trackers, Xbox-Style Stream Portal & Subtle DRM Notice
+- **Physically Shaded Planets & Scale / Orbit Trackers (`SolarSystemBackground.tsx`, `DynamicBackground.tsx`, `SettingsPage.tsx`):** Replaced flat curved planet arc strokes with layered radial illumination, gas-giant zone gradients, soft seeded cloud/terrain wisps, day/night terminators, Fresnel rims, Cassini-gapped rings, orbital paths, degree reticles, and an AU scale telemetry bar controlled by persisted `showSolarOrbitTrackers`.
+- **Windowed Stream Portal & Xbox Built-In Browser Controls (`StreamPortalPage.tsx`, `useGamepadNavigation.ts`, `ConsoleActionBar.tsx`, `XboxGuideOverlay.tsx`, `App.tsx`):** Ensured Stream Portal always starts windowed (`streamFullscreen = false`) defaulting to **Custom Site #1** (`bookmarks[0]`). Bound `B` to **Browser Back** (`webview.goBack()` + `keepVirtualCursorOnBack`) without leaving Stream Portal or fullscreen, `Y` to in-page **Search**, and `Menu` to the **Sites & Controls** drawer, with clean fullscreen exit from the floating controls pill or top of Xbox Guide.
+- **Compact Dismissible DRM Notice & External Browser Launch (`StreamPortalPage.tsx`, `main.ts`, `preload.ts`, `types.ts`):** Moved Widevine DRM guidance into a compact, permanently dismissible footer notice inside the Sites & Controls drawer with one-click **Open in External Browser (Full DRM)** (`stream:openExternalUrl`).
+
+### Pass 3 — Retro Vault Get Games Downloader, Automatic Cover Fetcher, Catalogue & In-Game Xbox Guide
+- **Glowing "Get Games" Direct-to-ROM Downloader (`RetroVaultPage.tsx`, `libraryManager.ts`, `main.ts`, `preload.ts`, `index.css`):** Added `.retro-get-games-btn` and a controller-navigable **Get Games Modal** (`data-nav-overlay="true"`) with console selector, destination folder display, strict `http://`/`https://` URL + redirect validation, filename sanitization, live progress bar with **Cancel Download**, and automatic ROM rescan on finish.
+- **"Update Titles" Libretro Cover-Art Fetcher & Installed "Catalogue" (`RetroVaultPage.tsx`, `GameCard.tsx`, `libraryManager.ts`, `configStore.ts`, `pathSecurity.ts`):** Added automatic box-art matching from Libretro Thumbnails `Named_Boxarts` cached per-profile in `configStore.getCoversDir()`, preserved across `scanRoms()`, plus a dedicated **Catalogue** section with sort modes (`A–Z`, `Recently Played`, `Platform`), console filter pills, and card playtime badges.
+- **Global Xbox Guide During Gameplay (`libraryManager.ts`, `main.ts`, `useGamepadNavigation.ts`, `XboxGuideOverlay.tsx`, `App.tsx`):** Tracked running emulator PIDs with `setBackgroundThrottling(false)`, global `Shift+Tab` / `Alt+Home` shortcuts, and background Xbox Guide button (`16`) polling (ignoring in-game pad inputs while unfocused), surfacing a top-of-Guide **Now Playing** card with **Resume Game**, **Minimize Game** (`SW_MINIMIZE`), and **Close Game Entirely** (`taskkill /T /F`).
+
+### Pass 4 — Reworked Blended Console Music, 3 New Minecraft-Style Themes & v0.1.0 Release Sync
+- **Warm Living-Room Reverb Bus & Dual-Deck Crossfades (`uiAudio.ts`):** Added a shared 2.6-second synthetic stereo `ConvolverNode` reverb + warm stereo delay bus and per-deck overlapping crossfade architecture (`~1.65s` smooth fade-out into reverb tails overlapping `~2.4s` fade-in) across track switches, music cycling, and audio ducking recovery—eliminating abrupt cuts or silent gaps.
+- **3 New Pure-432Hz Minecraft-Style Soundtracks (`uiAudio.ts`, `types.ts`, `SettingsPage.tsx`):** Composed **Pixel Hearth** (slow rubato solo felt piano + bowed cello), **Cloudy Overworld** (uplifting Maj7 felt piano, wooden marimba echoes & sky strings), and **Lantern Valley** (twilight felt piano & acoustic harp duet with warm low cello & chimes), expanding `CYCLABLE_BUILT_IN_TRACKS` to all 10 musical console tracks alongside **432Hz Pure Sanctuary**.
+- **v0.1.0 Version & Documentation Alignment:** Synced `0.1.0` / `v0.1.0` across `package.json`, `package-lock.json`, `emulatorManager.ts`, `App.tsx`, `HomePage.tsx`, `scripts/installer-template/`, `docs/EXTERNAL-DRIVE-SETUP.md`, `AGENTS.md`, `README.md`, and `CHANGELOG.md`.
+
+---
+
 ## [0.0.9] — 2026-12-16
 
 ### Pass 1 — Real-Mouse Webview Cursor, Strict Fullscreen Game Isolation, Text-Field Focus Trap Fix & Control Audit

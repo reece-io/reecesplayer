@@ -25,7 +25,7 @@ const CONTEXT_ACTION_BY_TAB: Record<NavTab, ContextHint> = {
   home: { glyph: 'Y', label: 'Quick Search', action: 'search' },
   vault: { glyph: 'Y', label: 'Filter Library', action: 'search' },
   media: { glyph: 'DPAD', label: 'Seek ±10s' },
-  stream: { glyph: 'Y', label: 'Sites & Controls', action: 'search' },
+  stream: { glyph: 'Y', label: 'Search Site', action: 'search' },
   games: { glyph: 'Y', label: 'Games & Controls', action: 'search' },
   setup: { glyph: 'A', label: 'Install Engine' },
   settings: { glyph: 'DPAD', label: 'Adjust Controls' },
@@ -46,6 +46,8 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
 
   const backLabel = overlayOpen
     ? 'Close'
+    : activeTab === 'stream'
+    ? 'Browser Back'
     : virtualCursorEnabled
     ? 'Exit Cursor'
     : activeTab === 'setup'
@@ -156,7 +158,7 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
           className="hidden lg:flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-200 font-semibold shrink-0"
         >
           <XboxButtonGlyph button="MENU" size="sm" />
-          <span>Quick Panel</span>
+          <span>{activeTab === 'stream' && !overlayOpen ? 'Sites & Controls' : 'Quick Panel'}</span>
         </button>
       </div>
     </footer>

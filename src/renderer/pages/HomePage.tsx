@@ -1039,7 +1039,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   }
 
-  // Full-App Animated Living-Room Console Home Hub (v0.0.9)
+  // Full-App Animated Living-Room Console Home Hub (v0.1.0)
   const handleTileSelect = (tile: RailTileItem) => {
     actionMap.get(tile.id)?.();
   };

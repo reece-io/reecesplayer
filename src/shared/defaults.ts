@@ -145,7 +145,12 @@ export const DEFAULT_APPEARANCE_SETTINGS: Pick<
   AppSettings,
   | 'themeAccent'
   | 'focusGlow'
+  | 'focusGlowStrength'
   | 'tileCorners'
+  | 'tileDensity'
+  | 'focusScalePop'
+  | 'tileTitlesMode'
+  | 'topBarStyle'
   | 'glassStyle'
   | 'surfaceMaterial'
   | 'shadowDepth'
@@ -157,6 +162,7 @@ export const DEFAULT_APPEARANCE_SETTINGS: Pick<
   | 'showSplashScreen'
   | 'backgroundPreset'
   | 'solarSystemId'
+  | 'showSolarOrbitTrackers'
   | 'customWallpaperPath'
   | 'customWallpaperType'
   | 'backgroundBlur'
@@ -165,7 +171,12 @@ export const DEFAULT_APPEARANCE_SETTINGS: Pick<
 > = {
   themeAccent: 'console-ice',
   focusGlow: 'balanced',
+  focusGlowStrength: 60,
   tileCorners: 'rounded',
+  tileDensity: 'balanced',
+  focusScalePop: 'console',
+  tileTitlesMode: 'always',
+  topBarStyle: 'full-width',
   glassStyle: 'smoked',
   surfaceMaterial: 'smoked-glass',
   shadowDepth: 'console',
@@ -177,6 +188,7 @@ export const DEFAULT_APPEARANCE_SETTINGS: Pick<
   showSplashScreen: true,
   backgroundPreset: 'silk-ribbons',
   solarSystemId: 'sol',
+  showSolarOrbitTrackers: true,
   customWallpaperPath: null,
   customWallpaperType: null,
   backgroundBlur: HARDWARE_PROFILES[DEFAULT_HARDWARE_TIER].recommendedBlur,
@@ -203,7 +215,13 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     weatherUnit: overrides?.weatherUnit ?? 'C',
     themeAccent: overrides?.themeAccent ?? DEFAULT_APPEARANCE_SETTINGS.themeAccent,
     focusGlow: overrides?.focusGlow ?? DEFAULT_APPEARANCE_SETTINGS.focusGlow,
+    focusGlowStrength:
+      overrides?.focusGlowStrength ?? DEFAULT_APPEARANCE_SETTINGS.focusGlowStrength,
     tileCorners: overrides?.tileCorners ?? DEFAULT_APPEARANCE_SETTINGS.tileCorners,
+    tileDensity: overrides?.tileDensity ?? DEFAULT_APPEARANCE_SETTINGS.tileDensity,
+    focusScalePop: overrides?.focusScalePop ?? DEFAULT_APPEARANCE_SETTINGS.focusScalePop,
+    tileTitlesMode: overrides?.tileTitlesMode ?? DEFAULT_APPEARANCE_SETTINGS.tileTitlesMode,
+    topBarStyle: overrides?.topBarStyle ?? DEFAULT_APPEARANCE_SETTINGS.topBarStyle,
     glassStyle: overrides?.glassStyle ?? DEFAULT_APPEARANCE_SETTINGS.glassStyle,
     surfaceMaterial: overrides?.surfaceMaterial ?? DEFAULT_APPEARANCE_SETTINGS.surfaceMaterial,
     shadowDepth: overrides?.shadowDepth ?? DEFAULT_APPEARANCE_SETTINGS.shadowDepth,
@@ -219,6 +237,8 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     preferExternalMpv: overrides?.preferExternalMpv ?? false,
     backgroundPreset: overrides?.backgroundPreset ?? DEFAULT_APPEARANCE_SETTINGS.backgroundPreset,
     solarSystemId: overrides?.solarSystemId ?? DEFAULT_APPEARANCE_SETTINGS.solarSystemId,
+    showSolarOrbitTrackers:
+      overrides?.showSolarOrbitTrackers ?? DEFAULT_APPEARANCE_SETTINGS.showSolarOrbitTrackers,
     customWallpaperPath:
       overrides?.customWallpaperPath ?? DEFAULT_APPEARANCE_SETTINGS.customWallpaperPath,
     customWallpaperType:

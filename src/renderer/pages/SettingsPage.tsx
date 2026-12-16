@@ -10,6 +10,7 @@ import {
   CloudSun,
   Compass,
   Cpu,
+  Download,
   EyeOff,
   Film,
   FolderOpen,
@@ -52,6 +53,7 @@ import {
   Trash2,
   Tv,
   Volume2,
+  Wrench,
   X,
   Zap,
 } from 'lucide-react';
@@ -60,10 +62,15 @@ import {
   AppSettings,
   BuiltInMusicTrackId,
   ClockFormat,
+  ConsoleBiosStatus,
   ConsolePlatform,
+  EmulatorInfo,
+  EmulatorInstallProgress,
   FlushMissingRomsResult,
   FocusGlowIntensity,
+  FocusScalePop,
   FullscreenSettings,
+  GameRom,
   HardwareProfileId,
   HardwareTierId,
   MusicLibrarySettings,
@@ -74,6 +81,9 @@ import {
   ThemeAccent,
   TileBorderStyle,
   TileCornerStyle,
+  TileDensity,
+  TileTitlesMode,
+  TopBarStyle,
   UiScaleMode,
   VirtualCursorGlow,
   VirtualCursorSize,
@@ -86,7 +96,10 @@ import {
   HARDWARE_PROFILES,
   HARDWARE_TIER_ORDER,
 } from '@shared/defaults';
-import { GamepadLiveState } from '../hooks/useGamepadNavigation';
+import {
+  GamepadLiveState,
+  getConnectedControllerIds,
+} from '../hooks/useGamepadNavigation';
 import { useSystemStats } from '../hooks/useSystemStats';
 import { AmbientMood, BUILT_IN_MUSIC_TRACKS, uiAudio } from '../utils/uiAudio';
 import { CYBER_WALLPAPERS } from '../utils/cyberWallpapers';
@@ -100,6 +113,7 @@ import { ControllerProfileSyncButton } from '../components/ControllerProfileSync
 export type SettingsSectionId =
   | 'appearance'
   | 'audio'
+  | 'quick-setup'
   | 'controller'
   | 'fullscreen'
   | 'libraries'
@@ -119,9 +133,14 @@ export type SettingsTargetId =
   | 'glass-surface'
   | 'focus-glow'
   | 'tile-corners'
+  | 'tile-density'
+  | 'focus-scale'
+  | 'tile-titles'
+  | 'topbar-style'
   | 'ui-scale'
   | 'animation-intensity'
   | 'topbar-widgets'
+  | 'quick-setup-wizard'
   | 'fullscreen-mode'
   | 'fullscreen-launch'
   | 'fullscreen-cursor'
@@ -160,6 +179,11 @@ interface SettingsPageProps {
   effectiveHardwareTier: HardwareTierId;
   gamepadState: GamepadLiveState;
   xboxStatus: XboxSystemStatus | null;
+  biosStatus?: ConsoleBiosStatus | null;
+  emulators?: EmulatorInfo[];
+  games?: GameRom[];
+  installProgress?: EmulatorInstallProgress | null;
+  scanningRoms?: boolean;
   indexedGamesCount: number;
   isFullscreen?: boolean;
   appVersion: string;
@@ -174,6 +198,7 @@ interface SettingsPageProps {
   onToggleAdBlock: (enabled: boolean) => Promise<void>;
   onToggleFullscreen?: () => Promise<void> | void;
   onFlushMissingRoms: () => Promise<FlushMissingRomsResult>;
+  onScanRoms?: (platform?: ConsolePlatform) => Promise<void> | void;
   onRefreshStatuses: () => Promise<void>;
   registerBackHandler?: (handler: (() => boolean) | null) => void;
   onMinimizeWindow?: () => void;
@@ -289,10 +314,89 @@ const BG_PRESETS: Array<{
   },
 ];
 
-const FOCUS_GLOW_OPTIONS: Array<{ id: FocusGlowIntensity; label: string; hint: string }> = [
-  { id: 'subtle', label: 'Subtle', hint: 'Crisp rim' },
-  { id: 'balanced', label: 'Balanced', hint: 'Default glow' },
-  { id: 'vivid', label: 'Vivid', hint: 'Bright aura' },
+const FOCUS_GLOW_OPTIONS: Array<{
+  id: FocusGlowIntensity;
+  label: string;
+  hint: string;
+  strength: number;
+}> = [
+  { id: 'subtle', label: 'Subtle', hint: '25% crisp rim', strength: 25 },
+  { id: 'balanced', label: 'Balanced', hint: '60% default halo', strength: 60 },
+  { id: 'vivid', label: 'Vivid', hint: '100% bright aura', strength: 100 },
+];
+
+const TILE_DENSITY_OPTIONS: Array<{ id: TileDensity; label: string; hint: string }> = [
+  { id: 'cozy', label: 'Cozy', hint: 'Fit more tiles on screen' },
+  { id: 'balanced', label: 'Balanced', hint: 'Default console spacing' },
+  { id: 'spacious', label: 'Spacious', hint: 'Extra breathing room' },
+];
+
+const FOCUS_SCALE_OPTIONS: Array<{ id: FocusScalePop; label: string; hint: string }> = [
+  { id: 'none', label: 'No Pop', hint: 'Stay flat on focus' },
+  { id: 'subtle', label: 'Subtle', hint: 'Gentle 1.02x lift' },
+  { id: 'console', label: 'Console', hint: 'Crisp 1.05x Z-pop' },
+];
+
+const TILE_TITLES_OPTIONS: Array<{ id: TileTitlesMode; label: string; hint: string }> = [
+  { id: 'always', label: 'Always Visible', hint: 'Titles & status badges' },
+  { id: 'on-focus', label: 'Reveal on Focus', hint: 'Pure cover art when idle' },
+  { id: 'minimal', label: 'Minimal Titles', hint: 'Clean title, hide extra pills' },
+];
+
+const TOPBAR_STYLE_OPTIONS: Array<{ id: TopBarStyle; label: string; hint: string }> = [
+  { id: 'full-width', label: 'Full-Width Bar', hint: 'Docked edge-to-edge header' },
+  { id: 'floating', label: 'Floating Dock', hint: 'Rounded suspended glass pill' },
+  { id: 'minimal', label: 'Minimal Ribbon', hint: 'Clean tabs, clock & window only' },
+];
+
+const QUICK_SETUP_CONSOLES: Array<{
+  id: ConsolePlatform;
+  label: string;
+  short: string;
+  emulatorTitle: string;
+  biosMode: 'ps2' | 'ps1' | 'xbox' | 'none';
+  romsHint: string;
+}> = [
+  {
+    id: 'ps2',
+    label: 'PlayStation 2',
+    short: 'PS2',
+    emulatorTitle: 'PCSX2',
+    biosMode: 'ps2',
+    romsHint: '.iso, .chd, .cso',
+  },
+  {
+    id: 'ps1',
+    label: 'PlayStation 1',
+    short: 'PS1',
+    emulatorTitle: 'DuckStation',
+    biosMode: 'ps1',
+    romsHint: '.chd, .cue/.bin, .pbp',
+  },
+  {
+    id: 'gamecube',
+    label: 'GameCube / Wii',
+    short: 'GC / WII',
+    emulatorTitle: 'Dolphin',
+    biosMode: 'none',
+    romsHint: '.rvz, .iso, .gcm, .wbfs',
+  },
+  {
+    id: 'atari',
+    label: 'Atari 2600',
+    short: 'ATARI',
+    emulatorTitle: 'Stella',
+    biosMode: 'none',
+    romsHint: '.a26, .bin, .rom, .zip',
+  },
+  {
+    id: 'xbox',
+    label: 'Original Xbox',
+    short: 'XBOX',
+    emulatorTitle: 'xemu',
+    biosMode: 'xbox',
+    romsHint: '.iso, .xiso, .cso, .cci',
+  },
 ];
 
 const TILE_CORNER_OPTIONS: Array<{ id: TileCornerStyle; label: string; hint: string }> = [
@@ -464,19 +568,19 @@ const SectionPanel: React.FC<SectionPanelProps> = ({
   return (
     <section
       data-setting-id={settingId}
-      className={`glass-panel p-6 space-y-4 ${isHighlighted ? 'settings-deep-link-burst' : ''}`}
+      className={`glass-panel p-6 lg:p-7 space-y-5 ${isHighlighted ? 'settings-deep-link-burst' : ''}`}
     >
-      <div className="settings-panel-header flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3.5 min-w-0">
-          <div className="settings-icon-badge h-11 w-11 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+      <div className="settings-panel-header flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-4 min-w-0">
+          <div className="settings-icon-badge h-12 w-12 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
             {icon}
           </div>
           <div className="min-w-0">
-            <h3 className="text-base lg:text-lg font-extrabold text-[#F8FAFC] leading-snug">
+            <h3 className="text-xl lg:text-2xl font-extrabold tracking-tight text-[#F8FAFC] leading-snug">
               {title}
             </h3>
             {subtitle && (
-              <p className="text-xs lg:text-sm text-slate-300/90 mt-0.5 leading-relaxed">
+              <p className="text-sm lg:text-[15px] text-slate-300/90 mt-1 leading-relaxed">
                 {subtitle}
               </p>
             )}
@@ -495,6 +599,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   effectiveHardwareTier,
   gamepadState,
   xboxStatus,
+  biosStatus = null,
+  emulators = [],
+  games = [],
+  installProgress = null,
+  scanningRoms = false,
   indexedGamesCount,
   isFullscreen = false,
   appVersion,
@@ -509,6 +618,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onToggleAdBlock,
   onToggleFullscreen,
   onFlushMissingRoms,
+  onScanRoms,
   onRefreshStatuses,
   registerBackHandler,
   onMinimizeWindow,
@@ -682,6 +792,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [flushingRoms, setFlushingRoms] = useState(false);
   const [flushResultMsg, setFlushResultMsg] = useState<string | null>(null);
 
+  // Quick Setup Console Wizard state
+  const [quickConsole, setQuickConsole] = useState<ConsolePlatform>('ps2');
+  const [quickBusy, setQuickBusy] = useState<'install' | 'controller' | 'scan' | null>(null);
+  const [quickNotice, setQuickNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
   // Console-native B navigation: if inside right sub-page pane, B steps cleanly back to category list
   useEffect(() => {
     if (!registerBackHandler || embeddedSection) return;
@@ -748,6 +863,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         ? 'Muted in Classic Mode'
         : `${settings.ambientAudioEnabled ? 'Music ON' : 'Music OFF'} · ${Math.round(settings.audioVolume * 100)}%`,
       icon: Volume2,
+    },
+    {
+      id: 'quick-setup',
+      label: 'Quick Setup',
+      subtitle: `${emulators.filter((e) => e.installed).length}/5 Consoles · Step-by-step wizard`,
+      icon: Wrench,
     },
     {
       id: 'controller',
@@ -972,12 +1093,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           : 'flex flex-col lg:flex-row gap-6 pb-10 min-h-full'
       }
     >
-      {/* Left Console Category Navigation Rail (hidden when embedded inside Xbox Guide Menu) */}
+      {/* Sticky Console Category Navigation Rail (hidden when embedded inside Xbox Guide Menu) */}
       {!embeddedSection && (
         <aside
           ref={categoryListRef}
           aria-label="Settings Categories"
-          className="lg:w-72 xl:w-80 shrink-0 space-y-4"
+          className="lg:w-72 xl:w-80 shrink-0 space-y-4 lg:sticky lg:top-5 lg:self-start lg:max-h-[calc(100vh-9.5rem)] lg:overflow-y-auto console-rail-scroll pr-1"
         >
           <div className="glass-panel p-5">
             <AnimatedHeading
@@ -1402,6 +1523,35 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       );
                     })}
                   </div>
+
+                  <div className="mt-4 pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div className="text-sm font-bold text-[#F8FAFC]">
+                        Scale &amp; Orbit Trackers
+                      </div>
+                      <p className="text-xs text-slate-400">
+                        Display orbital paths, live AU planet positions, degree reticles, and the
+                        scale telemetry bar over Real Solar Systems.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playConfirm();
+                        void onUpdateSettings({
+                          showSolarOrbitTrackers: !(settings.showSolarOrbitTrackers !== false),
+                        });
+                      }}
+                      className={`console-btn px-5 py-2.5 rounded-xl text-xs font-extrabold border ${
+                        settings.showSolarOrbitTrackers !== false
+                          ? 'bg-[#F8FAFC] text-slate-950 border-white'
+                          : 'bg-[#07090e]/60 text-slate-300 border-white/15'
+                      }`}
+                    >
+                      {settings.showSolarOrbitTrackers !== false ? 'Trackers On' : 'Trackers Off'}
+                    </button>
+                  </div>
                 </SectionPanel>
 
                 {/* 2b. Free Cyber & Sci-Fi Wallpapers (4K Crisp Offline Scenes) */}
@@ -1593,26 +1743,194 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 4. Focus Glow Intensity */}
+                {/* 4. Focus Glow Intensity + Fine-Grained Strength Slider */}
                 <SectionPanel
                   settingId="focus-glow"
                   title="Focus Glow Intensity"
-                  subtitle="Adjust how bright the highlight ring glows around your currently selected button or game cover."
+                  subtitle="Control how bright the outer highlight halo glows around your currently selected button, menu row, or game cover."
                   icon={<Sun className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
                 >
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      {FOCUS_GLOW_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playNavHorizontal();
+                            void onUpdateSettings({
+                              focusGlow: opt.id,
+                              focusGlowStrength: opt.strength,
+                            });
+                          }}
+                          className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                            settings.focusGlow === opt.id
+                              ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                              : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                          }`}
+                        >
+                          <div className="text-sm font-bold">{opt.label}</div>
+                          <div className="text-xs text-slate-400">{opt.hint}</div>
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-[#07090e]/55 border border-white/12">
+                      <div>
+                        <div className="text-sm font-bold text-[#F8FAFC]">
+                          Focus Glow Strength
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          Fine-tune exact outer glow spread &amp; halo intensity
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <ConsoleSlider
+                          ariaLabel="Focus Glow Strength"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={
+                            typeof settings.focusGlowStrength === 'number'
+                              ? settings.focusGlowStrength
+                              : settings.focusGlow === 'subtle'
+                              ? 25
+                              : settings.focusGlow === 'vivid'
+                              ? 100
+                              : 60
+                          }
+                          onChange={(val) =>
+                            void onUpdateSettings({ focusGlowStrength: val })
+                          }
+                          className="w-48 sm:w-56"
+                        />
+                        <span className="glass-pill px-3 py-1 rounded-xl text-sm font-mono font-extrabold text-[#F8FAFC] w-16 text-center">
+                          {typeof settings.focusGlowStrength === 'number'
+                            ? settings.focusGlowStrength
+                            : settings.focusGlow === 'subtle'
+                            ? 25
+                            : settings.focusGlow === 'vivid'
+                            ? 100
+                            : 60}
+                          %
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </SectionPanel>
+
+                {/* 5. Extra UI Layout & Focus Options */}
+                <SectionPanel
+                  settingId="tile-density"
+                  title="Tile Density & Spacing"
+                  subtitle="Choose how tightly or spaciously game covers and media tiles sit inside horizontal Home shelves."
+                  icon={<LayoutGrid className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {FOCUS_GLOW_OPTIONS.map((opt) => (
+                    {TILE_DENSITY_OPTIONS.map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
                         data-nav-item
                         onClick={() => {
                           uiAudio.playNavHorizontal();
-                          void onUpdateSettings({ focusGlow: opt.id });
+                          void onUpdateSettings({ tileDensity: opt.id });
                         }}
                         className={`console-btn text-left px-4 py-3 rounded-2xl border ${
-                          settings.focusGlow === opt.id
+                          (settings.tileDensity || 'balanced') === opt.id
+                            ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                            : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="text-sm font-bold">{opt.label}</div>
+                        <div className="text-xs text-slate-400">{opt.hint}</div>
+                      </button>
+                    ))}
+                  </div>
+                </SectionPanel>
+
+                <SectionPanel
+                  settingId="focus-scale"
+                  title="Focus Scale Pop"
+                  subtitle="Control how noticeably focused tiles and buttons zoom forward toward you on highlight."
+                  icon={<Maximize2 className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {FOCUS_SCALE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playNavHorizontal();
+                          void onUpdateSettings({ focusScalePop: opt.id });
+                        }}
+                        className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                          (settings.focusScalePop || 'console') === opt.id
+                            ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                            : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="text-sm font-bold">{opt.label}</div>
+                        <div className="text-xs text-slate-400">{opt.hint}</div>
+                      </button>
+                    ))}
+                  </div>
+                </SectionPanel>
+
+                <SectionPanel
+                  settingId="tile-titles"
+                  title="Show Tile Titles & Badges"
+                  subtitle="Show full titles and status badges at all times, reveal titles only on focus for pure cover art, or keep badges minimal."
+                  icon={<Tv className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {TILE_TITLES_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playNavHorizontal();
+                          void onUpdateSettings({ tileTitlesMode: opt.id });
+                        }}
+                        className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                          (settings.tileTitlesMode || 'always') === opt.id
+                            ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                            : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="text-sm font-bold">{opt.label}</div>
+                        <div className="text-xs text-slate-400">{opt.hint}</div>
+                      </button>
+                    ))}
+                  </div>
+                </SectionPanel>
+
+                <SectionPanel
+                  settingId="topbar-style"
+                  title="Top Bar Style"
+                  subtitle="Switch between a full-width console header, a floating suspended glass bar, or a stripped-down minimal navigation ribbon."
+                  icon={<Monitor className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {TOPBAR_STYLE_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playNavHorizontal();
+                          void onUpdateSettings({ topBarStyle: opt.id });
+                        }}
+                        className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                          (settings.topBarStyle || 'full-width') === opt.id
                             ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
                             : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
                         }`}
@@ -2320,8 +2638,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           <span>Cycle Through All Menu Music</span>
                         </div>
                         <div className="text-xs text-slate-400">
-                          Automatically crossfades smoothly every ~2.5 minutes across all 7 musical
-                          built-in soundtracks{musicLib.tracks.length > 0 ? ` + ${musicLib.tracks.length} local tracks` : ''} (skips continuous ambient drone).
+                          Automatically crossfades seamlessly every ~2.5 minutes across all 10 musical
+                          built-in soundtracks{musicLib.tracks.length > 0 ? ` + ${musicLib.tracks.length} local tracks` : ''} through a warm reverb bus.
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -2365,7 +2683,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <SectionPanel
                   settingId="music-soundtracks"
                   title="Built-In Console Soundtracks"
-                  subtitle="7 peaceful, uplifting multi-instrument compositions — including Minecraft-inspired felt piano & lush poly-synths — plus Pure 432Hz Sanctuary."
+                  subtitle="10 peaceful, uplifting 432Hz multi-instrument & Minecraft-style felt piano themes — blended smoothly through warm studio reverb — plus Pure 432Hz Sanctuary."
                   icon={<Sparkles className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
                 >
@@ -2770,6 +3088,456 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </SectionPanel>
               </>
             )}
+
+            {/* ============================================================
+                SUB-PAGE: CONSOLE QUICK SETUP WIZARD
+               ============================================================ */}
+            {activeSection === 'quick-setup' &&
+              (() => {
+                const consoleMeta =
+                  QUICK_SETUP_CONSOLES.find((c) => c.id === quickConsole) ??
+                  QUICK_SETUP_CONSOLES[0];
+                const activeEmu = emulators.find((e) => e.id === quickConsole) ?? null;
+                const consoleGamesCount = games.filter((g) => g.platform === quickConsole).length;
+                const romDir = settings.romDirectories[quickConsole] || 'Default roms folder';
+
+                const isEmuReady = Boolean(activeEmu?.installed);
+                const isBiosReady =
+                  consoleMeta.biosMode === 'none'
+                    ? true
+                    : consoleMeta.biosMode === 'xbox'
+                    ? Boolean(
+                        xboxStatus?.mcpx.ready && xboxStatus?.bios.ready && xboxStatus?.hdd.ready
+                      )
+                    : consoleMeta.biosMode === 'ps1'
+                    ? Boolean(biosStatus?.ps1Ready)
+                    : Boolean(biosStatus?.ps2Ready);
+                const isControllerReady = Boolean(activeEmu?.controllerConfigured);
+                const isRomsReady = consoleGamesCount > 0;
+
+                const readyChecks = [isEmuReady, isBiosReady, isControllerReady, isRomsReady];
+                const remainingCount = readyChecks.filter((ok) => !ok).length;
+                const allReady = remainingCount === 0;
+
+                const checkConsoleReadiness = (platformId: ConsolePlatform): boolean => {
+                  const m = QUICK_SETUP_CONSOLES.find((c) => c.id === platformId);
+                  const e = emulators.find((em) => em.id === platformId);
+                  if (!m || !e?.installed || !e.controllerConfigured) return false;
+                  if (m.biosMode === 'ps1' && !biosStatus?.ps1Ready) return false;
+                  if (m.biosMode === 'ps2' && !biosStatus?.ps2Ready) return false;
+                  if (
+                    m.biosMode === 'xbox' &&
+                    (!xboxStatus?.mcpx.ready || !xboxStatus?.bios.ready || !xboxStatus?.hdd.ready)
+                  ) {
+                    return false;
+                  }
+                  return games.some((g) => g.platform === platformId);
+                };
+
+                const runQuickInstallEmulator = async () => {
+                  setQuickBusy('install');
+                  setQuickNotice(null);
+                  try {
+                    const res = await window.electronAPI.emulators.installOne(quickConsole);
+                    setQuickNotice({ ok: res.success, text: res.message });
+                    await onRefreshStatuses();
+                  } catch (err) {
+                    setQuickNotice({
+                      ok: false,
+                      text: `Failed to install ${consoleMeta.emulatorTitle}: ${String(err)}`,
+                    });
+                  } finally {
+                    setQuickBusy(null);
+                  }
+                };
+
+                const runQuickSyncController = async () => {
+                  setQuickBusy('controller');
+                  setQuickNotice(null);
+                  try {
+                    const res = await window.electronAPI.emulators.syncControllerDb(
+                      getConnectedControllerIds()
+                    );
+                    setQuickNotice({ ok: res.success, text: res.message });
+                    await onRefreshStatuses();
+                  } catch (err) {
+                    setQuickNotice({
+                      ok: false,
+                      text: `Failed to sync controller profiles: ${String(err)}`,
+                    });
+                  } finally {
+                    setQuickBusy(null);
+                  }
+                };
+
+                const runQuickScanRoms = async () => {
+                  setQuickBusy('scan');
+                  setQuickNotice(null);
+                  try {
+                    if (onScanRoms) {
+                      await onScanRoms(quickConsole);
+                    } else {
+                      await window.electronAPI.library.scanRoms(quickConsole);
+                    }
+                    await onRefreshStatuses();
+                    setQuickNotice({
+                      ok: true,
+                      text: `Scanned ${consoleMeta.label} ROM folder.`,
+                    });
+                  } catch (err) {
+                    setQuickNotice({
+                      ok: false,
+                      text: `Failed to scan ROMs: ${String(err)}`,
+                    });
+                  } finally {
+                    setQuickBusy(null);
+                  }
+                };
+
+                const activeBiosPath =
+                  consoleMeta.biosMode === 'ps1'
+                    ? biosStatus?.ps1Dir || settings.ps1BiosDir || 'Not configured'
+                    : biosStatus?.ps2Dir || settings.ps2BiosDir || 'Not configured';
+
+                return (
+                  <>
+                    <div className="glass-panel p-6 lg:p-7 flex flex-wrap items-center justify-between gap-4">
+                      <AnimatedHeading
+                        as="h2"
+                        size="app"
+                        title="Console Quick Setup"
+                        icon={<Wrench className="h-7 w-7 text-slate-200" />}
+                        subtitle="Pick any console below and walk through its live 4-step readiness checklist to get playing fast."
+                        reduceMotion={reduceMotion}
+                      />
+                    </div>
+
+                    {/* 1. Console Selector Strip */}
+                    <SectionPanel
+                      settingId="quick-setup-wizard"
+                      title="Choose a Console Station"
+                      subtitle="Select which console you want to inspect and prepare right now."
+                      icon={<Gamepad2 className="h-5 w-5" />}
+                      highlightedId={highlightedSettingId}
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-5 gap-2.5">
+                        {QUICK_SETUP_CONSOLES.map((c) => {
+                          const isSelected = quickConsole === c.id;
+                          const ready = checkConsoleReadiness(c.id);
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              data-nav-item
+                              onClick={() => {
+                                uiAudio.playNavHorizontal();
+                                setQuickConsole(c.id);
+                                setQuickNotice(null);
+                              }}
+                              className={`console-btn text-left px-4 py-3 rounded-2xl border flex items-center justify-between gap-2 ${
+                                isSelected
+                                  ? 'bg-white/[0.16] border-white/45 text-[#F8FAFC]'
+                                  : 'bg-[#07090e]/55 border-white/10 text-slate-300 hover:border-white/28'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="text-sm font-extrabold truncate">{c.short}</div>
+                                <div className="text-xs text-slate-400 truncate">{c.label}</div>
+                              </div>
+                              <span
+                                className={`h-2.5 w-2.5 rounded-full shrink-0 ${
+                                  ready ? 'bg-emerald-400' : 'bg-amber-400'
+                                }`}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Overall Console Readiness Banner */}
+                      <div
+                        className={`rounded-2xl px-5 py-4 border flex flex-wrap items-center justify-between gap-3 ${
+                          allReady
+                            ? 'bg-emerald-500/14 border-emerald-400/40 text-emerald-100'
+                            : 'bg-amber-500/12 border-amber-400/35 text-amber-100'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {allReady ? (
+                            <CheckCircle2 className="h-6 w-6 text-emerald-400 shrink-0" />
+                          ) : (
+                            <AlertCircle className="h-6 w-6 text-amber-400 shrink-0" />
+                          )}
+                          <div>
+                            <div className="text-base lg:text-lg font-extrabold">
+                              {allReady
+                                ? `Ready to Play — ${consoleMeta.label} is 100% set up!`
+                                : `${remainingCount} step${remainingCount === 1 ? '' : 's'} remaining for ${consoleMeta.label}`}
+                            </div>
+                            <div className="text-xs lg:text-sm opacity-90">
+                              {allReady
+                                ? `${consoleMeta.emulatorTitle}, BIOS, controller profile, and ${consoleGamesCount} game${consoleGamesCount === 1 ? '' : 's'} are ready.`
+                                : 'Use the one-click actions below to complete each missing check.'}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="text-xs font-mono uppercase px-3 py-1 rounded-full bg-black/30 border border-white/15 shrink-0">
+                          {4 - remainingCount} / 4 Ready
+                        </span>
+                      </div>
+
+                      {quickNotice && (
+                        <div
+                          className={`rounded-2xl px-4 py-3 border text-sm flex items-center gap-2.5 ${
+                            quickNotice.ok
+                              ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-100'
+                              : 'bg-rose-500/12 border-rose-400/35 text-rose-200'
+                          }`}
+                        >
+                          {quickNotice.ok ? (
+                            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                          ) : (
+                            <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+                          )}
+                          <span>{quickNotice.text}</span>
+                        </div>
+                      )}
+                    </SectionPanel>
+
+                    {/* Step 1: Emulator Engine */}
+                    <SectionPanel
+                      settingId="quick-setup-wizard"
+                      title={`1 · Emulator Engine (${consoleMeta.emulatorTitle})`}
+                      subtitle={`Portable Windows runtime for ${consoleMeta.label} — downloaded & configured automatically inside runtimes/.`}
+                      icon={<Download className="h-5 w-5" />}
+                      highlightedId={null}
+                      action={
+                        <button
+                          type="button"
+                          data-nav-item
+                          disabled={quickBusy !== null}
+                          onClick={() => void runQuickInstallEmulator()}
+                          className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border flex items-center gap-2 ${
+                            isEmuReady
+                              ? 'glass-pill text-[#F8FAFC] hover:border-white/30'
+                              : 'bg-[#F8FAFC] border-white text-slate-950'
+                          }`}
+                        >
+                          {quickBusy === 'install' ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Download className="h-4 w-4" />
+                          )}
+                          <span>
+                            {quickBusy === 'install'
+                              ? 'Installing...'
+                              : isEmuReady
+                              ? `Reinstall / Update ${consoleMeta.emulatorTitle}`
+                              : `Install ${consoleMeta.emulatorTitle}`}
+                          </span>
+                        </button>
+                      }
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-[#07090e]/55 border border-white/10">
+                        <div className="flex items-center gap-2.5 text-sm">
+                          {isEmuReady ? (
+                            <CheckCircle2 className="h-4.5 w-4.5 text-emerald-400 shrink-0" />
+                          ) : (
+                            <AlertCircle className="h-4.5 w-4.5 text-amber-400 shrink-0" />
+                          )}
+                          <span className="font-semibold text-[#F8FAFC]">
+                            {isEmuReady
+                              ? `Installed (${activeEmu?.version || 'Portable'})`
+                              : `${consoleMeta.emulatorTitle} is not installed yet`}
+                          </span>
+                        </div>
+                        {quickBusy === 'install' && installProgress?.target === quickConsole && (
+                          <span className="text-xs font-mono text-sky-200">
+                            {installProgress.message} ({installProgress.percent}%)
+                          </span>
+                        )}
+                      </div>
+                    </SectionPanel>
+
+                    {/* Step 2: BIOS / System Files */}
+                    <SectionPanel
+                      settingId="quick-setup-wizard"
+                      title="2 · BIOS & System Files"
+                      subtitle={
+                        consoleMeta.biosMode === 'none'
+                          ? `${consoleMeta.label} runs great out of the box — no external BIOS files are needed.`
+                          : consoleMeta.biosMode === 'xbox'
+                          ? 'Original Xbox (xemu) needs MCPX Boot ROM, Flash BIOS (.bin), and xbox_hdd.qcow2.'
+                          : `Point ${consoleMeta.emulatorTitle} to your legal ${consoleMeta.label} BIOS dump folder.`
+                      }
+                      icon={<HardDrive className="h-5 w-5" />}
+                      highlightedId={null}
+                      action={
+                        consoleMeta.biosMode === 'ps1' || consoleMeta.biosMode === 'ps2' ? (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={async () => {
+                              await handlePickBiosDir(
+                                consoleMeta.biosMode as 'ps1' | 'ps2'
+                              );
+                              await onRefreshStatuses();
+                            }}
+                            className="console-btn glass-pill px-4 py-2.5 rounded-2xl text-xs lg:text-sm font-bold text-[#F8FAFC] flex items-center gap-2"
+                          >
+                            <FolderOpen className="h-4 w-4" />
+                            <span>Browse BIOS Folder</span>
+                          </button>
+                        ) : undefined
+                      }
+                    >
+                      {consoleMeta.biosMode === 'none' ? (
+                        <div className="flex items-center gap-2.5 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-400/25 text-sm text-emerald-100">
+                          <CheckCircle2 className="h-4.5 w-4.5 text-emerald-400 shrink-0" />
+                          <span>No BIOS required — ready automatically!</span>
+                        </div>
+                      ) : consoleMeta.biosMode === 'xbox' ? (
+                        <XboxSystemFilesCard
+                          xboxStatus={xboxStatus}
+                          configuredPaths={{
+                            mcpx: settings.xboxMcpxPath,
+                            bios: settings.xboxBiosPath,
+                            hdd: settings.xboxHddPath,
+                          }}
+                          variant="compact"
+                          onRefreshStatuses={onRefreshStatuses}
+                        />
+                      ) : (
+                        <div className="p-4 rounded-2xl bg-[#07090e]/55 border border-white/10 space-y-1.5">
+                          <div className="flex items-center gap-2.5 text-sm">
+                            {isBiosReady ? (
+                              <CheckCircle2 className="h-4.5 w-4.5 text-emerald-400 shrink-0" />
+                            ) : (
+                              <AlertCircle className="h-4.5 w-4.5 text-amber-400 shrink-0" />
+                            )}
+                            <span className="font-semibold text-[#F8FAFC]">
+                              {isBiosReady
+                                ? 'BIOS files detected and linked cleanly'
+                                : 'No .bin / .rom BIOS files found in the configured folder yet'}
+                            </span>
+                          </div>
+                          <div className="text-xs font-mono text-slate-400 truncate pl-7">
+                            {activeBiosPath}
+                          </div>
+                        </div>
+                      )}
+                    </SectionPanel>
+
+                    {/* Step 3: Controller Profile Sync */}
+                    <SectionPanel
+                      settingId="quick-setup-wizard"
+                      title="3 · Controller Profile & Mappings"
+                      subtitle="Sync SDL GameControllerDB mappings and Xbox pad bindings directly into your installed emulator configs."
+                      icon={<Gamepad2 className="h-5 w-5" />}
+                      highlightedId={null}
+                      action={
+                        <button
+                          type="button"
+                          data-nav-item
+                          disabled={quickBusy !== null}
+                          onClick={() => void runQuickSyncController()}
+                          className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border flex items-center gap-2 ${
+                            isControllerReady
+                              ? 'glass-pill text-[#F8FAFC] hover:border-white/30'
+                              : 'bg-[#F8FAFC] border-white text-slate-950'
+                          }`}
+                        >
+                          {quickBusy === 'controller' ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Gamepad2 className="h-4 w-4" />
+                          )}
+                          <span>Apply Controller Profile</span>
+                        </button>
+                      }
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-[#07090e]/55 border border-white/10 text-sm">
+                        <div className="flex items-center gap-2.5">
+                          {isControllerReady ? (
+                            <CheckCircle2 className="h-4.5 w-4.5 text-emerald-400 shrink-0" />
+                          ) : (
+                            <AlertCircle className="h-4.5 w-4.5 text-amber-400 shrink-0" />
+                          )}
+                          <span className="font-semibold text-[#F8FAFC]">
+                            {isControllerReady
+                              ? `${consoleMeta.emulatorTitle} controller config active`
+                              : `Controller profile not generated for ${consoleMeta.emulatorTitle} yet`}
+                          </span>
+                        </div>
+                        <span className="text-xs font-mono text-slate-400">
+                          {gamepadState.connected
+                            ? `Pad: ${gamepadState.name}`
+                            : 'Default XInput mapping'}
+                        </span>
+                      </div>
+                    </SectionPanel>
+
+                    {/* Step 4: ROMs Folder & Indexed Games */}
+                    <SectionPanel
+                      settingId="quick-setup-wizard"
+                      title="4 · ROMs Folder & Indexed Games"
+                      subtitle={`Supported files: ${consoleMeta.romsHint}. Browse to your games folder or scan now to populate Home and Retro Vault.`}
+                      icon={<FolderOpen className="h-5 w-5" />}
+                      highlightedId={null}
+                      action={
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => void handlePickRomDir(quickConsole)}
+                            className="console-btn glass-pill px-4 py-2.5 rounded-2xl text-xs lg:text-sm font-bold text-[#F8FAFC] flex items-center gap-2"
+                          >
+                            <FolderOpen className="h-4 w-4" />
+                            <span>Browse Folder</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-nav-item
+                            disabled={quickBusy !== null || scanningRoms}
+                            onClick={() => void runQuickScanRoms()}
+                            className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border flex items-center gap-2 ${
+                              isRomsReady
+                                ? 'glass-pill text-[#F8FAFC] hover:border-white/30'
+                                : 'bg-[#F8FAFC] border-white text-slate-950'
+                            }`}
+                          >
+                            {quickBusy === 'scan' || scanningRoms ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Zap className="h-4 w-4" />
+                            )}
+                            <span>Scan ROMs</span>
+                          </button>
+                        </div>
+                      }
+                    >
+                      <div className="p-4 rounded-2xl bg-[#07090e]/55 border border-white/10 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-sm">
+                          <span className="flex items-center gap-2.5 font-semibold text-[#F8FAFC]">
+                            {isRomsReady ? (
+                              <CheckCircle2 className="h-4.5 w-4.5 text-emerald-400 shrink-0" />
+                            ) : (
+                              <AlertCircle className="h-4.5 w-4.5 text-amber-400 shrink-0" />
+                            )}
+                            <span>
+                              {consoleGamesCount} {consoleMeta.label} game
+                              {consoleGamesCount === 1 ? '' : 's'} indexed
+                            </span>
+                          </span>
+                        </div>
+                        <div className="text-xs font-mono text-slate-400 truncate pl-7">
+                          Folder: {romDir}
+                        </div>
+                      </div>
+                    </SectionPanel>
+                  </>
+                );
+              })()}
 
             {/* ============================================================
                 SUB-PAGE 4: CONTROLLER & VIRTUAL CURSOR

@@ -2,10 +2,13 @@ import { contextBridge, ipcRenderer } from 'electron';
 import {
   AppSettings,
   ConsolePlatform,
+  CoverUpdateProgress,
   ElectronAPI,
   EmulatorInstallProgress,
   MediaRuntimeId,
   ProfileAvatarId,
+  RomDownloadProgress,
+  RunningGameSession,
   StreamBookmark,
   SystemTelemetry,
   XboxSystemFileKind,
@@ -78,6 +81,36 @@ const api: ElectronAPI = {
       ipcRenderer.on('game:exited', listener);
       return () => ipcRenderer.removeListener('game:exited', listener);
     },
+    onGameStarted: (cb) => {
+      const listener = (_e: Electron.IpcRendererEvent, session: RunningGameSession) => cb(session);
+      ipcRenderer.on('game:started', listener);
+      return () => ipcRenderer.removeListener('game:started', listener);
+    },
+    onGlobalGuideTrigger: (cb) => {
+      const listener = () => cb();
+      ipcRenderer.on('game:globalGuideTrigger', listener);
+      return () => ipcRenderer.removeListener('game:globalGuideTrigger', listener);
+    },
+    getRunningGame: () => ipcRenderer.invoke('game:getRunning'),
+    resumeRunningGame: () => ipcRenderer.invoke('game:resumeRunning'),
+    minimizeRunningGame: () => ipcRenderer.invoke('game:minimizeRunning'),
+    closeRunningGame: () => ipcRenderer.invoke('game:closeRunning'),
+    focusAppForGuide: () => ipcRenderer.invoke('game:focusAppForGuide'),
+    clearGuideTopmost: () => ipcRenderer.invoke('game:clearGuideTopmost'),
+    downloadRom: (platform: ConsolePlatform, url: string) =>
+      ipcRenderer.invoke('library:downloadRom', platform, url),
+    cancelRomDownload: () => ipcRenderer.invoke('library:cancelRomDownload'),
+    onRomDownloadProgress: (cb) => {
+      const listener = (_e: Electron.IpcRendererEvent, progress: RomDownloadProgress) => cb(progress);
+      ipcRenderer.on('library:romDownloadProgress', listener);
+      return () => ipcRenderer.removeListener('library:romDownloadProgress', listener);
+    },
+    updateGameCovers: () => ipcRenderer.invoke('library:updateGameCovers'),
+    onCoverUpdateProgress: (cb) => {
+      const listener = (_e: Electron.IpcRendererEvent, progress: CoverUpdateProgress) => cb(progress);
+      ipcRenderer.on('library:coverUpdateProgress', listener);
+      return () => ipcRenderer.removeListener('library:coverUpdateProgress', listener);
+    },
     pickFolder: (title?: string) => ipcRenderer.invoke('library:pickFolder', title),
     pickMediaFile: () => ipcRenderer.invoke('library:pickMediaFile'),
     pickSubtitleFile: () => ipcRenderer.invoke('library:pickSubtitleFile'),
@@ -111,6 +144,7 @@ const api: ElectronAPI = {
       ipcRenderer.on('stream:blockedCount', listener);
       return () => ipcRenderer.removeListener('stream:blockedCount', listener);
     },
+    openExternalUrl: (url: string) => ipcRenderer.invoke('stream:openExternalUrl', url),
   },
   app: {
     getVersion: () => ipcRenderer.invoke('app:getVersion'),

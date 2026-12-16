@@ -31,6 +31,12 @@ interface UseGamepadOptions {
   gamePassthrough?: boolean;
   /** True when a game is active in fullscreen: blocks ALL system shortcuts except Xbox Guide (16) and L3+R3 */
   strictGameIsolation?: boolean;
+  /** Keep Virtual Cursor active when pressing B so B acts as browser Back inside Stream Portal */
+  keepVirtualCursorOnBack?: boolean;
+  /** True while a native emulator process is running in the background */
+  externalEmulatorRunning?: boolean;
+  /** Invoked when Xbox Guide (16) is pressed while Reece's Player is unfocused/minimized during gameplay */
+  onBackgroundGuideTrigger?: () => void;
   /** Optional explicit focus trigger (e.g. emulator exit or splash end) */
   focusKey?: string;
   enableDiagnostics?: boolean;
@@ -176,8 +182,10 @@ function findSequentialVerticalFocus(
 
 /**
  * High-precision directional spatial navigation solver.
- * Uses strict sequential row stepping inside [data-nav-sequential] panels/settings,
- * and 4-tier 2D spatial scoring for multi-column grids and Home rails.
+ * Uses strict sequential row stepping inside [data-nav-sequential] panels/settings.
+ * For Up/Down across multi-row grids & rails, enforces nearest-row/band priority first
+ * so diagonal/offset buttons on the immediate next row are NEVER skipped in favor of
+ * distant X-aligned items rows away.
  */
 function findNextFocus(current: HTMLElement | null, dir: Direction): HTMLElement | null {
   const items = getNavItems();
@@ -198,18 +206,23 @@ function findNextFocus(current: HTMLElement | null, dir: Direction): HTMLElement
   const cx = curRect.left + curRect.width / 2;
   const cy = curRect.top + curRect.height / 2;
   const curGroup = getLogicalGroup(current);
+  const curSection = current.closest('section');
 
   const isHorizontal = dir === 'left' || dir === 'right';
 
-  // 4-tier candidate buckets so closely aligned same-container / overlapping items always beat diagonal jumps
-  let tier1Best: HTMLElement | null = null;
-  let tier1Score = Infinity;
-  let tier2Best: HTMLElement | null = null;
-  let tier2Score = Infinity;
-  let tier3Best: HTMLElement | null = null;
-  let tier3Score = Infinity;
-  let tier4Best: HTMLElement | null = null;
-  let tier4Score = Infinity;
+  interface Candidate {
+    item: HTMLElement;
+    edgeGapPrimary: number;
+    centerPrimary: number;
+    edgeGapCross: number;
+    centerCross: number;
+    overlapCross: number;
+    hasMeaningfulOverlap: boolean;
+    sameGroup: boolean;
+    sameSection: boolean;
+  }
+
+  const candidates: Candidate[] = [];
 
   for (const item of items) {
     if (item === current) continue;
@@ -218,6 +231,12 @@ function findNextFocus(current: HTMLElement | null, dir: Direction): HTMLElement
     const iy = r.top + r.height / 2;
     const dx = ix - cx;
     const dy = iy - cy;
+
+    const overlapX = Math.max(0, Math.min(curRect.right, r.right) - Math.max(curRect.left, r.left));
+    const overlapY = Math.max(0, Math.min(curRect.bottom, r.bottom) - Math.max(curRect.top, r.top));
+    const minCrossSpan = isHorizontal
+      ? Math.min(curRect.height, r.height)
+      : Math.min(curRect.width, r.width);
 
     let valid = false;
     let centerPrimary = 0;
@@ -232,9 +251,9 @@ function findNextFocus(current: HTMLElement | null, dir: Direction): HTMLElement
         centerPrimary = dx;
         edgeGapPrimary = Math.max(0, r.left - curRect.right);
         centerCross = Math.abs(dy);
-        overlapCross = Math.max(0, Math.min(curRect.bottom, r.bottom) - Math.max(curRect.top, r.top));
+        overlapCross = overlapY;
         edgeGapCross =
-          overlapCross > 0
+          overlapY > 0
             ? 0
             : Math.min(Math.abs(r.top - curRect.bottom), Math.abs(curRect.top - r.bottom));
       }
@@ -244,33 +263,42 @@ function findNextFocus(current: HTMLElement | null, dir: Direction): HTMLElement
         centerPrimary = -dx;
         edgeGapPrimary = Math.max(0, curRect.left - r.right);
         centerCross = Math.abs(dy);
-        overlapCross = Math.max(0, Math.min(curRect.bottom, r.bottom) - Math.max(curRect.top, r.top));
+        overlapCross = overlapY;
         edgeGapCross =
-          overlapCross > 0
+          overlapY > 0
             ? 0
             : Math.min(Math.abs(r.top - curRect.bottom), Math.abs(curRect.top - r.bottom));
       }
     } else if (dir === 'down') {
-      if (dy > 6 && r.bottom > curRect.bottom - 2) {
+      // Exclude tall side-by-side sibling columns (e.g. Hero tile beside 2x2 grid)
+      const isSideColumn =
+        overlapX === 0 &&
+        overlapY > Math.min(curRect.height, r.height) * 0.45 &&
+        r.top <= curRect.top + 18;
+      if (!isSideColumn && dy > 6 && r.bottom > curRect.bottom - 2) {
         valid = true;
         centerPrimary = dy;
         edgeGapPrimary = Math.max(0, r.top - curRect.bottom);
         centerCross = Math.abs(dx);
-        overlapCross = Math.max(0, Math.min(curRect.right, r.right) - Math.max(curRect.left, r.left));
+        overlapCross = overlapX;
         edgeGapCross =
-          overlapCross > 0
+          overlapX > 0
             ? 0
             : Math.min(Math.abs(r.left - curRect.right), Math.abs(curRect.left - r.right));
       }
     } else if (dir === 'up') {
-      if (dy < -6 && r.top < curRect.top + 2) {
+      const isSideColumn =
+        overlapX === 0 &&
+        overlapY > Math.min(curRect.height, r.height) * 0.45 &&
+        r.bottom >= curRect.bottom - 18;
+      if (!isSideColumn && dy < -6 && r.top < curRect.top + 2) {
         valid = true;
         centerPrimary = -dy;
         edgeGapPrimary = Math.max(0, curRect.top - r.bottom);
         centerCross = Math.abs(dx);
-        overlapCross = Math.max(0, Math.min(curRect.right, r.right) - Math.max(curRect.left, r.left));
+        overlapCross = overlapX;
         edgeGapCross =
-          overlapCross > 0
+          overlapX > 0
             ? 0
             : Math.min(Math.abs(r.left - curRect.right), Math.abs(curRect.left - r.right));
       }
@@ -278,56 +306,104 @@ function findNextFocus(current: HTMLElement | null, dir: Direction): HTMLElement
 
     if (!valid) continue;
 
-    const sameGroup = Boolean(curGroup && getLogicalGroup(item) === curGroup);
-    const minCrossSpan = isHorizontal
-      ? Math.min(curRect.height, r.height)
-      : Math.min(curRect.width, r.width);
-    const hasMeaningfulOverlap = overlapCross > Math.min(12, minCrossSpan * 0.2);
+    candidates.push({
+      item,
+      edgeGapPrimary,
+      centerPrimary,
+      edgeGapCross,
+      centerCross,
+      overlapCross,
+      hasMeaningfulOverlap: overlapCross > Math.min(12, minCrossSpan * 0.2),
+      sameGroup: Boolean(curGroup && getLogicalGroup(item) === curGroup),
+      sameSection: Boolean(curSection && curSection.contains(item)),
+    });
+  }
 
-    // Primary distance blends leading-edge gap (72%) + center distance (28%) so wide tiles directly adjacent win cleanly
-    const primaryMetric = edgeGapPrimary * 0.72 + centerPrimary * 0.28;
+  if (candidates.length === 0) return null;
 
-    // Tier 1: Same row / same rail / same logical container with orthogonal overlap or <= 16px cross gap
-    if (sameGroup && (hasMeaningfulOverlap || edgeGapCross <= 16)) {
-      const score = primaryMetric + edgeGapCross * 5.0 + centerCross * (isHorizontal ? 2.2 : 0.9);
+  // Vertical Up / Down: Nearest row/band ALWAYS wins before cross-axis X alignment
+  if (!isHorizontal) {
+    let minPrimary = Infinity;
+    for (const c of candidates) {
+      if (c.edgeGapPrimary < minPrimary) {
+        minPrimary = c.edgeGapPrimary;
+      }
+    }
+
+    const strictBand = candidates.filter((c) => c.edgeGapPrimary <= minPrimary + 38);
+    // Guard for rail headers: if the immediate row only holds a far corner action button (>180px off-axis),
+    // allow horizontally aligned rail tiles directly below that header into the band too.
+    const bandClosestCross = Math.min(...strictBand.map((c) => c.edgeGapCross));
+    const bandPool =
+      bandClosestCross > 180
+        ? candidates.filter(
+            (c) =>
+              c.edgeGapPrimary <= minPrimary + 38 ||
+              (c.edgeGapPrimary <= minPrimary + 78 && (c.hasMeaningfulOverlap || c.edgeGapCross <= 48))
+          )
+        : strictBand;
+
+    let best = bandPool[0];
+    let bestScore = Infinity;
+    for (const c of bandPool) {
+      const score =
+        (c.hasMeaningfulOverlap ? 0 : 120 + c.edgeGapCross * 1.4) +
+        c.centerCross * 0.35 +
+        (c.edgeGapPrimary - minPrimary) * 0.8 +
+        (c.sameGroup ? 0 : c.sameSection ? 16 : 32);
+      if (score < bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    return best.item;
+  }
+
+  // Horizontal Left / Right: prefer overlapping/same-row elements first, then closest column
+  let tier1Best: HTMLElement | null = null;
+  let tier1Score = Infinity;
+  let tier2Best: HTMLElement | null = null;
+  let tier2Score = Infinity;
+  let tier3Best: HTMLElement | null = null;
+  let tier3Score = Infinity;
+  let tier4Best: HTMLElement | null = null;
+  let tier4Score = Infinity;
+
+  for (const c of candidates) {
+    const primaryMetric = c.edgeGapPrimary * 0.72 + c.centerPrimary * 0.28;
+
+    if (c.sameGroup && (c.hasMeaningfulOverlap || c.edgeGapCross <= 16)) {
+      const score = primaryMetric + c.edgeGapCross * 5.0 + c.centerCross * 2.2;
       if (score < tier1Score) {
         tier1Score = score;
-        tier1Best = item;
+        tier1Best = c.item;
       }
       continue;
     }
 
-    // Tier 2: Strict orthogonal band across containers (overlapping cross-axis or very tight cross gap)
-    if (hasMeaningfulOverlap || edgeGapCross <= (isHorizontal ? 14 : 24)) {
-      const groupPenalty = sameGroup ? 0 : 22;
-      const score =
-        primaryMetric +
-        groupPenalty +
-        edgeGapCross * 6.0 +
-        centerCross * (isHorizontal ? 2.6 : 1.15);
+    if (c.hasMeaningfulOverlap || c.edgeGapCross <= 28) {
+      const groupPenalty = c.sameGroup ? 0 : 22;
+      const score = primaryMetric + groupPenalty + c.edgeGapCross * 5.5 + c.centerCross * 2.4;
       if (score < tier2Score) {
         tier2Score = score;
-        tier2Best = item;
+        tier2Best = c.item;
       }
       continue;
     }
 
-    // Tier 3: Tight directional cone (prevents huge diagonal skips across distant columns/rows)
-    const maxConeRatio = isHorizontal ? 0.85 : 1.15;
-    if (edgeGapCross <= Math.max(edgeGapPrimary, centerPrimary) * maxConeRatio) {
-      const score = primaryMetric + edgeGapCross * 7.2 + centerCross * 2.4;
+    if (c.edgeGapCross <= Math.max(c.edgeGapPrimary, c.centerPrimary) * 0.95) {
+      const score = primaryMetric + c.edgeGapCross * 7.2 + c.centerCross * 2.4;
       if (score < tier3Score) {
         tier3Score = score;
-        tier3Best = item;
+        tier3Best = c.item;
       }
       continue;
     }
 
-    // Tier 4: Relaxed dead-end prevention fallback (heavily penalizes off-axis drift)
-    const score = primaryMetric + edgeGapCross * 9.5 + centerCross * 3.8;
+    const score = primaryMetric + c.edgeGapCross * 9.5 + c.centerCross * 3.8;
     if (score < tier4Score) {
       tier4Score = score;
-      tier4Best = item;
+      tier4Best = c.item;
     }
   }
 
@@ -492,6 +568,9 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     overlayOpen = false,
     gamePassthrough = false,
     strictGameIsolation = false,
+    keepVirtualCursorOnBack = false,
+    externalEmulatorRunning = false,
+    onBackgroundGuideTrigger,
     focusKey,
     enableDiagnostics = false,
   } = options;
@@ -540,6 +619,9 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     onGuideMenu,
     gamePassthrough,
     strictGameIsolation,
+    keepVirtualCursorOnBack,
+    externalEmulatorRunning,
+    onBackgroundGuideTrigger,
     enableDiagnostics,
   });
 
@@ -561,6 +643,9 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     onGuideMenu,
     gamePassthrough,
     strictGameIsolation,
+    keepVirtualCursorOnBack,
+    externalEmulatorRunning,
+    onBackgroundGuideTrigger,
     enableDiagnostics,
   };
 
@@ -943,6 +1028,19 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
         const justPressed = (idx: number) => Boolean(pressedNow[idx] && !prevButtons[idx]);
         const justReleased = (idx: number) => Boolean(!pressedNow[idx] && prevButtons[idx]);
 
+        // While an external emulator has OS focus, ignore all in-game pad buttons except Guide (16)
+        const windowUnfocusedDuringGame =
+          Boolean(optionsRef.current.externalEmulatorRunning) &&
+          (document.hidden || !document.hasFocus());
+        if (windowUnfocusedDuringGame) {
+          if (justPressed(16)) {
+            optionsRef.current.onBackgroundGuideTrigger?.();
+          }
+          prevButtonsByPad[activePad.index] = pressedNow;
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+
         // Unlock Web Audio cleanly on first controller button interaction too
         if (pressedNow.some(Boolean)) {
           uiAudio.unlock();
@@ -1275,11 +1373,14 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
           }
         }
 
-        // B (button 1): blocked during Strict Fullscreen Game Isolation; otherwise exits text-edit -> cursor -> back
+        // B (button 1): blocked during Strict Fullscreen Game Isolation;
+        // inside Stream Portal browser mode, B triggers Browser Back cleanly without turning off Virtual Cursor
         if (!strictIsolation && justPressed(1)) {
           uiAudio.playBack();
           if (editingFieldRef.current) {
             exitTextEditing(true);
+          } else if (optionsRef.current.keepVirtualCursorOnBack && !overlayIsOpen) {
+            optionsRef.current.onBack?.();
           } else if (virtualCursorRef.current) {
             applyVirtualCursorState(false, 'back');
           } else {
@@ -1415,6 +1516,36 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
       document.removeEventListener('focusout', syncBlurFromTextField);
     };
   }, []);
+
+  // Backup 80ms interval ONLY while an emulator is active so Guide button (16) still wakes the app
+  // if Chromium throttles requestAnimationFrame while BrowserWindow is minimized.
+  useEffect(() => {
+    if (!externalEmulatorRunning) return;
+    let prevGuideDown = false;
+    let lastTriggerAt = 0;
+
+    const timer = window.setInterval(() => {
+      if (!document.hidden && document.hasFocus()) {
+        prevGuideDown = false;
+        return;
+      }
+      const pads = navigator.getGamepads
+        ? (Array.from(navigator.getGamepads()).filter(Boolean) as Gamepad[])
+        : [];
+      const guideDown = pads.some((p) => {
+        const b = p.buttons?.[16];
+        return Boolean(b && (b.pressed || b.value > 0.55));
+      });
+      const now = performance.now();
+      if (guideDown && !prevGuideDown && now - lastTriggerAt > 650) {
+        lastTriggerAt = now;
+        optionsRef.current.onBackgroundGuideTrigger?.();
+      }
+      prevGuideDown = guideDown;
+    }, 80);
+
+    return () => window.clearInterval(timer);
+  }, [externalEmulatorRunning]);
 
   const subscribeCursorMove = useRef(
     (listener: (x: number, y: number, pressed?: boolean) => void) => {

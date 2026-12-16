@@ -56,6 +56,7 @@ export const SOLAR_SYSTEM_CATALOG: SolarSystemMeta[] = [
 
 interface PlanetSpec {
   name: string;
+  auLabel: string;
   orbitRxFrac: number;
   orbitRyFrac: number;
   orbitTilt: number;
@@ -65,6 +66,7 @@ interface PlanetSpec {
   baseColor: string;
   bandColors: string[];
   atmosphereColor: string;
+  isGasGiant?: boolean;
   hasClouds?: boolean;
   hasIceCaps?: boolean;
   hasRing?: boolean;
@@ -82,6 +84,8 @@ interface StarSpec {
 }
 
 interface SolarSystemDefinition {
+  hudTitle: string;
+  scaleBarLabel: string;
   nebulaA: string;
   nebulaB: string;
   stars: StarSpec[];
@@ -90,6 +94,8 @@ interface SolarSystemDefinition {
 
 const SYSTEMS: Record<SolarSystemId, SolarSystemDefinition> = {
   sol: {
+    hudTitle: 'SOL SYSTEM · G2V YELLOW DWARF',
+    scaleBarLabel: '1.0 AU SCALE',
     nebulaA: 'rgba(56, 189, 248, 0.14)',
     nebulaB: 'rgba(251, 191, 36, 0.12)',
     stars: [
@@ -105,62 +111,70 @@ const SYSTEMS: Record<SolarSystemId, SolarSystemDefinition> = {
     planets: [
       {
         name: 'Earth',
+        auLabel: '1.00 AU',
         orbitRxFrac: 0.3,
         orbitRyFrac: 0.2,
         orbitTilt: -0.14,
         speed: 0.042,
         initialAngle: 0.45,
         radiusPx: 30,
-        baseColor: '#1d4ed8',
-        bandColors: ['#1e40af', '#15803d', '#0284c7', '#166534'],
-        atmosphereColor: '#38bdf8',
+        baseColor: '#17489e',
+        bandColors: ['#1e3a8a', '#2563eb', '#15803d', '#0f766e'],
+        atmosphereColor: '#60a5fa',
         hasClouds: true,
         hasIceCaps: true,
       },
       {
         name: 'Mars',
+        auLabel: '1.52 AU',
         orbitRxFrac: 0.42,
         orbitRyFrac: 0.27,
         orbitTilt: -0.1,
         speed: 0.028,
         initialAngle: 2.3,
         radiusPx: 20,
-        baseColor: '#b45309',
-        bandColors: ['#9a3412', '#c2410c', '#7c2d12'],
+        baseColor: '#9a3412',
+        bandColors: ['#7c2d12', '#c2410c', '#ea580c', '#451a03'],
         atmosphereColor: '#fb923c',
         hasIceCaps: true,
       },
       {
         name: 'Jupiter',
+        auLabel: '5.20 AU',
         orbitRxFrac: 0.6,
         orbitRyFrac: 0.38,
         orbitTilt: -0.08,
         speed: 0.017,
         initialAngle: 0.12,
         radiusPx: 54,
-        baseColor: '#d6b186',
-        bandColors: ['#b4784d', '#e5cfa8', '#9a5b3c', '#d8b48b', '#7c452c'],
+        baseColor: '#c9a37a',
+        bandColors: ['#ebd8bc', '#a66b46', '#e6cfb0', '#874c2f', '#d4b38c', '#9c603e'],
         atmosphereColor: '#fde68a',
+        isGasGiant: true,
         hasRedSpot: true,
       },
       {
         name: 'Saturn',
+        auLabel: '9.54 AU',
         orbitRxFrac: 0.78,
         orbitRyFrac: 0.48,
         orbitTilt: -0.12,
         speed: 0.011,
         initialAngle: 5.75,
         radiusPx: 44,
-        baseColor: '#e2c792',
-        bandColors: ['#c8a96e', '#ecd9ab', '#b89459', '#dfc590'],
+        baseColor: '#d9be8b',
+        bandColors: ['#efe0bb', '#b8945d', '#e5cd99', '#a98552', '#d7bc88'],
         atmosphereColor: '#fef08a',
+        isGasGiant: true,
         hasRing: true,
-        ringColor: 'rgba(236, 217, 171, 0.72)',
+        ringColor: 'rgba(236, 217, 171, 0.74)',
       },
     ],
   },
 
   'trappist-1': {
+    hudTitle: 'TRAPPIST-1 · M8V ULTRA-COOL DWARF',
+    scaleBarLabel: '0.02 AU COMPACT ORBIT',
     nebulaA: 'rgba(244, 63, 94, 0.18)',
     nebulaB: 'rgba(251, 146, 60, 0.14)',
     stars: [
@@ -176,32 +190,35 @@ const SYSTEMS: Record<SolarSystemId, SolarSystemDefinition> = {
     planets: [
       {
         name: 'TRAPPIST-1d',
+        auLabel: '0.022 AU',
         orbitRxFrac: 0.25,
         orbitRyFrac: 0.15,
         orbitTilt: -0.18,
         speed: 0.056,
         initialAngle: 0.9,
         radiusPx: 22,
-        baseColor: '#9f1239',
-        bandColors: ['#881337', '#be123c', '#f59e0b'],
+        baseColor: '#881337',
+        bandColors: ['#4c0519', '#be123c', '#f59e0b'],
         atmosphereColor: '#fda4af',
       },
       {
         name: 'TRAPPIST-1e',
+        auLabel: '0.029 AU',
         orbitRxFrac: 0.41,
         orbitRyFrac: 0.24,
         orbitTilt: -0.16,
         speed: 0.036,
         initialAngle: 0.18,
         radiusPx: 42,
-        baseColor: '#0f4c5c',
-        bandColors: ['#1e3a5f', '#b45309', '#0e7490', '#9f1239'],
+        baseColor: '#134e5e',
+        bandColors: ['#0f3b4c', '#9a3412', '#0e7490', '#166534'],
         atmosphereColor: '#fb7185',
         hasClouds: true,
         hasIceCaps: true,
       },
       {
         name: 'TRAPPIST-1f',
+        auLabel: '0.038 AU',
         orbitRxFrac: 0.58,
         orbitRyFrac: 0.34,
         orbitTilt: -0.15,
@@ -209,27 +226,31 @@ const SYSTEMS: Record<SolarSystemId, SolarSystemDefinition> = {
         initialAngle: 5.55,
         radiusPx: 34,
         baseColor: '#334155',
-        bandColors: ['#475569', '#94a3b8', '#64748b'],
+        bandColors: ['#1e293b', '#64748b', '#94a3b8'],
         atmosphereColor: '#f472b6',
         hasIceCaps: true,
       },
       {
         name: 'TRAPPIST-1g',
+        auLabel: '0.047 AU',
         orbitRxFrac: 0.74,
         orbitRyFrac: 0.44,
         orbitTilt: -0.14,
         speed: 0.015,
         initialAngle: 1.9,
         radiusPx: 48,
-        baseColor: '#4c1d3d',
-        bandColors: ['#701a4a', '#be185d', '#312e81', '#9d174d'],
+        baseColor: '#581c45',
+        bandColors: ['#701a4a', '#9d174d', '#312e81', '#be185d'],
         atmosphereColor: '#fb923c',
+        isGasGiant: true,
         hasClouds: true,
       },
     ],
   },
 
   'alpha-centauri': {
+    hudTitle: 'ALPHA CENTAURI · G2V + K1V BINARY',
+    scaleBarLabel: '0.5 AU BINARY HORIZON',
     nebulaA: 'rgba(56, 189, 248, 0.16)',
     nebulaB: 'rgba(250, 204, 21, 0.15)',
     stars: [
@@ -253,6 +274,7 @@ const SYSTEMS: Record<SolarSystemId, SolarSystemDefinition> = {
     planets: [
       {
         name: 'Proxima b',
+        auLabel: '0.049 AU',
         orbitRxFrac: 0.38,
         orbitRyFrac: 0.24,
         orbitTilt: -0.12,
@@ -267,20 +289,23 @@ const SYSTEMS: Record<SolarSystemId, SolarSystemDefinition> = {
       },
       {
         name: 'Alpha Cen Ab',
+        auLabel: '1.24 AU',
         orbitRxFrac: 0.62,
         orbitRyFrac: 0.38,
         orbitTilt: -0.09,
         speed: 0.018,
         initialAngle: 5.95,
         radiusPx: 52,
-        baseColor: '#d97706',
-        bandColors: ['#b45309', '#fcd34d', '#92400e', '#f59e0b'],
+        baseColor: '#b45309',
+        bandColors: ['#fde68a', '#92400e', '#f59e0b', '#78350f', '#fcd34d'],
         atmosphereColor: '#fde68a',
+        isGasGiant: true,
         hasRing: true,
-        ringColor: 'rgba(254, 243, 199, 0.62)',
+        ringColor: 'rgba(254, 243, 199, 0.64)',
       },
       {
-        name: 'Ice World',
+        name: 'Cen Outer Ice',
+        auLabel: '4.10 AU',
         orbitRxFrac: 0.78,
         orbitRyFrac: 0.47,
         orbitTilt: -0.11,
@@ -296,6 +321,8 @@ const SYSTEMS: Record<SolarSystemId, SolarSystemDefinition> = {
   },
 
   'kepler-186': {
+    hudTitle: 'KEPLER-186 · M1V RED DWARF',
+    scaleBarLabel: '0.25 AU HABITABLE ZONE',
     nebulaA: 'rgba(192, 132, 252, 0.16)',
     nebulaB: 'rgba(251, 146, 60, 0.15)',
     stars: [
@@ -311,6 +338,7 @@ const SYSTEMS: Record<SolarSystemId, SolarSystemDefinition> = {
     planets: [
       {
         name: 'Kepler-186c',
+        auLabel: '0.057 AU',
         orbitRxFrac: 0.31,
         orbitRyFrac: 0.19,
         orbitTilt: 0.12,
@@ -323,6 +351,7 @@ const SYSTEMS: Record<SolarSystemId, SolarSystemDefinition> = {
       },
       {
         name: 'Kepler-186f',
+        auLabel: '0.43 AU',
         orbitRxFrac: 0.52,
         orbitRyFrac: 0.32,
         orbitTilt: 0.1,
@@ -336,7 +365,8 @@ const SYSTEMS: Record<SolarSystemId, SolarSystemDefinition> = {
         hasIceCaps: true,
       },
       {
-        name: 'Kepler Outer Giant',
+        name: 'Kepler-186g',
+        auLabel: '1.15 AU',
         orbitRxFrac: 0.74,
         orbitRyFrac: 0.45,
         orbitTilt: 0.08,
@@ -344,8 +374,9 @@ const SYSTEMS: Record<SolarSystemId, SolarSystemDefinition> = {
         initialAngle: 5.5,
         radiusPx: 48,
         baseColor: '#4c1d95',
-        bandColors: ['#5b21b6', '#7dd3fc', '#3b0764', '#a78bfa'],
+        bandColors: ['#c4b5fd', '#5b21b6', '#7dd3fc', '#3b0764', '#a78bfa'],
         atmosphereColor: '#c4b5fd',
+        isGasGiant: true,
         hasRing: true,
         ringColor: 'rgba(196, 181, 253, 0.65)',
       },
@@ -353,16 +384,31 @@ const SYSTEMS: Record<SolarSystemId, SolarSystemDefinition> = {
   },
 };
 
+function createSeededRng(seedStr: string): () => number {
+  let h = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return () => {
+    h += 0x6d2b79f5;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 /**
- * Pre-renders a crisp, shaded spherical planet sprite onto an offscreen canvas once
- * so each animation frame just composites it at 60 FPS with zero per-pixel overhead.
+ * Pre-renders a physically shaded spherical planet sprite onto an offscreen canvas once
+ * using feathered organic surface/cloud patches & smooth terminator gradients (no curved stripe logos).
  */
 function buildPlanetSprite(planet: PlanetSpec, lightAngleRad: number): HTMLCanvasElement {
-  const pad = Math.ceil(planet.radiusPx * 0.55);
+  const pad = Math.ceil(planet.radiusPx * 0.6);
   const size = (planet.radiusPx + pad) * 2;
   const cx = size / 2;
   const cy = size / 2;
   const r = planet.radiusPx;
+  const rand = createSeededRng(planet.name);
 
   const off = document.createElement('canvas');
   off.width = size;
@@ -370,96 +416,146 @@ function buildPlanetSprite(planet: PlanetSpec, lightAngleRad: number): HTMLCanva
   const ctx = off.getContext('2d');
   if (!ctx) return off;
 
-  // Outer atmospheric halo
-  const atmo = ctx.createRadialGradient(cx, cy, r * 0.82, cx, cy, r * 1.48);
-  atmo.addColorStop(0, planet.atmosphereColor + '66');
-  atmo.addColorStop(0.55, planet.atmosphereColor + '22');
+  // Delicate outer atmospheric Fresnel scatter halo
+  const atmo = ctx.createRadialGradient(cx, cy, r * 0.88, cx, cy, r * 1.44);
+  atmo.addColorStop(0, planet.atmosphereColor + '52');
+  atmo.addColorStop(0.5, planet.atmosphereColor + '1a');
   atmo.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = atmo;
   ctx.beginPath();
-  ctx.arc(cx, cy, r * 1.48, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r * 1.44, 0, Math.PI * 2);
   ctx.fill();
 
-  // Clip sphere body
+  // Clip sphere body cleanly
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.clip();
 
-  // Base planet gradient
-  const lx = cx + Math.cos(lightAngleRad) * r * 0.55;
-  const ly = cy + Math.sin(lightAngleRad) * r * 0.55;
-  const baseGrad = ctx.createRadialGradient(lx, ly, r * 0.08, cx, cy, r * 1.15);
-  baseGrad.addColorStop(0, planet.bandColors[1] ?? planet.baseColor);
-  baseGrad.addColorStop(0.6, planet.baseColor);
+  // 1. Base spherical surface illumination from starlight side
+  const lx = cx + Math.cos(lightAngleRad) * r * 0.52;
+  const ly = cy + Math.sin(lightAngleRad) * r * 0.52;
+  const baseGrad = ctx.createRadialGradient(lx, ly, r * 0.06, cx, cy, r * 1.18);
+  baseGrad.addColorStop(0, planet.bandColors[0] ?? planet.baseColor);
+  baseGrad.addColorStop(0.58, planet.baseColor);
   baseGrad.addColorStop(1, '#04070f');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
 
-  // Atmospheric / geological horizontal bands
-  const bands = planet.bandColors;
-  const bandStep = (r * 2) / (bands.length * 1.7);
-  bands.forEach((col, i) => {
-    const yPos = cy - r + bandStep * (i * 1.55 + 0.45);
-    ctx.fillStyle = col;
-    ctx.globalAlpha = planet.hasClouds ? 0.34 : 0.48;
-    ctx.beginPath();
-    ctx.ellipse(cx, yPos, r * 1.12, bandStep * 0.62, -0.14, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  ctx.globalAlpha = 1;
+  // 2. Surface texture: Gas-giant multi-stop gradient zones OR organic feathered continental/terrain patches
+  if (planet.isGasGiant) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-0.14);
+    const bandGrad = ctx.createLinearGradient(0, -r, 0, r);
+    const cols = planet.bandColors;
+    cols.forEach((col, i) => {
+      bandGrad.addColorStop(Math.min(1, i / Math.max(1, cols.length - 1)), col);
+    });
+    ctx.globalAlpha = 0.56;
+    ctx.fillStyle = bandGrad;
+    ctx.fillRect(-r * 1.15, -r * 1.15, r * 2.3, r * 2.3);
 
-  // Optional Jupiter-style storm eye
+    // Subtle turbulent zonal wisps (feathered radial patches, never thick arcs)
+    for (let i = 0; i < 12; i++) {
+      const wx = (rand() - 0.5) * r * 1.4;
+      const wy = (rand() - 0.5) * r * 1.5;
+      const wr = r * (0.16 + rand() * 0.24);
+      const wg = ctx.createRadialGradient(wx, wy, 0, wx, wy, wr);
+      wg.addColorStop(0, i % 2 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(15,12,8,0.18)');
+      wg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.7;
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.ellipse(wx, wy, wr * 1.7, wr * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  } else {
+    // Organic continental / geological landmasses & crater basins using layered soft radial blotches
+    for (let i = 0; i < 18; i++) {
+      const px = cx + (rand() - 0.5) * r * 1.5;
+      const py = cy + (rand() - 0.5) * r * 1.5;
+      const pr = r * (0.18 + rand() * 0.34);
+      const col = planet.bandColors[i % planet.bandColors.length] ?? planet.baseColor;
+      const patch = ctx.createRadialGradient(px, py, 0, px, py, pr);
+      patch.addColorStop(0, col);
+      patch.addColorStop(0.6, col + '88');
+      patch.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.52;
+      ctx.fillStyle = patch;
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Optional soft Jupiter storm anticyclone
   if (planet.hasRedSpot) {
-    ctx.fillStyle = 'rgba(185, 58, 34, 0.75)';
+    const sx = cx + r * 0.22;
+    const sy = cy + r * 0.18;
+    const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * 0.24);
+    sg.addColorStop(0, 'rgba(194, 65, 42, 0.72)');
+    sg.addColorStop(0.65, 'rgba(154, 52, 18, 0.38)');
+    sg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sg;
     ctx.beginPath();
-    ctx.ellipse(cx + r * 0.24, cy + r * 0.22, r * 0.22, r * 0.12, -0.12, 0, Math.PI * 2);
+    ctx.ellipse(sx, sy, r * 0.24, r * 0.13, -0.14, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Optional swirling cloud streaks
+  // Soft feathery atmospheric cloud wisps (delicate radial patches — ZERO Spotify curved strokes!)
   if (planet.hasClouds) {
-    ctx.strokeStyle = 'rgba(248, 250, 252, 0.42)';
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 4; i++) {
-      ctx.lineWidth = Math.max(1.5, r * 0.075);
-      const yOff = cy - r * 0.52 + i * r * 0.34;
+    for (let i = 0; i < 10; i++) {
+      const wx = cx + (rand() - 0.5) * r * 1.35;
+      const wy = cy + (rand() - 0.5) * r * 1.35;
+      const wr = r * (0.18 + rand() * 0.22);
+      const cg = ctx.createRadialGradient(wx, wy, 0, wx, wy, wr);
+      cg.addColorStop(0, 'rgba(248, 250, 252, 0.26)');
+      cg.addColorStop(0.55, 'rgba(248, 250, 252, 0.08)');
+      cg.addColorStop(1, 'rgba(248, 250, 252, 0)');
+      ctx.fillStyle = cg;
       ctx.beginPath();
-      ctx.moveTo(cx - r * 0.72, yOff);
-      ctx.quadraticCurveTo(cx, yOff - r * 0.14, cx + r * 0.68, yOff + r * 0.08);
-      ctx.stroke();
+      ctx.ellipse(wx, wy, wr * 1.45, wr * 0.55, (rand() - 0.5) * 0.35, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
-  // Optional polar ice caps
+  // Feathered polar ice cap
   if (planet.hasIceCaps) {
-    ctx.fillStyle = 'rgba(241, 245, 249, 0.52)';
+    const iceGrad = ctx.createRadialGradient(cx, cy - r * 0.92, 0, cx, cy - r * 0.88, r * 0.55);
+    iceGrad.addColorStop(0, 'rgba(248, 250, 252, 0.62)');
+    iceGrad.addColorStop(0.6, 'rgba(241, 245, 249, 0.2)');
+    iceGrad.addColorStop(1, 'rgba(241, 245, 249, 0)');
+    ctx.fillStyle = iceGrad;
     ctx.beginPath();
-    ctx.ellipse(cx, cy - r * 0.9, r * 0.48, r * 0.18, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy - r * 0.88, r * 0.58, r * 0.24, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Realistic sunlit terminator shading (deep shadow opposite the star)
+  // Physically shaded day/night terminator with atmospheric twilight scattering
   const shadowGrad = ctx.createRadialGradient(
-    cx + Math.cos(lightAngleRad) * r * 0.68,
-    cy + Math.sin(lightAngleRad) * r * 0.68,
-    r * 0.16,
-    cx - Math.cos(lightAngleRad) * r * 0.2,
-    cy - Math.sin(lightAngleRad) * r * 0.2,
-    r * 1.38
+    cx + Math.cos(lightAngleRad) * r * 0.64,
+    cy + Math.sin(lightAngleRad) * r * 0.64,
+    r * 0.14,
+    cx - Math.cos(lightAngleRad) * r * 0.24,
+    cy - Math.sin(lightAngleRad) * r * 0.24,
+    r * 1.42
   );
-  shadowGrad.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
-  shadowGrad.addColorStop(0.45, 'rgba(0, 0, 0, 0)');
-  shadowGrad.addColorStop(0.82, 'rgba(2, 4, 12, 0.74)');
-  shadowGrad.addColorStop(1, 'rgba(2, 4, 12, 0.94)');
+  shadowGrad.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+  shadowGrad.addColorStop(0.42, 'rgba(0, 0, 0, 0)');
+  shadowGrad.addColorStop(0.64, planet.atmosphereColor + '26');
+  shadowGrad.addColorStop(0.84, 'rgba(2, 4, 12, 0.78)');
+  shadowGrad.addColorStop(1, 'rgba(2, 4, 12, 0.96)');
   ctx.fillStyle = shadowGrad;
   ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
 
-  // Fresnel rim highlight on sunlit edge
-  ctx.strokeStyle = planet.atmosphereColor + 'aa';
-  ctx.lineWidth = Math.max(1.5, r * 0.06);
+  // Subtle sunlit limb Fresnel glow
+  ctx.strokeStyle = planet.atmosphereColor + '88';
+  ctx.lineWidth = Math.max(1.25, r * 0.045);
   ctx.beginPath();
-  ctx.arc(cx, cy, r - 1, lightAngleRad - 1.15, lightAngleRad + 1.15);
+  ctx.arc(cx, cy, r - 0.8, lightAngleRad - 1.05, lightAngleRad + 1.05);
   ctx.stroke();
 
   ctx.restore();
@@ -472,10 +568,11 @@ interface SolarSystemBackgroundProps {
   particleBudget: number;
   lowSpec: boolean;
   glowFactor: number;
+  showOrbitTrackers?: boolean;
 }
 
 export const SolarSystemBackground: React.FC<SolarSystemBackgroundProps> = React.memo(
-  ({ systemId, animate, particleBudget, lowSpec, glowFactor }) => {
+  ({ systemId, animate, particleBudget, lowSpec, glowFactor, showOrbitTrackers = true }) => {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
     useEffect(() => {
@@ -631,16 +728,31 @@ export const SolarSystemBackground: React.FC<SolarSystemBackgroundProps> = React
           ctx.fillRect(sx - coronaR * 1.1, sy - 2, coronaR * 2.2, 4);
         }
 
-        // Layer 3: Subtle astronomical orbital ellipses
+        // Layer 3: Astronomical orbital path ellipses & degree ticks
         ctx.save();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = 'rgba(248, 250, 252, 0.065)';
+        ctx.lineWidth = showOrbitTrackers ? 1.15 : 1;
+        ctx.strokeStyle = showOrbitTrackers
+          ? 'rgba(226, 232, 240, 0.14)'
+          : 'rgba(248, 250, 252, 0.055)';
         for (const p of sys.planets) {
           const rx = width * p.orbitRxFrac;
           const ry = height * p.orbitRyFrac;
           ctx.beginPath();
           ctx.ellipse(originX, originY, rx, ry, p.orbitTilt, 0, Math.PI * 2);
           ctx.stroke();
+        }
+        if (showOrbitTrackers) {
+          ctx.setLineDash([3, 9]);
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+          sys.planets.forEach((p, idx) => {
+            if (idx % 2 === 0) return;
+            const rx = width * p.orbitRxFrac + 10;
+            const ry = height * p.orbitRyFrac + 6;
+            ctx.beginPath();
+            ctx.ellipse(originX, originY, rx, ry, p.orbitTilt, 0, Math.PI * 2);
+            ctx.stroke();
+          });
+          ctx.setLineDash([]);
         }
         ctx.restore();
 
@@ -658,21 +770,27 @@ export const SolarSystemBackground: React.FC<SolarSystemBackgroundProps> = React
           const ly = Math.sin(a) * ry;
           const px = originX + lx * cosT - ly * sinT;
           const py = originY + lx * sinT + ly * cosT;
-          return { p, sprite: planetSprites[idx], px, py };
+          const deg = ((Math.round((a * 180) / Math.PI) % 360) + 360) % 360;
+          return { p, sprite: planetSprites[idx], px, py, deg };
         });
 
         renderList.sort((a, b) => a.py - b.py);
 
         for (const { p, sprite, px, py } of renderList) {
-          // Back half of planetary rings (Saturn / Ringed Giants)
+          // Back half of Cassini-gapped planetary rings
           if (p.hasRing) {
             ctx.save();
             ctx.translate(px, py);
             ctx.rotate(-0.28);
-            ctx.strokeStyle = p.ringColor || 'rgba(236, 217, 171, 0.65)';
-            ctx.lineWidth = Math.max(4, p.radiusPx * 0.22);
+            ctx.strokeStyle = p.ringColor || 'rgba(236, 217, 171, 0.6)';
+            ctx.lineWidth = Math.max(3, p.radiusPx * 0.16);
             ctx.beginPath();
-            ctx.ellipse(0, 0, p.radiusPx * 2.05, p.radiusPx * 0.52, 0, Math.PI, Math.PI * 2);
+            ctx.ellipse(0, 0, p.radiusPx * 2.1, p.radiusPx * 0.52, 0, Math.PI, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+            ctx.lineWidth = Math.max(1.5, p.radiusPx * 0.06);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, p.radiusPx * 1.72, p.radiusPx * 0.42, 0, Math.PI, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
           }
@@ -680,23 +798,99 @@ export const SolarSystemBackground: React.FC<SolarSystemBackgroundProps> = React
           // Shaded planet sphere sprite
           ctx.drawImage(sprite, px - sprite.width / 2, py - sprite.height / 2);
 
-          // Front half of planetary rings (passes cleanly over planet equator!)
+          // Front half of Cassini-gapped planetary rings
           if (p.hasRing) {
             ctx.save();
             ctx.translate(px, py);
             ctx.rotate(-0.28);
             ctx.strokeStyle = p.ringColor || 'rgba(236, 217, 171, 0.72)';
-            ctx.lineWidth = Math.max(4, p.radiusPx * 0.22);
+            ctx.lineWidth = Math.max(3, p.radiusPx * 0.16);
             ctx.beginPath();
-            ctx.ellipse(0, 0, p.radiusPx * 2.05, p.radiusPx * 0.52, 0, 0, Math.PI);
+            ctx.ellipse(0, 0, p.radiusPx * 2.1, p.radiusPx * 0.52, 0, 0, Math.PI);
             ctx.stroke();
-            ctx.strokeStyle = 'rgba(10, 12, 20, 0.35)';
-            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+            ctx.lineWidth = Math.max(1.5, p.radiusPx * 0.06);
             ctx.beginPath();
-            ctx.ellipse(0, 0, p.radiusPx * 1.92, p.radiusPx * 0.48, 0, 0, Math.PI);
+            ctx.ellipse(0, 0, p.radiusPx * 1.72, p.radiusPx * 0.42, 0, 0, Math.PI);
             ctx.stroke();
             ctx.restore();
           }
+
+          // Sleek orbit tracker reticle + planet AU label
+          if (showOrbitTrackers && px > 30 && px < width - 80 && py > 40 && py < height - 60) {
+            ctx.save();
+            const rr = p.radiusPx + 10;
+            ctx.strokeStyle = 'rgba(248, 250, 252, 0.34)';
+            ctx.lineWidth = 1;
+            const corner = Math.max(5, Math.min(9, p.radiusPx * 0.22));
+            // Precision corner tick brackets
+            ctx.beginPath();
+            ctx.moveTo(px - rr, py - rr + corner);
+            ctx.lineTo(px - rr, py - rr);
+            ctx.lineTo(px - rr + corner, py - rr);
+            ctx.moveTo(px + rr - corner, py - rr);
+            ctx.lineTo(px + rr, py - rr);
+            ctx.lineTo(px + rr, py - rr + corner);
+            ctx.moveTo(px - rr, py + rr - corner);
+            ctx.lineTo(px - rr, py + rr);
+            ctx.lineTo(px - rr + corner, py + rr);
+            ctx.moveTo(px + rr - corner, py + rr);
+            ctx.lineTo(px + rr, py + rr);
+            ctx.lineTo(px + rr, py + rr - corner);
+            ctx.stroke();
+
+            // Leader tick & compact monospace planet label
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.28)';
+            ctx.beginPath();
+            ctx.moveTo(px + rr, py - rr * 0.35);
+            ctx.lineTo(px + rr + 12, py - rr * 0.35 - 8);
+            ctx.lineTo(px + rr + 24, py - rr * 0.35 - 8);
+            ctx.stroke();
+
+            ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.fillStyle = 'rgba(241, 245, 249, 0.62)';
+            ctx.fillText(
+              `${p.name.toUpperCase()} · ${p.auLabel}`,
+              px + rr + 28,
+              py - rr * 0.35 - 5
+            );
+            ctx.restore();
+          }
+        }
+
+        // Bottom-left Astronomical Scale & Live Orbital Telemetry Bar
+        if (showOrbitTrackers) {
+          ctx.save();
+          const hudX = 48;
+          const hudY = Math.max(96, height - 86);
+          ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.fillStyle = 'rgba(241, 245, 249, 0.56)';
+          ctx.fillText(sys.hudTitle, hudX, hudY);
+
+          // Calibrated AU Scale caliper bar
+          const barY = hudY + 11;
+          const barW = 92;
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.42)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(hudX, barY - 4);
+          ctx.lineTo(hudX, barY + 4);
+          ctx.moveTo(hudX, barY);
+          ctx.lineTo(hudX + barW, barY);
+          ctx.moveTo(hudX + barW, barY - 4);
+          ctx.lineTo(hudX + barW, barY + 4);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(186, 230, 253, 0.6)';
+          ctx.fillText(sys.scaleBarLabel, hudX + barW + 10, barY + 3);
+
+          // Live orbital phase readout
+          const telemetryLine = renderList
+            .map((item) => `${item.p.name.toUpperCase()} ${String(item.deg).padStart(3, '0')}°`)
+            .join('  ·  ');
+          ctx.fillStyle = 'rgba(203, 213, 225, 0.44)';
+          ctx.fillText(telemetryLine, hudX, barY + 18);
+          ctx.restore();
         }
 
         if (stepMotion) {
@@ -725,7 +919,7 @@ export const SolarSystemBackground: React.FC<SolarSystemBackgroundProps> = React
         window.removeEventListener('resize', resize);
         document.removeEventListener('visibilitychange', onVisibilityChange);
       };
-    }, [animate, glowFactor, lowSpec, particleBudget, systemId]);
+    }, [animate, glowFactor, lowSpec, particleBudget, showOrbitTrackers, systemId]);
 
     return (
       <canvas

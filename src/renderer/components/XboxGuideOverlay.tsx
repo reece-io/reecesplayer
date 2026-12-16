@@ -19,11 +19,13 @@ import {
   MousePointerClick,
   Music,
   Palette,
+  Play,
   Power,
   Repeat,
   Settings as SettingsIcon,
   SlidersHorizontal,
   Sun,
+  Tv,
   Users,
   Volume2,
   VolumeX,
@@ -32,10 +34,15 @@ import {
 import {
   AppSettings,
   BuiltInMusicTrackId,
+  ConsoleBiosStatus,
+  EmulatorInfo,
+  EmulatorInstallProgress,
   FlushMissingRomsResult,
   FullscreenSettings,
+  GameRom,
   HardwareTierId,
   NavTab,
+  RunningGameSession,
   StreamBookmark,
   UserProfile,
   XboxSystemStatus,
@@ -62,11 +69,18 @@ interface XboxGuideOverlayProps {
   effectiveHardwareTier: HardwareTierId;
   gamepadState: GamepadLiveState;
   xboxStatus: XboxSystemStatus | null;
+  biosStatus?: ConsoleBiosStatus | null;
+  emulators?: EmulatorInfo[];
+  games?: GameRom[];
+  installProgress?: EmulatorInstallProgress | null;
+  scanningRoms?: boolean;
   indexedGamesCount: number;
   connectedGamepad: string | null;
   virtualCursorEnabled: boolean;
   isFullscreen: boolean;
   inFullscreenGame?: boolean;
+  inFullscreenStream?: boolean;
+  runningGame?: RunningGameSession | null;
   reduceMotion: boolean;
   xboxOneUiMode?: boolean;
   appVersion: string;
@@ -76,14 +90,20 @@ interface XboxGuideOverlayProps {
   onSubViewChange?: (subView: GuideSubView) => void;
   registerBackHandler?: (handler: (() => boolean) | null) => void;
   onClose: () => void;
+  onResumeRunningGame?: () => void;
+  onMinimizeRunningGame?: () => void;
+  onCloseRunningGame?: () => void;
   onExitGameFullscreen?: () => void;
   onOpenGamesControls?: () => void;
+  onExitStreamFullscreen?: () => void;
+  onOpenStreamControls?: () => void;
   onSwitchProfile: () => void;
   onNavigate: (tab: NavTab) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => Promise<void>;
   onSaveBookmarks: (bookmarks: StreamBookmark[]) => Promise<void>;
   onToggleAdBlock: (enabled: boolean) => Promise<void>;
   onFlushMissingRoms: () => Promise<FlushMissingRomsResult>;
+  onScanRoms?: (platform?: GameRom['platform']) => Promise<void> | void;
   onRefreshStatuses: () => Promise<void>;
   onToggleFullscreen: () => Promise<void> | void;
   onToggleVirtualCursor: () => void;
@@ -103,9 +123,18 @@ const GUIDE_APPS: Array<{
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
 
+const RUNNING_CONSOLE_NAMES: Record<RunningGameSession['platform'], string> = {
+  ps2: 'PlayStation 2',
+  ps1: 'PlayStation 1',
+  gamecube: 'GameCube / Wii',
+  atari: 'Atari 2600',
+  xbox: 'Original Xbox',
+};
+
 const SUB_VIEW_TITLES: Record<Exclude<GuideSubView, 'main'>, string> = {
   fullscreen: 'Fullscreen & Display Mode',
   audio: 'Audio & Feedback',
+  'quick-setup': 'Console Quick Setup',
   appearance: 'Appearance & Display',
   controller: 'Controller & Virtual Cursor',
   libraries: 'Media, ROMs & BIOS',
@@ -123,28 +152,41 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
   effectiveHardwareTier,
   gamepadState,
   xboxStatus,
+  biosStatus = null,
+  emulators = [],
+  games = [],
+  installProgress = null,
+  scanningRoms = false,
   indexedGamesCount,
   connectedGamepad,
   virtualCursorEnabled,
   isFullscreen,
   inFullscreenGame = false,
+  inFullscreenStream = false,
+  runningGame = null,
   reduceMotion,
   xboxOneUiMode = false,
   appVersion,
-  initialSubView = null,
-  targetSettingId = null,
+  initialSubView,
+  targetSettingId,
   onConsumeDeepLink,
   onSubViewChange,
   registerBackHandler,
   onClose,
+  onResumeRunningGame,
+  onMinimizeRunningGame,
+  onCloseRunningGame,
   onExitGameFullscreen,
   onOpenGamesControls,
+  onExitStreamFullscreen,
+  onOpenStreamControls,
   onSwitchProfile,
   onNavigate,
   onUpdateSettings,
   onSaveBookmarks,
   onToggleAdBlock,
   onFlushMissingRoms,
+  onScanRoms,
   onRefreshStatuses,
   onToggleFullscreen,
   onToggleVirtualCursor,
@@ -282,6 +324,12 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
         ? 'Muted in Classic Mode'
         : `${settings.ambientAudioEnabled ? activeTrackLabel : 'Music OFF'} · Clicks ${settings.uiSoundsEnabled ? 'ON' : 'OFF'} · ${Math.round(settings.audioVolume * 100)}%`,
       icon: Volume2,
+    },
+    {
+      id: 'quick-setup',
+      label: 'Console Quick Setup',
+      subtitle: `${emulators.filter((e) => e.installed).length}/5 Emulators Ready · Step-by-step checklist`,
+      icon: SlidersHorizontal,
     },
     {
       id: 'controller',
@@ -472,6 +520,65 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                  ================================================================ */}
               {xboxOneUiMode && guideView === 'main' && (
                 <div className="space-y-2.5">
+                  {runningGame && (
+                    <div className="p-3 bg-emerald-500/14 border border-emerald-400/45 space-y-2.5">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-200 flex items-center justify-between gap-2">
+                        <span>Now Playing</span>
+                        <span>{RUNNING_CONSOLE_NAMES[runningGame.platform]}</span>
+                      </div>
+                      <div className="text-sm font-extrabold text-white truncate">
+                        {runningGame.gameTitle}
+                      </div>
+                      <div className="grid grid-cols-1 gap-1.5">
+                        {onResumeRunningGame && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playConfirm();
+                              onClose();
+                              onResumeRunningGame();
+                            }}
+                            className="xb1-guide-row px-3 py-2.5 text-left text-xs font-bold text-white flex items-center gap-2"
+                          >
+                            <Play className="h-3.5 w-3.5 text-emerald-300 fill-current shrink-0" />
+                            <span>Resume Game</span>
+                          </button>
+                        )}
+                        {onMinimizeRunningGame && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playTabSwitch();
+                              onClose();
+                              onMinimizeRunningGame();
+                            }}
+                            className="xb1-guide-row px-3 py-2.5 text-left text-xs font-bold text-slate-200 flex items-center gap-2"
+                          >
+                            <Minus className="h-3.5 w-3.5 shrink-0" />
+                            <span>Minimize Game</span>
+                          </button>
+                        )}
+                        {onCloseRunningGame && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playBack();
+                              onClose();
+                              onCloseRunningGame();
+                            }}
+                            className="xb1-guide-row px-3 py-2.5 text-left text-xs font-bold text-rose-200 flex items-center gap-2"
+                          >
+                            <Power className="h-3.5 w-3.5 text-rose-300 shrink-0" />
+                            <span>Close Game Entirely</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   {inFullscreenGame && (
                     <div className="p-3 bg-emerald-500/12 border border-emerald-400/35 space-y-2">
                       <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-200 flex items-center justify-between">
@@ -507,6 +614,47 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                           >
                             <Minimize2 className="h-4 w-4 shrink-0" />
                             <span>Exit Game FS</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {inFullscreenStream && (
+                    <div className="p-3 bg-sky-500/12 border border-sky-400/35 space-y-2">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-sky-200 flex items-center justify-between">
+                        <span>Fullscreen Stream Active</span>
+                        <span>B = Browser Back</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {onOpenStreamControls && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playConfirm();
+                              onClose();
+                              onOpenStreamControls();
+                            }}
+                            className="xb1-guide-row px-3 py-2.5 text-left text-xs font-bold text-white flex items-center gap-2"
+                          >
+                            <Tv className="h-4 w-4 shrink-0" />
+                            <span>Sites &amp; Controls</span>
+                          </button>
+                        )}
+                        {onExitStreamFullscreen && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playBack();
+                              onClose();
+                              onExitStreamFullscreen();
+                            }}
+                            className="xb1-guide-row px-3 py-2.5 text-left text-xs font-bold text-rose-200 flex items-center gap-2"
+                          >
+                            <Minimize2 className="h-4 w-4 shrink-0" />
+                            <span>Exit Stream FS</span>
                           </button>
                         )}
                       </div>
@@ -867,6 +1015,75 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                  ================================================================ */}
               {!xboxOneUiMode && guideView === 'main' && (
                 <>
+                  {/* ACTIVE EMULATOR SESSION CONTROLS (Global Xbox Guide during gameplay) */}
+                  {runningGame && (
+                    <section className="rounded-2xl bg-emerald-500/14 border border-emerald-400/45 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-[0.14em] text-emerald-200">
+                          <Gamepad2 className="h-4 w-4 text-emerald-300" />
+                          <span>Now Playing</span>
+                        </div>
+                        <span className="text-[11px] font-mono text-emerald-200/85">
+                          {RUNNING_CONSOLE_NAMES[runningGame.platform]} · {runningGame.emulatorName}
+                        </span>
+                      </div>
+
+                      <div className="text-base font-extrabold text-[#F8FAFC] truncate">
+                        {runningGame.gameTitle} ({RUNNING_CONSOLE_NAMES[runningGame.platform]})
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2">
+                        {onResumeRunningGame && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playConfirm();
+                              onClose();
+                              onResumeRunningGame();
+                            }}
+                            className="console-btn px-4 py-3 rounded-xl bg-[#F8FAFC] hover:bg-white text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2"
+                          >
+                            <Play className="h-4 w-4 fill-current shrink-0" />
+                            <span>Resume Game</span>
+                          </button>
+                        )}
+                        <div className="grid grid-cols-2 gap-2">
+                          {onMinimizeRunningGame && (
+                            <button
+                              type="button"
+                              data-nav-item
+                              onClick={() => {
+                                uiAudio.playTabSwitch();
+                                onClose();
+                                onMinimizeRunningGame();
+                              }}
+                              className="console-btn glass-pill px-3.5 py-2.5 rounded-xl text-slate-100 font-bold text-xs sm:text-sm flex items-center justify-center gap-2"
+                            >
+                              <Minus className="h-4 w-4 shrink-0" />
+                              <span>Minimize Game</span>
+                            </button>
+                          )}
+                          {onCloseRunningGame && (
+                            <button
+                              type="button"
+                              data-nav-item
+                              onClick={() => {
+                                uiAudio.playBack();
+                                onClose();
+                                onCloseRunningGame();
+                              }}
+                              className="console-btn px-3.5 py-2.5 rounded-xl bg-rose-500/20 border border-rose-400/40 hover:bg-rose-500/30 text-rose-100 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2"
+                            >
+                              <Power className="h-4 w-4 shrink-0" />
+                              <span>Close Game Entirely</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </section>
+                  )}
+
                   {/* ACTIVE FULLSCREEN GAME SHORTCUTS (Surfaced at top when opened over an isolated fullscreen game) */}
                   {inFullscreenGame && (
                     <section className="rounded-2xl bg-emerald-500/12 border border-emerald-400/35 p-4 space-y-3">
@@ -909,6 +1126,54 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                           >
                             <Minimize2 className="h-4 w-4 shrink-0" />
                             <span>Exit Game Fullscreen</span>
+                          </button>
+                        )}
+                      </div>
+                    </section>
+                  )}
+
+                  {/* ACTIVE FULLSCREEN STREAM SHORTCUTS (Since B stays bound to Browser Back in Stream Portal) */}
+                  {inFullscreenStream && (
+                    <section className="rounded-2xl bg-sky-500/12 border border-sky-400/35 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-[0.14em] text-sky-200">
+                          <Tv className="h-4 w-4 text-sky-300" />
+                          <span>Fullscreen Stream Active</span>
+                        </div>
+                        <span className="text-[10px] font-mono text-sky-200/80">
+                          B = Browser Back
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {onOpenStreamControls && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playConfirm();
+                              onClose();
+                              onOpenStreamControls();
+                            }}
+                            className="console-btn px-4 py-3 rounded-xl bg-[#F8FAFC] hover:bg-white text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2"
+                          >
+                            <Tv className="h-4 w-4 shrink-0" />
+                            <span>Sites &amp; Controls</span>
+                          </button>
+                        )}
+                        {onExitStreamFullscreen && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playBack();
+                              onClose();
+                              onExitStreamFullscreen();
+                            }}
+                            className="console-btn px-4 py-3 rounded-xl bg-rose-500/20 border border-rose-400/40 hover:bg-rose-500/30 text-rose-100 font-extrabold text-sm flex items-center justify-center gap-2"
+                          >
+                            <Minimize2 className="h-4 w-4 shrink-0" />
+                            <span>Exit Stream Fullscreen</span>
                           </button>
                         )}
                       </div>
@@ -1462,6 +1727,11 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                   effectiveHardwareTier={effectiveHardwareTier}
                   gamepadState={gamepadState}
                   xboxStatus={xboxStatus}
+                  biosStatus={biosStatus}
+                  emulators={emulators}
+                  games={games}
+                  installProgress={installProgress}
+                  scanningRoms={scanningRoms}
                   indexedGamesCount={indexedGamesCount}
                   isFullscreen={isFullscreen}
                   appVersion={appVersion}
@@ -1474,6 +1744,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                   onToggleAdBlock={onToggleAdBlock}
                   onToggleFullscreen={onToggleFullscreen}
                   onFlushMissingRoms={onFlushMissingRoms}
+                  onScanRoms={onScanRoms}
                   onRefreshStatuses={onRefreshStatuses}
                   onMinimizeWindow={() => {
                     uiAudio.playBack();

@@ -5,6 +5,7 @@ import {
   app,
   BrowserWindow,
   dialog,
+  globalShortcut,
   ipcMain,
   net,
   powerSaveBlocker,
@@ -158,6 +159,47 @@ let displaySleepBlockerId: number | null = null;
 let adBlockEnabled = true;
 let blockedAdsCount = 0;
 const configuredPartitions = new Set<string>();
+
+let gameplayShortcutsRegistered = false;
+
+function bringUpGuideForRunningGame(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) {
+    mainWindow.restore();
+  }
+  mainWindow.show();
+  mainWindow.setAlwaysOnTop(true, 'screen-saver');
+  mainWindow.focus();
+  mainWindow.webContents.send('game:globalGuideTrigger');
+}
+
+function registerGameplayShortcuts(): void {
+  if (gameplayShortcutsRegistered) return;
+  gameplayShortcutsRegistered = true;
+  for (const accel of ['Shift+Tab', 'Alt+Home']) {
+    try {
+      globalShortcut.register(accel, () => {
+        if (libraryManager.getRunningGame()) {
+          bringUpGuideForRunningGame();
+        }
+      });
+    } catch {
+      // Shortcut may already be bound by another overlay
+    }
+  }
+}
+
+function unregisterGameplayShortcuts(): void {
+  if (!gameplayShortcutsRegistered) return;
+  gameplayShortcutsRegistered = false;
+  for (const accel of ['Shift+Tab', 'Alt+Home']) {
+    try {
+      globalShortcut.unregister(accel);
+    } catch {
+      // ignore
+    }
+  }
+}
 
 function releaseDisplaySleepBlocker(): void {
   if (displaySleepBlockerId !== null) {
@@ -656,6 +698,56 @@ function registerIpcHandlers(): void {
     }
   );
 
+  ipcMain.handle('game:getRunning', () => {
+    return libraryManager.getRunningGame();
+  });
+
+  ipcMain.handle('game:resumeRunning', async () => {
+    return libraryManager.resumeRunningGame(mainWindow);
+  });
+
+  ipcMain.handle('game:minimizeRunning', async () => {
+    return libraryManager.minimizeRunningGame(mainWindow);
+  });
+
+  ipcMain.handle('game:closeRunning', async () => {
+    return libraryManager.closeRunningGame(mainWindow);
+  });
+
+  ipcMain.handle('game:focusAppForGuide', () => {
+    bringUpGuideForRunningGame();
+    return true;
+  });
+
+  ipcMain.handle('game:clearGuideTopmost', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.setAlwaysOnTop(false);
+    }
+  });
+
+  ipcMain.handle(
+    'library:downloadRom',
+    async (_event, platform: ConsolePlatform, url: string) => {
+      return libraryManager.downloadRom(platform, url, (progress) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('library:romDownloadProgress', progress);
+        }
+      });
+    }
+  );
+
+  ipcMain.handle('library:cancelRomDownload', () => {
+    return libraryManager.cancelRomDownload();
+  });
+
+  ipcMain.handle('library:updateGameCovers', async () => {
+    return libraryManager.updateGameCovers((progress) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('library:coverUpdateProgress', progress);
+      }
+    });
+  });
+
   ipcMain.handle('library:pickFolder', async (_event, title?: string) => {
     if (!mainWindow) return null;
     const res = await dialog.showOpenDialog(mainWindow, {
@@ -895,6 +987,18 @@ function registerIpcHandlers(): void {
     return blockedAdsCount;
   });
 
+  ipcMain.handle('stream:openExternalUrl', async (_event, rawUrl: string) => {
+    if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+    try {
+      const parsed = new URL(rawUrl.trim());
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+      await shell.openExternal(parsed.toString());
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
   // App Info
   ipcMain.handle('app:getVersion', () => app.getVersion());
   ipcMain.handle('app:getPaths', () => ({
@@ -1107,6 +1211,21 @@ app.whenReady().then(async () => {
   }
   adBlockEnabled = configStore.getSettings().adBlockEnabled;
 
+  libraryManager.setLifecycleCallbacks({
+    onStarted: () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.setBackgroundThrottling(false);
+      }
+      registerGameplayShortcuts();
+    },
+    onExited: () => {
+      unregisterGameplayShortcuts();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.setBackgroundThrottling(true);
+      }
+    },
+  });
+
   registerLocalMediaProtocol();
   setupStreamPortalSession();
   registerIpcHandlers();
@@ -1125,7 +1244,17 @@ app.whenReady().then(async () => {
   }, 2000);
 });
 
+app.on('will-quit', () => {
+  unregisterGameplayShortcuts();
+  try {
+    globalShortcut.unregisterAll();
+  } catch {
+    // ignore
+  }
+});
+
 app.on('before-quit', () => {
+  unregisterGameplayShortcuts();
   releaseDisplaySleepBlocker();
 });
 

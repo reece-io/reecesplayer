@@ -153,6 +153,9 @@ export function resolveAuthorizedMediaPath(
       if (romDirs.some((dir) => isPathInsideDir(realPath, dir))) {
         return { ok: true, filePath: realPath, stat };
       }
+      if (isPathInsideDir(realPath, configStore.getCoversDir())) {
+        return { ok: true, filePath: realPath, stat };
+      }
       if (configStore.getGames().some((g) => g.coverPath && normalizeKey(g.coverPath) === key)) {
         return { ok: true, filePath: realPath, stat };
       }

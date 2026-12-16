@@ -8,7 +8,7 @@ Reece's Player is a Windows 10/11 10-foot living-room console OS and 4K multimed
 
 Supported retro consoles: PlayStation 2 (PCSX2), PlayStation 1 (DuckStation), GameCube/Wii (Dolphin), Atari 2600 (Stella), and Original Xbox (xemu).
 
-- **Version:** 0.0.9
+- **Version:** 0.1.0
 - **Stack:** Electron 33, React 18, TypeScript 5, Vite 7, Tailwind CSS 3, Framer Motion 11, Lucide React, hls.js, systeminformation, 7zip-bin
 - **Main process:** Node/CommonJS, compiled by `tsc -p tsconfig.node.json` to `dist-electron/`
 - **Renderer:** React/ES modules, built by Vite to `dist/`
@@ -132,6 +132,10 @@ bios/                    BIOS files (ps1/, ps2_bios/ or ps2/)
 - Key library maintenance handlers:
   - `library:flushMissingRoms()` — checks indexed ROMs against `fs.existsSync`, removes missing entries from Home & Retro Vault, persists, and returns `FlushMissingRomsResult` (`{ removedCount, remainingCount, games }`).
   - `library:clearMedia()` — clears the persisted local media queue cleanly (`MediaFile[]`).
+  - `library:downloadRom(platform, url)` / `library:cancelRomDownload()` — downloads direct `http://`/`https://` ROM files into the selected platform's ROM directory with filename sanitization, redirect checks, atomic `.part` writes, live `library:romDownloadProgress` events, and automatic rescan.
+  - `library:updateGameCovers()` — queries Libretro Thumbnails `Named_Boxarts` per console, caches `.png`/`.jpg` covers under `configStore.getCoversDir()`, and streams `library:coverUpdateProgress`.
+  - `game:getRunning` / `game:resumeRunning` / `game:minimizeRunning` / `game:closeRunning` / `game:focusAppForGuide` / `game:clearGuideTopmost` — tracks live emulator PIDs and supports global Xbox Guide (`16` / `Shift+Tab` / `Alt+Home`) overlay controls during gameplay (`Resume`, `Minimize`, `Close`).
+  - `stream:openExternalUrl(url)` — opens a validated `http:`/`https:` URL in the user's default OS browser.
 - Hardware optimization handler:
   - `system:getHardwareReport()` — returns `HardwareOptimizationReport` (detected CPU/GPU/VRAM/RAM/OS, effective tier, auto-tuned parameters, and performance expectations).
 - Xbox system files: `emulators:importXboxSystemFile(kind)` opens a picker, copies the file into `runtimes/xemu/bios/`, and saves the path in settings. `emulators:applyXboxConfig(connectedIds)` rewrites `xemu.toml`. `emulators:getStatuses()` also returns `xbox: XboxSystemStatus` (exe + 3 file readiness).
@@ -140,7 +144,7 @@ bios/                    BIOS files (ps1/, ps2_bios/ or ps2/)
   - `emulators:progress`
   - `stream:blockedCount`
   - `window:maximized`, `window:fullscreen`, `window:exitFullscreenShortcut`
-  - `game:exited`
+  - `game:started`, `game:exited`, `game:globalGuideTrigger`, `library:romDownloadProgress`, `library:coverUpdateProgress`
 - When you add an IPC method, update all three places: `src/shared/types.ts` (`ElectronAPI`), `src/main/preload.ts`, and `src/main/main.ts`.
 - The `local-media://` protocol and localhost FFmpeg server validate requested file paths via `src/main/pathSecurity.ts`.
 - Stream Portal, Browser Games (Beta), and 4K Player's Dedicated Web Media share the `persist:streamportal` session (Ad Shield, OAuth sign-in popups, Smart TV layout switching).
@@ -187,7 +191,7 @@ Follow the principles in `.agents/skills/` (`UI-UX Pro Max`, `Animate by Emile K
 
 ## Release & Version-Bumping Checklist
 
-Whenever Reece's Player bumps to a new version (e.g. `0.0.9` -> `0.0.10`), **always update all of the following together in the same change** before packaging or committing:
+Whenever Reece's Player bumps to a new version (e.g. `0.1.0` -> `0.1.1`), **always update all of the following together in the same change** before packaging or committing:
 
 1. `package.json` — `"version"`
 2. `package-lock.json` — root `"version"` AND `"packages": { "": { "version": ... } }`

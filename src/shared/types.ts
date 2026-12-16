@@ -20,6 +20,13 @@ export interface XboxSystemStatus {
   ready: boolean;
 }
 
+export interface ConsoleBiosStatus {
+  ps1Ready: boolean;
+  ps2Ready: boolean;
+  ps1Dir: string | null;
+  ps2Dir: string | null;
+}
+
 export type InstallTarget = ConsolePlatform | MediaRuntimeId | 'vcredist' | 'controllerdb' | 'all';
 
 export type ThemeAccent =
@@ -36,6 +43,14 @@ export type ThemeAccent =
   | 'dynamic-sunset';
 
 export type FocusGlowIntensity = 'subtle' | 'balanced' | 'vivid';
+
+export type TileDensity = 'cozy' | 'balanced' | 'spacious';
+
+export type FocusScalePop = 'none' | 'subtle' | 'console';
+
+export type TileTitlesMode = 'always' | 'on-focus' | 'minimal';
+
+export type TopBarStyle = 'floating' | 'full-width' | 'minimal';
 
 export type TileCornerStyle = 'sharp' | 'rounded' | 'pill-soft';
 
@@ -129,6 +144,9 @@ export type BuiltInMusicTrackId =
   | 'sunny-courtyard'
   | 'blockworld-dawn'
   | 'quiet-meadow'
+  | 'pixel-hearth'
+  | 'cloudy-overworld'
+  | 'lantern-valley'
   | 'nebula-drift'
   | 'velvet-horizon'
   | 'pure-432-sanctuary';
@@ -336,7 +354,12 @@ export interface AppSettings {
   weatherUnit: 'C' | 'F';
   themeAccent: ThemeAccent;
   focusGlow: FocusGlowIntensity;
+  focusGlowStrength: number;
   tileCorners: TileCornerStyle;
+  tileDensity: TileDensity;
+  focusScalePop: FocusScalePop;
+  tileTitlesMode: TileTitlesMode;
+  topBarStyle: TopBarStyle;
   glassStyle: GlassSurfaceStyle;
   surfaceMaterial: SurfaceMaterial;
   shadowDepth: ShadowDepthIntensity;
@@ -351,6 +374,7 @@ export interface AppSettings {
   preferExternalMpv: boolean;
   backgroundPreset: BackgroundPreset;
   solarSystemId: SolarSystemId;
+  showSolarOrbitTrackers: boolean;
   customWallpaperPath: string | null;
   customWallpaperType: 'image' | 'video' | null;
   backgroundBlur: number;
@@ -416,6 +440,37 @@ export interface FlushMissingRomsResult {
   games: GameRom[];
 }
 
+export interface RomDownloadProgress {
+  downloadId: string;
+  platform: ConsolePlatform;
+  fileName: string;
+  status: 'starting' | 'downloading' | 'complete' | 'cancelled' | 'error';
+  percent: number;
+  downloadedBytes: number;
+  totalBytes: number;
+  message: string;
+  savedPath?: string;
+}
+
+export interface CoverUpdateProgress {
+  status: 'running' | 'complete' | 'error';
+  current: number;
+  total: number;
+  updatedCount: number;
+  currentTitle?: string;
+  message: string;
+}
+
+export interface RunningGameSession {
+  gameId: string;
+  pid: number;
+  gameTitle: string;
+  platform: ConsolePlatform;
+  emulatorName: string;
+  startedAt: number;
+  minimized: boolean;
+}
+
 export interface ElectronAPI {
   window: {
     minimize: () => Promise<void>;
@@ -440,6 +495,7 @@ export interface ElectronAPI {
       vcRedist: VcRedistStatus;
       controllerDb: ControllerDbStatus;
       xbox: XboxSystemStatus;
+      bios?: ConsoleBiosStatus;
     }>;
     installOne: (platform: ConsolePlatform) => Promise<{ success: boolean; message: string }>;
     importXboxSystemFile: (
@@ -459,6 +515,28 @@ export interface ElectronAPI {
     flushMissingRoms: () => Promise<FlushMissingRomsResult>;
     launchGame: (gameId: string, connectedControllerIds?: string[]) => Promise<GameLaunchResult>;
     onGameExited: (cb: (info: { gameId: string; code: number | null }) => void) => () => void;
+    onGameStarted: (cb: (session: RunningGameSession) => void) => () => void;
+    onGlobalGuideTrigger: (cb: () => void) => () => void;
+    getRunningGame: () => Promise<RunningGameSession | null>;
+    resumeRunningGame: () => Promise<{ success: boolean; message: string }>;
+    minimizeRunningGame: () => Promise<{ success: boolean; message: string }>;
+    closeRunningGame: () => Promise<{ success: boolean; message: string }>;
+    focusAppForGuide: () => Promise<boolean>;
+    clearGuideTopmost: () => Promise<void>;
+    downloadRom: (
+      platform: ConsolePlatform,
+      url: string
+    ) => Promise<{ success: boolean; message: string; savedPath?: string; games?: GameRom[] }>;
+    cancelRomDownload: () => Promise<boolean>;
+    onRomDownloadProgress: (cb: (progress: RomDownloadProgress) => void) => () => void;
+    updateGameCovers: () => Promise<{
+      success: boolean;
+      updatedCount: number;
+      total: number;
+      games: GameRom[];
+      message: string;
+    }>;
+    onCoverUpdateProgress: (cb: (progress: CoverUpdateProgress) => void) => () => void;
     pickFolder: (title?: string) => Promise<string | null>;
     pickMediaFile: () => Promise<MediaFile | null>;
     pickSubtitleFile: () => Promise<{ fileName: string; content: string } | null>;
@@ -486,6 +564,7 @@ export interface ElectronAPI {
     setAdBlockEnabled: (enabled: boolean) => Promise<boolean>;
     getBlockedCount: () => Promise<number>;
     onBlockedCount: (cb: (count: number) => void) => () => void;
+    openExternalUrl: (url: string) => Promise<boolean>;
   };
   app: {
     getVersion: () => Promise<string>;

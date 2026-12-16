@@ -26,6 +26,12 @@ export const GameCard: React.FC<GameCardProps> = ({
 }) => {
   const coverUrl = getCoverImageUrl(game.coverPath, game.title, game.platform);
   const platform = PLATFORM_META[game.platform];
+  const playTimeLabel =
+    game.playTimeMinutes >= 60
+      ? `${(game.playTimeMinutes / 60).toFixed(1)}h`
+      : game.playTimeMinutes > 0
+      ? `${game.playTimeMinutes}m`
+      : null;
 
   return (
     <button
@@ -61,9 +67,9 @@ export const GameCard: React.FC<GameCardProps> = ({
         </div>
       </div>
 
-      {/* Minimal Console Cover Overlay: Platform Pill + Crisp Title */}
+      {/* Minimal Console Cover Overlay: Platform Pill + Optional Playtime + Crisp Title */}
       <div className="relative z-10 h-full w-full p-3.5 flex flex-col justify-between">
-        <div className="flex items-start justify-between">
+        <div className="flex items-start justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#06080e]/85 border border-white/22 text-[10px] lg:text-[11px] font-bold uppercase tracking-[0.12em] text-[#F4F7FB] shadow-[0_4px_12px_rgba(0,0,0,0.7)]">
             <span
               className="h-1.5 w-1.5 rounded-full shrink-0"
@@ -71,6 +77,11 @@ export const GameCard: React.FC<GameCardProps> = ({
             />
             <span>{platform.label}</span>
           </span>
+          {playTimeLabel && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#06080e]/85 border border-white/18 text-[10px] font-mono font-bold text-slate-200 shadow-[0_4px_12px_rgba(0,0,0,0.7)]">
+              {playTimeLabel}
+            </span>
+          )}
         </div>
 
         <div className="min-w-0">

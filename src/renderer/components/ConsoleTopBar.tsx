@@ -24,6 +24,7 @@ import {
   HardwareProfileId,
   HardwareTierId,
   NavTab,
+  TopBarStyle,
   UserProfile,
 } from '@shared/types';
 import { HARDWARE_PROFILES } from '@shared/defaults';
@@ -49,6 +50,7 @@ interface ConsoleTopBarProps {
   weather: WeatherData & { refresh: () => void };
   reduceMotion: boolean;
   xboxOneUiMode?: boolean;
+  topBarStyle?: TopBarStyle;
   activeProfile?: UserProfile | null;
   appVersion: string;
   onOpenHardwareSettings: () => void;
@@ -119,6 +121,7 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
   weather,
   reduceMotion,
   xboxOneUiMode = false,
+  topBarStyle = 'full-width',
   activeProfile = null,
   appVersion,
   onOpenHardwareSettings,
@@ -171,12 +174,17 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
       ? `Auto · ${activeTierPreset.shortLabel}`
       : activeTierPreset.shortLabel;
 
+  const isFloatingBar = topBarStyle === 'floating' && !xboxOneUiMode;
+  const isMinimalBar = topBarStyle === 'minimal';
+
   return (
     <header
-      className={`app-drag console-safe-x ${
-        xboxOneUiMode
-          ? 'h-[68px] border-b border-white/[0.1] bg-[#101010]/94'
-          : 'h-[76px] border-b border-white/[0.09] bg-[#07090e]/74 backdrop-blur-[10px]'
+      className={`app-drag ${
+        isFloatingBar
+          ? 'mx-5 lg:mx-9 mt-3 px-4 h-[70px] rounded-2xl border border-white/[0.14] bg-[#07090e]/82 backdrop-blur-[12px] shadow-[0_16px_36px_-12px_rgba(0,0,0,0.85)]'
+          : xboxOneUiMode
+          ? 'console-safe-x h-[68px] border-b border-white/[0.1] bg-[#101010]/94'
+          : 'console-safe-x h-[76px] border-b border-white/[0.09] bg-[#07090e]/74 backdrop-blur-[10px]'
       } flex items-center justify-between gap-3 select-none z-40 shrink-0`}
     >
       {/* Left: In Xbox One UI Mode show Profile Avatar + Gamertag Guide Trigger; otherwise App Crest */}
@@ -337,57 +345,60 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
 
       {/* Right: Cohesive Living-Room Status Cluster */}
       <div className="app-no-drag flex items-center gap-2 shrink-0">
-        <button
-          type="button"
-          data-nav-item
-          onClick={() => {
-            uiAudio.playTabSwitch();
-            onOpenHardwareSettings();
-          }}
-          title="Active Hardware Profile (click to open Hardware & Performance in Guide)"
-          className="console-btn hidden 2xl:flex items-center gap-2 glass-pill rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-100 hover:bg-white/[0.1]"
-        >
-          <span className="h-2 w-2 rounded-full bg-emerald-400" />
-          <span>{profileLabel}</span>
-        </button>
-
-        {connectedGamepad ? (
+        {!isMinimalBar && (
           <button
             type="button"
             data-nav-item
-            onClick={onToggleVirtualCursor}
-            title="Click L3 + R3 together to toggle Virtual Cursor"
-            className={`console-btn flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs lg:text-sm font-semibold border ${
-              virtualCursorEnabled
-                ? 'bg-[#F8FAFC] border-white text-slate-950'
-                : 'glass-pill text-[#F8FAFC] hover:bg-white/[0.1]'
-            }`}
+            onClick={() => {
+              uiAudio.playTabSwitch();
+              onOpenHardwareSettings();
+            }}
+            title="Active Hardware Profile (click to open Hardware & Performance in Guide)"
+            className="console-btn hidden 2xl:flex items-center gap-2 glass-pill rounded-full px-3.5 py-1.5 text-xs font-semibold text-slate-100 hover:bg-white/[0.1]"
           >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                virtualCursorEnabled ? 'bg-slate-950' : 'bg-emerald-400'
-              }`}
-            />
-            {virtualCursorEnabled ? (
-              <MousePointerClick className="h-4 w-4" />
-            ) : (
-              <Gamepad2 className="h-4 w-4 text-slate-200" />
-            )}
-            <span className="hidden xl:inline">
-              {virtualCursorEnabled ? 'Cursor Active' : 'Pad Ready'}
-            </span>
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            <span>{profileLabel}</span>
           </button>
-        ) : (
-          <div
-            className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs text-slate-300 bg-white/[0.04] border border-white/[0.07]"
-            title="Keyboard & Mouse active"
-          >
-            <Gamepad2 className="h-4 w-4 opacity-60" />
-            <span className="hidden xl:inline">KB / Mouse</span>
-          </div>
         )}
 
-        {showWeatherWidget && (
+        {!isMinimalBar &&
+          (connectedGamepad ? (
+            <button
+              type="button"
+              data-nav-item
+              onClick={onToggleVirtualCursor}
+              title="Click L3 + R3 together to toggle Virtual Cursor"
+              className={`console-btn flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs lg:text-sm font-semibold border ${
+                virtualCursorEnabled
+                  ? 'bg-[#F8FAFC] border-white text-slate-950'
+                  : 'glass-pill text-[#F8FAFC] hover:bg-white/[0.1]'
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  virtualCursorEnabled ? 'bg-slate-950' : 'bg-emerald-400'
+                }`}
+              />
+              {virtualCursorEnabled ? (
+                <MousePointerClick className="h-4 w-4" />
+              ) : (
+                <Gamepad2 className="h-4 w-4 text-slate-200" />
+              )}
+              <span className="hidden xl:inline">
+                {virtualCursorEnabled ? 'Cursor Active' : 'Pad Ready'}
+              </span>
+            </button>
+          ) : (
+            <div
+              className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs text-slate-300 bg-white/[0.04] border border-white/[0.07]"
+              title="Keyboard & Mouse active"
+            >
+              <Gamepad2 className="h-4 w-4 opacity-60" />
+              <span className="hidden xl:inline">KB / Mouse</span>
+            </div>
+          ))}
+
+        {!isMinimalBar && showWeatherWidget && (
           <button
             type="button"
             data-nav-item

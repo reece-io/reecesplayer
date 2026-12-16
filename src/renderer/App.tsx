@@ -9,6 +9,7 @@ import {
 import { createBaseAppSettings, resolveEffectiveHardwareTier } from '@shared/defaults';
 import {
   AppSettings,
+  ConsoleBiosStatus,
   ConsolePlatform,
   ControllerDbStatus,
   EmulatorInfo,
@@ -19,6 +20,7 @@ import {
   NavTab,
   ProfileAvatarId,
   ProfilesSnapshot,
+  RunningGameSession,
   StreamBookmark,
   UserProfile,
   VcRedistStatus,
@@ -65,7 +67,7 @@ const TAB_ORDER: Array<'home' | 'vault' | 'media' | 'stream' | 'games' | 'settin
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [appVersion, setAppVersion] = useState('0.0.9');
+  const [appVersion, setAppVersion] = useState('0.1.0');
   const [runtimesDir, setRuntimesDir] = useState('./runtimes/');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [streamLaunchUrl, setStreamLaunchUrl] = useState<string | null>(null);
@@ -108,12 +110,17 @@ export default function App() {
   const [settingsTargetId, setSettingsTargetId] = useState<SettingsTargetId | null>(null);
   const [pageOverlayOpen, setPageOverlayOpen] = useState(false);
   const [browserGameActive, setBrowserGameActive] = useState(false);
+  const [streamFullscreen, setStreamFullscreen] = useState(false);
+  const [runningGame, setRunningGame] = useState<RunningGameSession | null>(null);
+  const streamEnteredOsFsRef = useRef(false);
   const launchSplashTimerRef = useRef<number | null>(null);
   const pageBackHandlerRef = useRef<(() => boolean) | null>(null);
   const guideBackHandlerRef = useRef<(() => boolean) | null>(null);
   const profileBackHandlerRef = useRef<(() => boolean) | null>(null);
   const pageQuickActionHandlerRef = useRef<(() => boolean) | null>(null);
+  const pageMenuActionHandlerRef = useRef<(() => boolean) | null>(null);
   const openBrowserGamesMenuRef = useRef<(() => void) | null>(null);
+  const openStreamMenuRef = useRef<(() => void) | null>(null);
   const settingsSaveSeqRef = useRef(0);
 
   const registerPageBackHandler = useCallback((handler: (() => boolean) | null) => {
@@ -132,8 +139,16 @@ export default function App() {
     openBrowserGamesMenuRef.current = handler;
   }, []);
 
+  const registerOpenStreamMenu = useCallback((handler: (() => void) | null) => {
+    openStreamMenuRef.current = handler;
+  }, []);
+
   const registerPageQuickActionHandler = useCallback((handler: (() => boolean) | null) => {
     pageQuickActionHandlerRef.current = handler;
+  }, []);
+
+  const registerPageMenuActionHandler = useCallback((handler: (() => boolean) | null) => {
+    pageMenuActionHandlerRef.current = handler;
   }, []);
 
   const [settings, setSettings] = useState<AppSettings>(() => createBaseAppSettings());
@@ -146,6 +161,7 @@ export default function App() {
   const [vcRedist, setVcRedist] = useState<VcRedistStatus | null>(null);
   const [controllerDb, setControllerDb] = useState<ControllerDbStatus | null>(null);
   const [xboxStatus, setXboxStatus] = useState<XboxSystemStatus | null>(null);
+  const [biosStatus, setBiosStatus] = useState<ConsoleBiosStatus | null>(null);
   const [installProgress, setInstallProgress] = useState<EmulatorInstallProgress | null>(null);
   const [scanningRoms, setScanningRoms] = useState(false);
   const [blockedAdsCount, setBlockedAdsCount] = useState(0);
@@ -177,6 +193,7 @@ export default function App() {
     setVcRedist(res.vcRedist);
     setControllerDb(res.controllerDb);
     setXboxStatus(res.xbox);
+    setBiosStatus(res.bios ?? null);
   }, []);
 
   const handleToggleFullscreen = useCallback(async (force?: boolean) => {
@@ -187,6 +204,32 @@ export default function App() {
         : await window.electronAPI.window.toggleFullscreen();
     setIsFullscreen(next);
   }, []);
+
+  const handleToggleStreamFullscreen = useCallback(
+    async (force?: boolean) => {
+      const next = typeof force === 'boolean' ? force : !streamFullscreen;
+      setStreamFullscreen(next);
+      if (next) {
+        if (!isFullscreen) {
+          streamEnteredOsFsRef.current = true;
+          await handleToggleFullscreen(true);
+        }
+      } else if (streamEnteredOsFsRef.current) {
+        streamEnteredOsFsRef.current = false;
+        await handleToggleFullscreen(false);
+      }
+    },
+    [handleToggleFullscreen, isFullscreen, streamFullscreen]
+  );
+
+  // Stream Portal ALWAYS opens in windowed mode (never auto-fullscreen on launch or tab switch)
+  useEffect(() => {
+    setStreamFullscreen(false);
+    if (activeTab !== 'stream' && streamEnteredOsFsRef.current) {
+      streamEnteredOsFsRef.current = false;
+      void handleToggleFullscreen(false);
+    }
+  }, [activeTab, handleToggleFullscreen]);
 
   useEffect(() => {
     if (!window.electronAPI) return;
@@ -232,7 +275,22 @@ export default function App() {
     const unsubExitFsShortcut = window.electronAPI.window.onExitFullscreenShortcut(() => {
       setIsFullscreen(false);
     });
+    window.electronAPI.library
+      .getRunningGame()
+      .then((active) => setRunningGame(active))
+      .catch(() => undefined);
+
+    const unsubGameStarted = window.electronAPI.library.onGameStarted((session) => {
+      setRunningGame(session);
+    });
+    const unsubGlobalGuide = window.electronAPI.library.onGlobalGuideTrigger(() => {
+      setQuickMenuOpen(false);
+      setGuideMenuOpen(true);
+      setFocusRevision((rev) => rev + 1);
+      uiAudio.playMenuOpen();
+    });
     const unsubGameExit = window.electronAPI.library.onGameExited((info) => {
+      setRunningGame(null);
       uiAudio.setDuckReason('game', false);
       setFocusRevision((rev) => rev + 1);
       window.electronAPI.library.getSnapshot().then((snap) => setGames(snap.games));
@@ -249,6 +307,8 @@ export default function App() {
       unsubBlocked();
       unsubFs();
       unsubExitFsShortcut();
+      unsubGameStarted();
+      unsubGlobalGuide();
       unsubGameExit();
     };
   }, [refreshEmulatorStatuses, showToast]);
@@ -465,10 +525,19 @@ export default function App() {
 
   const handleToggleGuideMenu = useCallback(() => {
     setQuickMenuOpen(false);
-    setGuideMenuOpen((open) => !open);
-  }, []);
+    setGuideMenuOpen((open) => {
+      const next = !open;
+      if (!next && runningGame) {
+        void window.electronAPI?.library.clearGuideTopmost();
+      }
+      return next;
+    });
+  }, [runningGame]);
 
   const handleToggleControlCenter = useCallback(() => {
+    if (pageMenuActionHandlerRef.current?.()) {
+      return;
+    }
     setGuideMenuOpen(false);
     setQuickMenuOpen((open) => !open);
   }, []);
@@ -482,7 +551,8 @@ export default function App() {
     onNextTab: () => cycleTab(1),
     onBack: handleBackAction,
     onQuickAction: handleQuickSearch,
-    onToggleFullscreen: () => handleToggleFullscreen(),
+    onToggleFullscreen: () =>
+      activeTab === 'stream' ? handleToggleStreamFullscreen() : handleToggleFullscreen(),
     onVirtualMouseMove: (x, y, held) => webviewActionsRef.current?.onMouseMove(x, y, held),
     onVirtualMouseButton: (x, y, button, down) =>
       webviewActionsRef.current?.onMouseButton(x, y, button, down),
@@ -500,6 +570,16 @@ export default function App() {
       profileSwitcherOpen,
     gamePassthrough: activeTab === 'games' && browserGameActive,
     strictGameIsolation: strictFullscreenGame,
+    keepVirtualCursorOnBack:
+      activeTab === 'stream' &&
+      !guideMenuOpen &&
+      !quickMenuOpen &&
+      !pageOverlayOpen &&
+      !profileSwitcherOpen,
+    externalEmulatorRunning: Boolean(runningGame),
+    onBackgroundGuideTrigger: () => {
+      void window.electronAPI?.library.focusAppForGuide();
+    },
     focusKey: `${bootStage}:${profileSwitcherOpen}:${guideMenuOpen}:${guideActiveSubView}:${focusRevision}`,
     enableDiagnostics:
       activeTab === 'settings' || (guideMenuOpen && guideActiveSubView === 'controller'),
@@ -546,6 +626,32 @@ export default function App() {
       setGames(snap.games);
     } else {
       uiAudio.setDuckReason('game', false);
+      showToast('error', res.message);
+    }
+  };
+
+  const handleResumeRunningGame = async () => {
+    const res = await window.electronAPI?.library.resumeRunningGame();
+    if (res?.success) {
+      setRunningGame((prev) => (prev ? { ...prev, minimized: false } : prev));
+    } else if (res?.message) {
+      showToast('error', res.message);
+    }
+  };
+
+  const handleMinimizeRunningGame = async () => {
+    const res = await window.electronAPI?.library.minimizeRunningGame();
+    if (res?.success) {
+      setRunningGame((prev) => (prev ? { ...prev, minimized: true } : prev));
+      showToast('info', res.message);
+    } else if (res?.message) {
+      showToast('error', res.message);
+    }
+  };
+
+  const handleCloseRunningGame = async () => {
+    const res = await window.electronAPI?.library.closeRunningGame();
+    if (res && !res.success) {
       showToast('error', res.message);
     }
   };
@@ -746,7 +852,8 @@ export default function App() {
     telemetry.hardwareReport?.recommendedTier
   );
   const immersiveFullscreen =
-    isFullscreen && (activeTab === 'media' || activeTab === 'stream' || activeTab === 'games');
+    (isFullscreen && (activeTab === 'media' || activeTab === 'games')) ||
+    (activeTab === 'stream' && streamFullscreen);
   const hideBarsInFullscreen =
     isFullscreen &&
     !settings.classicUiMode &&
@@ -756,12 +863,36 @@ export default function App() {
     [...games]
       .filter((g) => Boolean(g.lastPlayed))
       .sort((a, b) => (b.lastPlayed || '').localeCompare(a.lastPlayed || ''))[0] ?? null;
+  const glowStrength =
+    typeof settings.focusGlowStrength === 'number'
+      ? Math.max(0, Math.min(100, settings.focusGlowStrength))
+      : settings.focusGlow === 'subtle'
+      ? 25
+      : settings.focusGlow === 'vivid'
+      ? 100
+      : 60;
+  const gs = glowStrength / 100;
+  const rootFocusStyle = xboxOneUiMode
+    ? undefined
+    : ({
+        '--console-focus-blur': `${Math.round(4 + gs * 54)}px`,
+        '--console-focus-spread': `${Math.round(2 + gs * 8)}px`,
+        '--console-focus-glow-spread': `${Math.round(gs * 5)}px`,
+        '--console-focus-halo': `rgba(248, 250, 252, ${(0.06 + gs * 0.34).toFixed(2)})`,
+      } as React.CSSProperties);
+  const needsFixedHeightWrapper =
+    immersiveFullscreen || activeTab === 'media' || activeTab === 'stream' || activeTab === 'games';
 
   return (
     <div
+      style={rootFocusStyle}
       data-accent={settings.themeAccent}
       data-focus-glow={settings.focusGlow || 'balanced'}
       data-tile-corners={settings.tileCorners || 'rounded'}
+      data-tile-density={settings.tileDensity || 'balanced'}
+      data-focus-scale={settings.focusScalePop || 'console'}
+      data-tile-titles={settings.tileTitlesMode || 'always'}
+      data-topbar-style={settings.topBarStyle || 'full-width'}
       data-glass-style={settings.glassStyle || 'smoked'}
       data-surface-material={
         settings.classicUiMode
@@ -789,6 +920,7 @@ export default function App() {
       <DynamicBackground
         preset={settings.backgroundPreset}
         solarSystemId={settings.solarSystemId}
+        showSolarOrbitTrackers={settings.showSolarOrbitTrackers !== false}
         customWallpaperPath={settings.customWallpaperPath}
         customWallpaperType={settings.customWallpaperType}
         blur={settings.backgroundBlur}
@@ -856,6 +988,7 @@ export default function App() {
               weather={weather}
               reduceMotion={reduceMotion}
               xboxOneUiMode={xboxOneUiMode}
+              topBarStyle={settings.topBarStyle || 'full-width'}
               activeProfile={activeProfile}
               appVersion={appVersion}
               onOpenHardwareSettings={() =>
@@ -909,7 +1042,7 @@ export default function App() {
               transition={
                 reduceMotion ? { duration: 0 } : { duration: 0.2, ease: [0.23, 1, 0.32, 1] }
               }
-              className="h-full"
+              className={needsFixedHeightWrapper ? 'h-full' : 'min-h-full'}
             >
               {activeTab === 'home' && (
                 <HomePage
@@ -955,6 +1088,10 @@ export default function App() {
                   onLaunchGame={handleLaunchGame}
                   onOpenEngineSetup={handleOpenEngineSetup}
                   onNavigate={navigateToTab}
+                  onGamesUpdated={setGames}
+                  onShowToast={showToast}
+                  onOverlayChange={setPageOverlayOpen}
+                  registerBackHandler={registerPageBackHandler}
                   romDirectories={settings.romDirectories}
                 />
               )}
@@ -995,18 +1132,22 @@ export default function App() {
                   adBlockEnabled={settings.adBlockEnabled}
                   blockedAdsCount={blockedAdsCount}
                   virtualCursorEnabled={gamepad.virtualCursorEnabled}
-                  isFullscreen={isFullscreen}
+                  isFullscreen={streamFullscreen}
                   reduceMotion={reduceMotion}
                   onToggleAdBlock={handleToggleAdBlock}
                   onToggleVirtualCursor={handleManualToggleVirtualCursor}
-                  onToggleFullscreen={handleToggleFullscreen}
+                  onSetVirtualCursor={(enabled) => gamepad.setVirtualCursorEnabled(enabled)}
+                  onToggleFullscreen={handleToggleStreamFullscreen}
                   onNavigate={navigateToTab}
                   onOpenStreamingSettings={() =>
                     handleOpenSettingsSection('streaming', 'streaming-sites')
                   }
+                  onShowToast={showToast}
                   onOverlayChange={setPageOverlayOpen}
                   registerBackHandler={registerPageBackHandler}
                   registerQuickActionHandler={registerPageQuickActionHandler}
+                  registerMenuActionHandler={registerPageMenuActionHandler}
+                  registerOpenMenuHandler={registerOpenStreamMenu}
                   registerWebviewActions={registerWebviewActions}
                 />
               )}
@@ -1057,6 +1198,11 @@ export default function App() {
                   effectiveHardwareTier={effectiveHardwareTier}
                   gamepadState={gamepad.diagnostics}
                   xboxStatus={xboxStatus}
+                  biosStatus={biosStatus}
+                  emulators={emulators}
+                  games={games}
+                  installProgress={installProgress}
+                  scanningRoms={scanningRoms}
                   indexedGamesCount={games.length}
                   isFullscreen={isFullscreen}
                   appVersion={appVersion}
@@ -1070,6 +1216,7 @@ export default function App() {
                   onToggleAdBlock={handleToggleAdBlock}
                   onToggleFullscreen={() => handleToggleFullscreen()}
                   onFlushMissingRoms={handleFlushMissingRoms}
+                  onScanRoms={handleScanRoms}
                   onRefreshStatuses={refreshEmulatorStatuses}
                   registerBackHandler={registerPageBackHandler}
                   onMinimizeWindow={() => void window.electronAPI?.window.minimize()}
@@ -1138,11 +1285,18 @@ export default function App() {
         effectiveHardwareTier={effectiveHardwareTier}
         gamepadState={gamepad.diagnostics}
         xboxStatus={xboxStatus}
+        biosStatus={biosStatus}
+        emulators={emulators}
+        games={games}
+        installProgress={installProgress}
+        scanningRoms={scanningRoms}
         indexedGamesCount={games.length}
         connectedGamepad={gamepad.connectedName}
         virtualCursorEnabled={gamepad.virtualCursorEnabled}
         isFullscreen={isFullscreen}
         inFullscreenGame={strictFullscreenGame}
+        inFullscreenStream={activeTab === 'stream' && streamFullscreen}
+        runningGame={runningGame}
         reduceMotion={reduceMotion}
         xboxOneUiMode={xboxOneUiMode}
         appVersion={appVersion}
@@ -1154,15 +1308,26 @@ export default function App() {
         }}
         onSubViewChange={setGuideActiveSubView}
         registerBackHandler={registerGuideBackHandler}
-        onClose={() => setGuideMenuOpen(false)}
+        onClose={() => {
+          setGuideMenuOpen(false);
+          if (runningGame) {
+            void window.electronAPI?.library.clearGuideTopmost();
+          }
+        }}
+        onResumeRunningGame={() => void handleResumeRunningGame()}
+        onMinimizeRunningGame={() => void handleMinimizeRunningGame()}
+        onCloseRunningGame={() => void handleCloseRunningGame()}
         onExitGameFullscreen={() => void handleToggleFullscreen(false)}
         onOpenGamesControls={() => openBrowserGamesMenuRef.current?.()}
+        onExitStreamFullscreen={() => void handleToggleStreamFullscreen(false)}
+        onOpenStreamControls={() => openStreamMenuRef.current?.()}
         onSwitchProfile={() => setProfileSwitcherOpen(true)}
         onNavigate={navigateToTab}
         onUpdateSettings={handleUpdateSettings}
         onSaveBookmarks={handleSaveBookmarks}
         onToggleAdBlock={handleToggleAdBlock}
         onFlushMissingRoms={handleFlushMissingRoms}
+        onScanRoms={handleScanRoms}
         onRefreshStatuses={refreshEmulatorStatuses}
         onToggleFullscreen={() => handleToggleFullscreen()}
         onToggleVirtualCursor={handleManualToggleVirtualCursor}

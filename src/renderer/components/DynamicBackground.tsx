@@ -13,6 +13,7 @@ import { SolarSystemBackground } from './SolarSystemBackground';
 interface DynamicBackgroundProps {
   preset: BackgroundPreset;
   solarSystemId?: SolarSystemId;
+  showSolarOrbitTrackers?: boolean;
   customWallpaperPath: string | null;
   customWallpaperType: 'image' | 'video' | null;
   blur: number;
@@ -263,6 +264,7 @@ const CanvasBackgroundEngine: React.FC<{
 const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
   preset,
   solarSystemId = 'sol',
+  showSolarOrbitTrackers = true,
   customWallpaperPath,
   customWallpaperType,
   blur,
@@ -293,7 +295,16 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
   const isLowSpec = hardwareTier === 'low-spec';
   const isHighEnd = hardwareTier === 'high-end' || hardwareTier === 'mid-range';
   const shouldAnimate = animationIntensity === 'full' && !paused;
-  const glowFactor = Math.max(0.14, Math.min(0.9, glow / 100));
+  const clampedBrightness = Math.max(10, Math.min(100, glow));
+  const glowFactor = Math.max(0.14, Math.min(1, clampedBrightness / 100));
+  const appliedBlur = Math.max(0, Math.min(40, blur));
+  const brightnessCss = (0.36 + (clampedBrightness / 100) * 0.9).toFixed(2);
+  const unifiedOpacity = Number((0.2 + (clampedBrightness / 100) * 0.8).toFixed(2));
+  const unifiedFilterParts = [
+    appliedBlur > 0 ? `blur(${appliedBlur}px)` : '',
+    clampedBrightness !== 65 ? `brightness(${brightnessCss})` : '',
+  ].filter(Boolean);
+  const vignetteEdgeAlpha = Number((0.9 - (clampedBrightness / 100) * 0.44).toFixed(2));
 
   const ribbonBlurPx = isLowSpec
     ? 22
@@ -315,6 +326,16 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
       data-bg-paused={paused ? 'true' : 'false'}
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#07090e]"
     >
+      {/* Unified Brightness & Soft Blur Filter Stage (applies consistently to ALL background modes) */}
+      <div
+        className="absolute inset-0 overflow-hidden"
+        style={{
+          opacity: unifiedOpacity,
+          filter: unifiedFilterParts.length > 0 ? unifiedFilterParts.join(' ') : undefined,
+          transform: appliedBlur > 0 ? 'scale(1.04)' : undefined,
+          transition: 'opacity 180ms ease, filter 180ms ease',
+        }}
+      >
       {/* Real Astronomical Solar Systems (4 High-Res Moving Space Worlds) */}
       {preset === 'solar-system' && (
         <SolarSystemBackground
@@ -323,6 +344,7 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
           particleBudget={tierPreset.particleBudget}
           lowSpec={isLowSpec}
           glowFactor={glowFactor}
+          showOrbitTrackers={showSolarOrbitTrackers}
         />
       )}
 
@@ -336,9 +358,6 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
             className={`w-full h-full object-cover ${
               shouldAnimate ? 'cyber-wallpaper-motion' : ''
             }`}
-            style={{
-              opacity: Math.min(0.96, 0.74 + glowFactor * 0.24),
-            }}
           />
           {shouldAnimate && (
             <>
@@ -368,13 +387,7 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
 
       {/* Mode 8: Custom Image or Video Wallpaper */}
       {preset === 'custom' && customWallpaperPath && (
-        <div
-          className="absolute inset-0 overflow-hidden"
-          style={{
-            filter: `blur(${Math.min(isLowSpec ? 12 : 34, blur)}px)`,
-            transform: 'scale(1.04)',
-          }}
-        >
+        <div className="absolute inset-0 overflow-hidden">
           {customWallpaperType === 'video' ? (
             <video
               src={`local-media://file?path=${encodeURIComponent(customWallpaperPath)}`}
@@ -382,19 +395,19 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
               loop
               muted
               playsInline
-              className="w-full h-full object-cover opacity-52"
+              className="w-full h-full object-cover opacity-85"
             />
           ) : (
             <img
               src={`local-media://file?path=${encodeURIComponent(customWallpaperPath)}`}
               alt=""
               aria-hidden="true"
-              className={`w-full h-full object-cover opacity-52 ${
+              className={`w-full h-full object-cover opacity-85 ${
                 shouldAnimate ? 'cyber-wallpaper-motion' : ''
               }`}
             />
           )}
-          <div className="absolute inset-0 bg-[#07090e]/58" />
+          <div className="absolute inset-0 bg-[#07090e]/42" />
         </div>
       )}
 
@@ -624,12 +637,13 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
         </div>
       )}
 
+      </div>
+
       {/* Living-Room Cinema Vignette for High Edge Contrast */}
       <div
         className="absolute inset-0"
         style={{
-          background:
-            'radial-gradient(ellipse 100% 90% at 50% 45%, transparent 36%, rgba(5,7,12,0.74) 100%)',
+          background: `radial-gradient(ellipse 100% 90% at 50% 45%, transparent 36%, rgba(5,7,12,${vignetteEdgeAlpha}) 100%)`,
         }}
       />
     </div>

@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
-  Info,
+  ExternalLink,
   Maximize2,
   Menu,
   Minimize2,
   MousePointerClick,
   RefreshCw,
+  Search,
   Settings,
   Shield,
   ShieldOff,
@@ -25,6 +26,7 @@ const SMART_TV_USER_AGENT =
   'Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 TV Safari/537.36';
 const DESKTOP_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+const DRM_DISMISS_KEY = 'reeces.dismissedWidevineNotice';
 
 function normalizePortalUrl(raw: string): string {
   const trimmed = raw.trim();
@@ -118,14 +120,95 @@ interface StreamPortalPageProps {
   reduceMotion?: boolean;
   onToggleAdBlock: (enabled: boolean) => Promise<void>;
   onToggleVirtualCursor: () => void;
-  onToggleFullscreen: (force?: boolean) => Promise<void>;
+  onSetVirtualCursor?: (enabled: boolean) => void;
+  onToggleFullscreen: (force?: boolean) => Promise<void> | void;
   onNavigate: (tab: NavTab) => void;
   onOpenStreamingSettings?: () => void;
   onOverlayChange?: (open: boolean) => void;
+  onShowToast?: (type: 'info' | 'error', message: string) => void;
   registerBackHandler?: (handler: (() => boolean) | null) => void;
   registerQuickActionHandler?: (handler: (() => boolean) | null) => void;
+  registerMenuActionHandler?: (handler: (() => boolean) | null) => void;
+  registerOpenMenuHandler?: (handler: (() => void) | null) => void;
   registerWebviewActions: (actions: WebviewMouseActions | null) => void;
 }
+
+const FOCUS_SITE_SEARCH_SCRIPT = `
+(() => {
+  try {
+    const isVisible = (el) => {
+      if (!el) return false;
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 6 || rect.height < 6) return false;
+      const st = window.getComputedStyle(el);
+      return st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0';
+    };
+
+    const focusInput = (inp) => {
+      if (!inp || !isVisible(inp)) return false;
+      inp.click();
+      inp.focus();
+      return true;
+    };
+
+    const inputSelectors = [
+      'input[type="search"]',
+      'input[name*="search" i]',
+      'input[id*="search" i]',
+      'input[placeholder*="search" i]',
+      'input[aria-label*="search" i]',
+      'ytlr-search-box input',
+      '#search-input input',
+      'input#search'
+    ];
+
+    for (const sel of inputSelectors) {
+      const candidates = Array.from(document.querySelectorAll(sel));
+      for (const el of candidates) {
+        if (focusInput(el)) {
+          return { triggered: true, focusedInput: true };
+        }
+      }
+    }
+
+    const triggerSelectors = [
+      'button[aria-label*="search" i]',
+      'a[aria-label*="search" i]',
+      '[role="button"][aria-label*="search" i]',
+      '[data-testid*="search" i]',
+      'a[href*="/search"]',
+      'button[title*="search" i]',
+      '[aria-label*="Search" i]'
+    ];
+
+    for (const sel of triggerSelectors) {
+      const candidates = Array.from(document.querySelectorAll(sel));
+      for (const btn of candidates) {
+        if (isVisible(btn)) {
+          btn.click();
+          setTimeout(() => {
+            for (const isel of inputSelectors) {
+              const found = Array.from(document.querySelectorAll(isel)).find(isVisible);
+              if (found) {
+                found.focus();
+                found.click();
+                break;
+              }
+            }
+          }, 180);
+          return { triggered: true, focusedInput: false };
+        }
+      }
+    }
+
+    // Fallback: dispatch '/' search shortcut recognized by YouTube, Twitch, Plex, etc.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Slash', bubbles: true }));
+    return { triggered: false, focusedInput: false };
+  } catch {
+    return { triggered: false, focusedInput: false };
+  }
+})();
+`;
 
 export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   bookmarks,
@@ -139,19 +222,27 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   reduceMotion = false,
   onToggleAdBlock,
   onToggleVirtualCursor,
+  onSetVirtualCursor,
   onToggleFullscreen,
   onNavigate,
   onOpenStreamingSettings,
   onOverlayChange,
+  onShowToast,
   registerBackHandler,
   registerQuickActionHandler,
+  registerMenuActionHandler,
+  registerOpenMenuHandler,
   registerWebviewActions,
 }) => {
   const webviewRef = useRef<WebviewElement | null>(null);
   const hudTimerRef = useRef<number | null>(null);
   const mountedInitialUrlRef = useRef<string | null>(initialUrl);
+  const userNavigatedRef = useRef(false);
 
-  const startingUrl = initialUrl || bookmarks[0]?.url || 'https://www.youtube.com/tv';
+  // Default strictly to Custom/Saved Site #1 (bookmarks[0]) when opening Stream Portal directly
+  const firstSite = bookmarks[0] ?? null;
+  const startingUrl = initialUrl || firstSite?.url || 'https://www.youtube.com/tv';
+
   const [webviewMode, setWebviewMode] = useState<'tv' | 'desktop'>(() =>
     shouldUseTvUserAgent(startingUrl, bookmarks) ? 'tv' : 'desktop'
   );
@@ -159,7 +250,13 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   const [currentUrl, setCurrentUrl] = useState<string>(startingUrl);
   const [menuOpen, setMenuOpen] = useState(false);
   const [fsHudVisible, setFsHudVisible] = useState(true);
-  const [dismissedDrmServices, setDismissedDrmServices] = useState<string[]>([]);
+  const [drmNoticeDismissed, setDrmNoticeDismissed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(DRM_DISMISS_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
 
   const activeBookmark = useMemo(
     () => bookmarks.find((bm) => isBookmarkActive(bm, currentUrl)) ?? null,
@@ -171,7 +268,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
     if (hudTimerRef.current) window.clearTimeout(hudTimerRef.current);
     hudTimerRef.current = window.setTimeout(() => {
       setFsHudVisible(false);
-    }, 3200);
+    }, 3400);
   }, []);
 
   useEffect(() => {
@@ -194,34 +291,11 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
     return () => onOverlayChange?.(false);
   }, [menuOpen, onOverlayChange]);
 
-  useEffect(() => {
-    if (!registerBackHandler) return;
-    registerBackHandler(() => {
-      if (menuOpen) {
-        setMenuOpen(false);
-        return true;
-      }
-      return false;
-    });
-    return () => registerBackHandler(null);
-  }, [menuOpen, registerBackHandler]);
-
-  // Controller Y button toggles the collapsible Portal Menu cleanly inside Stream Portal
-  useEffect(() => {
-    if (!registerQuickActionHandler) return;
-    registerQuickActionHandler(() => {
-      if (isFullscreen) return false;
-      uiAudio.playMenuOpen();
-      setMenuOpen((prev) => !prev);
-      return true;
-    });
-    return () => registerQuickActionHandler(null);
-  }, [isFullscreen, registerQuickActionHandler]);
-
   const navigatePortal = useCallback(
     (rawUrl: string, forceTvMode?: boolean) => {
       const target = normalizePortalUrl(rawUrl);
       if (!target) return;
+      userNavigatedRef.current = true;
       const nextMode: 'tv' | 'desktop' =
         typeof forceTvMode === 'boolean'
           ? forceTvMode
@@ -247,6 +321,19 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
     [bookmarks, webviewMode]
   );
 
+  // If bookmarks finish loading right after mount without an explicit launch URL, snap to Site #1
+  useEffect(() => {
+    if (
+      !userNavigatedRef.current &&
+      !initialUrl &&
+      firstSite?.url &&
+      currentUrl === 'https://www.youtube.com/tv' &&
+      normalizePortalUrl(firstSite.url) !== 'https://www.youtube.com/tv'
+    ) {
+      navigatePortal(firstSite.url, firstSite.preferTvUserAgent);
+    }
+  }, [currentUrl, firstSite, initialUrl, navigatePortal]);
+
   // Consume one-shot Home deep-links cleanly without snapping back later
   useEffect(() => {
     if (!initialUrl) return;
@@ -257,6 +344,83 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
     }
     onConsumeInitialUrl?.();
   }, [initialUrl, navigatePortal, onConsumeInitialUrl]);
+
+  // Xbox-style built-in Browser Y button: Focus Website Search inside active <webview>
+  const handleWebsiteSearch = useCallback(async () => {
+    const wv = webviewRef.current;
+    if (!wv) return;
+    if (menuOpen) setMenuOpen(false);
+    try {
+      wv.focus();
+      const result = (await wv.executeJavaScript(FOCUS_SITE_SEARCH_SCRIPT)) as {
+        triggered?: boolean;
+        focusedInput?: boolean;
+      } | null;
+
+      if (result?.focusedInput) {
+        onShowToast?.('info', 'Site search focused — type now or press L3 + R3 for Cursor.');
+      } else {
+        if (!virtualCursorEnabled && onSetVirtualCursor) {
+          onSetVirtualCursor(true);
+        }
+        onShowToast?.(
+          'info',
+          result?.triggered
+            ? 'Search opened — Virtual Cursor enabled so you can click or select.'
+            : 'Sent search shortcut — use Virtual Cursor (L3 + R3) if needed.'
+        );
+      }
+    } catch {
+      onShowToast?.('info', 'Use L3 + R3 Virtual Cursor to click the site search bar.');
+    }
+  }, [menuOpen, onSetVirtualCursor, onShowToast, virtualCursorEnabled]);
+
+  // B button in Stream Portal acts strictly as Xbox Browser Back (never leaves Stream Portal or exits fullscreen!)
+  useEffect(() => {
+    if (!registerBackHandler) return;
+    registerBackHandler(() => {
+      if (menuOpen) {
+        setMenuOpen(false);
+        return true;
+      }
+      const wv = webviewRef.current;
+      if (wv && typeof wv.canGoBack === 'function' && wv.canGoBack()) {
+        wv.goBack();
+      }
+      // Always consume B inside Stream Portal so system back never kicks out or exits fullscreen
+      return true;
+    });
+    return () => registerBackHandler(null);
+  }, [menuOpen, registerBackHandler]);
+
+  // Y button triggers Website Search (both windowed & fullscreen!)
+  useEffect(() => {
+    if (!registerQuickActionHandler) return;
+    registerQuickActionHandler(() => {
+      void handleWebsiteSearch();
+      return true;
+    });
+    return () => registerQuickActionHandler(null);
+  }, [handleWebsiteSearch, registerQuickActionHandler]);
+
+  // Menu button toggles collapsible Sites & Controls drawer cleanly
+  useEffect(() => {
+    if (!registerMenuActionHandler) return;
+    registerMenuActionHandler(() => {
+      uiAudio.playMenuOpen();
+      setMenuOpen((prev) => !prev);
+      return true;
+    });
+    return () => registerMenuActionHandler(null);
+  }, [registerMenuActionHandler]);
+
+  useEffect(() => {
+    if (!registerOpenMenuHandler) return;
+    registerOpenMenuHandler(() => {
+      setMenuOpen(true);
+    });
+    return () => registerOpenMenuHandler(null);
+  }, [registerOpenMenuHandler]);
 
   // Register real-OS-mouse virtual cursor actions for <webview> (windowed & fullscreen)
   useEffect(() => {
@@ -297,7 +461,16 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   }, [bookmarks, webviewMode]);
 
   const drmService = getWidevineDrmService(currentUrl);
-  const showDrmNotice = Boolean(drmService && !dismissedDrmServices.includes(drmService));
+  const showDrmInMenu = Boolean(drmService && !drmNoticeDismissed);
+
+  const dismissDrmPermanently = () => {
+    setDrmNoticeDismissed(true);
+    try {
+      window.localStorage.setItem(DRM_DISMISS_KEY, '1');
+    } catch {
+      // non-fatal
+    }
+  };
 
   return (
     <div
@@ -307,31 +480,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
           : 'h-full flex flex-col items-center justify-center relative gap-2.5'
       }
     >
-      {/* Widevine DRM Transparency Notice (compact, dismissible) */}
-      {!isFullscreen && showDrmNotice && drmService && (
-        <div className="w-full max-w-[1680px] rounded-2xl px-4 py-2.5 bg-amber-500/10 border border-amber-400/30 flex items-center justify-between gap-3 text-xs lg:text-sm text-amber-100 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Info className="h-4 w-4 text-amber-400 shrink-0" />
-            <span className="leading-snug">
-              <strong>{drmService} uses Widevine DRM.</strong> Standard Electron builds do not
-              bundle Google Widevine, so browsing and sign-in work, while protected streams may not
-              play here. Open portals (YouTube TV, Twitch, Pluto TV, Tubi, Plex) play directly.
-            </span>
-          </div>
-          <button
-            type="button"
-            data-nav-item
-            onClick={() => setDismissedDrmServices((prev) => [...prev, drmService])}
-            className="p-2 rounded-xl hover:bg-white/10 text-amber-200/80 hover:text-white shrink-0"
-            aria-label="Dismiss Widevine DRM notice"
-            title="Dismiss notice"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Centered, Maximized Main Streaming Viewport */}
+      {/* Centered, Maximized Main Streaming Viewport (ZERO bulky top warning banner!) */}
       <div
         className={
           isFullscreen
@@ -339,7 +488,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             : 'relative w-full max-w-[1680px] flex-1 min-h-[480px] glass-panel rounded-[26px] overflow-hidden border border-white/14 bg-black shadow-[0_24px_70px_rgba(0,0,0,0.75)]'
         }
       >
-        {/* Compact Top-Left Floating "Sites & Controls" Launcher Pill (No bulky permanent tab bar!) */}
+        {/* Compact Floating "Sites & Controls" Launcher + Search + Fullscreen Pills */}
         {!isFullscreen && (
           <div className="absolute top-3.5 left-3.5 right-3.5 z-20 flex items-center justify-between gap-3 pointer-events-none">
             <button
@@ -349,16 +498,18 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                 uiAudio.playMenuOpen();
                 setMenuOpen(true);
               }}
-              title="Open Stream Portal Sites & Controls (Y)"
+              title="Open Stream Portal Sites & Controls (Menu)"
               className="pointer-events-auto console-btn glass-pill rounded-full px-4 py-2 flex items-center gap-2.5 border border-white/24 text-[#F8FAFC] hover:border-white/45 shadow-2xl"
             >
               <Menu className="h-4 w-4 text-slate-100 shrink-0" />
               <span className="text-xs lg:text-sm font-extrabold tracking-tight">
                 {activeBookmark ? activeBookmark.name : 'Sites & Controls'}
               </span>
-              <span className="text-[11px] text-slate-300 hidden sm:inline">· Sites &amp; Controls</span>
+              <span className="text-[11px] text-slate-300 hidden sm:inline">
+                · Sites &amp; Controls
+              </span>
               <span className="hidden md:inline-flex items-center ml-0.5">
-                <XboxButtonGlyph button="Y" size="xs" />
+                <XboxButtonGlyph button="MENU" size="xs" />
               </span>
             </button>
 
@@ -366,11 +517,23 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
               <button
                 type="button"
                 data-nav-item
+                onClick={() => void handleWebsiteSearch()}
+                title="Focus Site Search Bar (Y)"
+                className="console-btn glass-pill rounded-full px-3.5 py-2 text-xs font-bold text-[#F8FAFC] border border-white/20 hover:border-white/40 flex items-center gap-2 shadow-2xl"
+              >
+                <Search className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Search</span>
+                <XboxButtonGlyph button="Y" size="xs" />
+              </button>
+
+              <button
+                type="button"
+                data-nav-item
                 onClick={() => {
                   uiAudio.playTabSwitch();
                   void onToggleFullscreen(true);
                 }}
-                title="Enter Borderless Fullscreen (View / F11)"
+                title="Enter Stream Portal Fullscreen"
                 className="console-btn glass-pill rounded-full px-3.5 py-2 text-xs font-extrabold text-[#F8FAFC] border border-white/20 hover:border-white/40 flex items-center gap-2 shadow-2xl"
               >
                 <Maximize2 className="h-3.5 w-3.5" />
@@ -393,12 +556,12 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
         />
       </div>
 
-      {/* Floating Auto-Hiding Fullscreen Control Pill */}
-      {isFullscreen && (
+      {/* Floating Portal Controls & Virtual Cursor Pill when Stream Portal is Fullscreen */}
+      {isFullscreen && !menuOpen && (
         <div
           onMouseEnter={() => setFsHudVisible(true)}
           className={`fixed top-3 right-4 z-50 transition-opacity duration-300 ${
-            fsHudVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            fsHudVisible || virtualCursorEnabled ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
         >
           <div className="glass-panel rounded-full px-3.5 py-2 flex items-center gap-2 border border-white/20 shadow-2xl">
@@ -407,9 +570,31 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
               data-nav-item
               onClick={() => webviewRef.current?.canGoBack() && webviewRef.current.goBack()}
               className="p-2 rounded-full hover:bg-white/15 text-slate-200"
-              title="Back"
+              title="Browser Back (B)"
             >
               <ArrowLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              data-nav-item
+              onClick={() => void handleWebsiteSearch()}
+              className="p-2 rounded-full hover:bg-white/15 text-slate-200"
+              title="Search Site (Y)"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              data-nav-item
+              onClick={() => {
+                uiAudio.playMenuOpen();
+                setMenuOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-100 text-xs font-bold flex items-center gap-1.5"
+              title="Sites & Controls (Menu)"
+            >
+              <Menu className="h-3.5 w-3.5" />
+              <span>Sites</span>
             </button>
             <button
               type="button"
@@ -427,6 +612,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
               className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
                 virtualCursorEnabled ? 'bg-[#F4F7FB] text-slate-950' : 'bg-white/10 text-slate-200'
               }`}
+              title="Toggle Virtual Cursor (L3 + R3)"
             >
               <MousePointerClick className="h-3.5 w-3.5" />
               <span>Cursor</span>
@@ -434,19 +620,19 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             <button
               type="button"
               data-nav-item
-              onClick={() => onToggleFullscreen(false)}
+              onClick={() => void onToggleFullscreen(false)}
               className="px-3.5 py-1.5 rounded-full bg-rose-500/85 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5"
             >
               <Minimize2 className="h-3.5 w-3.5" />
-              <span>Exit Fullscreen (Esc)</span>
+              <span>Exit Fullscreen</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Collapsible Stream Portal Menu Overlay (Sites + Controls, D-Pad Navigable, Closes with B / Esc) */}
+      {/* Collapsible Stream Portal Menu Overlay (Sites + Controls, works Windowed & Fullscreen) */}
       <AnimatePresence>
-        {menuOpen && !isFullscreen && (
+        {menuOpen && (
           <motion.div
             data-nav-overlay="true"
             initial={reduceMotion ? false : { opacity: 0 }}
@@ -480,7 +666,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                     as="h2"
                     size="section"
                     title="Stream Portal Menu"
-                    subtitle="Switch streaming sites or adjust playback & protection controls."
+                    subtitle="Switch streaming sites, search, or toggle fullscreen & protection controls."
                     icon={<Tv className="h-5 w-5 text-slate-200" />}
                     reduceMotion={reduceMotion}
                   />
@@ -515,7 +701,17 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                       className="console-btn glass-pill px-3.5 py-2.5 rounded-xl text-xs lg:text-sm font-bold text-[#F8FAFC] flex items-center gap-2"
                     >
                       <ArrowLeft className="h-4 w-4 text-slate-300" />
-                      <span>Go Back</span>
+                      <span>Browser Back</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => void handleWebsiteSearch()}
+                      className="console-btn glass-pill px-3.5 py-2.5 rounded-xl text-xs lg:text-sm font-bold text-[#F8FAFC] flex items-center gap-2"
+                    >
+                      <Search className="h-4 w-4 text-slate-300" />
+                      <span>Search Site (Y)</span>
                     </button>
 
                     <button
@@ -600,12 +796,22 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                       onClick={() => {
                         uiAudio.playTabSwitch();
                         setMenuOpen(false);
-                        void onToggleFullscreen(true);
+                        void onToggleFullscreen(!isFullscreen);
                       }}
-                      className="console-btn px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] hover:bg-white text-slate-950 text-xs lg:text-sm font-extrabold flex items-center gap-2"
+                      className={`console-btn sm:col-span-3 px-4 py-2.5 rounded-xl text-xs lg:text-sm font-extrabold flex items-center justify-center gap-2 ${
+                        isFullscreen
+                          ? 'bg-rose-500/22 border border-rose-400/40 text-rose-100 hover:bg-rose-500/32'
+                          : 'bg-[#F8FAFC] hover:bg-white text-slate-950'
+                      }`}
                     >
-                      <Maximize2 className="h-4 w-4 shrink-0" />
-                      <span>Fullscreen</span>
+                      {isFullscreen ? (
+                        <Minimize2 className="h-4 w-4 shrink-0" />
+                      ) : (
+                        <Maximize2 className="h-4 w-4 shrink-0" />
+                      )}
+                      <span>
+                        {isFullscreen ? 'Exit Stream Fullscreen' : 'Enter Stream Fullscreen'}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -665,6 +871,36 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
 
               {/* Drawer Footer */}
               <div className="pt-4 border-t border-white/10 space-y-3">
+                {/* Tiny, subtle, permanently dismissible DRM info inside Sites & Controls menu only */}
+                {showDrmInMenu && drmService && (
+                  <div className="rounded-xl px-3 py-2 bg-white/[0.04] border border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+                    <span className="truncate">
+                      {drmService} uses Widevine DRM — open natively for full 4K playback.
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => void window.electronAPI?.stream.openExternalUrl(currentUrl)}
+                        className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[#F8FAFC] font-bold inline-flex items-center gap-1"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        <span>Open in External Browser (Full DRM)</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={dismissDrmPermanently}
+                        aria-label="Permanently dismiss DRM note"
+                        title="Don't show again"
+                        className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <button
                     type="button"
@@ -672,6 +908,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                     onClick={() => {
                       uiAudio.playTabSwitch();
                       setMenuOpen(false);
+                      void onToggleFullscreen(false);
                       if (onOpenStreamingSettings) {
                         onOpenStreamingSettings();
                       } else {
@@ -705,7 +942,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <XboxButtonGlyph button="B" size="xs" />
-                    <span>Close Menu</span>
+                    <span>Browser Back / Close</span>
                   </span>
                 </div>
               </div>

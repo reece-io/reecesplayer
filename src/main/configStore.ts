@@ -6,6 +6,7 @@ import {
   AppSettings,
   BackgroundPreset,
   ConsolePlatform,
+  FocusScalePop,
   GameRom,
   HardwareProfileId,
   HardwareTierId,
@@ -16,6 +17,9 @@ import {
   SurfaceMaterial,
   ThemeAccent,
   TileBorderStyle,
+  TileDensity,
+  TileTitlesMode,
+  TopBarStyle,
 } from '../shared/types';
 import {
   createBaseAppSettings,
@@ -177,6 +181,16 @@ export class ConfigStore {
 
   getActiveSavesDir(): string {
     return this.activeSavesDir;
+  }
+
+  getCoversDir(): string {
+    const dir = path.join(path.dirname(this.filePath), 'covers');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch {
+      // ignore
+    }
+    return dir;
   }
 
   setDetectedHardwareTier(tier: HardwareTierId): void {
@@ -355,16 +369,64 @@ export class ConfigStore {
           ? false
           : Boolean(parsed.settings?.xboxOneUiMode);
 
+        const validDensities: TileDensity[] = ['cozy', 'balanced', 'spacious'];
+        const savedDensity = parsed.settings?.tileDensity as TileDensity | undefined;
+        const resolvedDensity: TileDensity =
+          savedDensity && validDensities.includes(savedDensity)
+            ? savedDensity
+            : defaultSettings.tileDensity;
+
+        const validScales: FocusScalePop[] = ['none', 'subtle', 'console'];
+        const savedScale = parsed.settings?.focusScalePop as FocusScalePop | undefined;
+        const resolvedFocusScale: FocusScalePop =
+          savedScale && validScales.includes(savedScale)
+            ? savedScale
+            : defaultSettings.focusScalePop;
+
+        const validTitleModes: TileTitlesMode[] = ['always', 'on-focus', 'minimal'];
+        const savedTitleMode = parsed.settings?.tileTitlesMode as TileTitlesMode | undefined;
+        const resolvedTitleMode: TileTitlesMode =
+          savedTitleMode && validTitleModes.includes(savedTitleMode)
+            ? savedTitleMode
+            : defaultSettings.tileTitlesMode;
+
+        const validTopBars: TopBarStyle[] = ['floating', 'full-width', 'minimal'];
+        const savedTopBar = parsed.settings?.topBarStyle as TopBarStyle | undefined;
+        const resolvedTopBar: TopBarStyle =
+          savedTopBar && validTopBars.includes(savedTopBar)
+            ? savedTopBar
+            : defaultSettings.topBarStyle;
+
+        const savedGlowPreset = parsed.settings?.focusGlow ?? defaultSettings.focusGlow;
+        const rawGlowStrength = parsed.settings?.focusGlowStrength;
+        const resolvedGlowStrength =
+          typeof rawGlowStrength === 'number' && Number.isFinite(rawGlowStrength)
+            ? Math.max(0, Math.min(100, Math.round(rawGlowStrength)))
+            : savedGlowPreset === 'subtle'
+            ? 25
+            : savedGlowPreset === 'vivid'
+            ? 100
+            : 60;
+
         return {
           settings: {
             ...defaultSettings,
             ...(parsed.settings ?? {}),
             classicUiMode: resolvedClassic,
             xboxOneUiMode: resolvedXboxOne,
+            focusGlowStrength: resolvedGlowStrength,
+            tileDensity: resolvedDensity,
+            focusScalePop: resolvedFocusScale,
+            tileTitlesMode: resolvedTitleMode,
+            topBarStyle: resolvedTopBar,
             hardwareProfile: validHardwareProfile,
             themeAccent: migratedAccent,
             backgroundPreset: migratedBg,
             solarSystemId: resolvedSolarSystem,
+            showSolarOrbitTrackers:
+              parsed.settings?.showSolarOrbitTrackers !== undefined
+                ? Boolean(parsed.settings.showSolarOrbitTrackers)
+                : defaultSettings.showSolarOrbitTrackers,
             surfaceMaterial: resolvedMaterial,
             ps3GlassMode: resolvedMaterial === 'ps3-clear-glass',
             shadowDepth: resolvedDepth,
@@ -438,6 +500,15 @@ export class ConfigStore {
       syncedPatch.classicUiMode = false;
     } else if (partial.classicUiMode === true && partial.xboxOneUiMode === undefined) {
       syncedPatch.xboxOneUiMode = false;
+    }
+    // Keep focusGlow preset and fine-grained focusGlowStrength slider synchronized
+    if (partial.focusGlowStrength !== undefined && partial.focusGlow === undefined) {
+      const clamped = Math.max(0, Math.min(100, Math.round(partial.focusGlowStrength)));
+      syncedPatch.focusGlowStrength = clamped;
+      syncedPatch.focusGlow = clamped <= 35 ? 'subtle' : clamped >= 75 ? 'vivid' : 'balanced';
+    } else if (partial.focusGlow !== undefined && partial.focusGlowStrength === undefined) {
+      syncedPatch.focusGlowStrength =
+        partial.focusGlow === 'subtle' ? 25 : partial.focusGlow === 'vivid' ? 100 : 60;
     }
     this.data.settings = {
       ...current,
