@@ -55,6 +55,7 @@ import { RetroVaultPage } from './pages/RetroVaultPage';
 import { MediaPlayerPage } from './pages/MediaPlayerPage';
 import { StreamPortalPage, WebviewElement } from './pages/StreamPortalPage';
 import { BrowserGamesPage } from './pages/BrowserGamesPage';
+import { MobileGamesPage } from './pages/MobileGamesPage';
 import { EngineSetupPage } from './pages/EngineSetupPage';
 import { SettingsPage, SettingsSectionId, SettingsTargetId } from './pages/SettingsPage';
 import { useStaticHardwareStats } from './hooks/useSystemStats';
@@ -111,18 +112,19 @@ function writeValueToDomInput(
   }
 }
 
-const TAB_ORDER: Array<'home' | 'vault' | 'media' | 'stream' | 'games' | 'settings'> = [
+const TAB_ORDER: Array<'home' | 'vault' | 'media' | 'stream' | 'games' | 'mobile' | 'settings'> = [
   'home',
   'vault',
   'media',
   'stream',
   'games',
+  'mobile',
   'settings',
 ];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('home');
-  const [appVersion, setAppVersion] = useState('0.1.2');
+  const [appVersion, setAppVersion] = useState('0.1.3');
   const [runtimesDir, setRuntimesDir] = useState('./runtimes/');
   const [isFullscreen, setIsFullscreen] = useState(true);
   const [windowMode, setWindowMode] = useState<WindowMode>('fullscreen');
@@ -167,14 +169,18 @@ export default function App() {
   const [pageOverlayOpen, setPageOverlayOpen] = useState(false);
   const [solarExplorerOpen, setSolarExplorerOpen] = useState(false);
   const [browserGameActive, setBrowserGameActive] = useState(false);
+  const [mobileGameActive, setMobileGameActive] = useState(false);
   const [streamFullscreen, setStreamFullscreen] = useState(false);
   const [mediaFullscreen, setMediaFullscreen] = useState(false);
   const [gameFullscreen, setGameFullscreen] = useState(false);
+  const [mobileFullscreen, setMobileFullscreen] = useState(false);
   const [runningGame, setRunningGame] = useState<RunningGameSession | null>(null);
   const [emulatorLaunchState, setEmulatorLaunchState] = useState<EmulatorLaunchState | null>(null);
   const streamEnteredOsFsRef = useRef(false);
   const mediaEnteredOsFsRef = useRef(false);
   const gameEnteredOsFsRef = useRef(false);
+  const mobileEnteredOsFsRef = useRef(false);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
   const launchSplashTimerRef = useRef<number | null>(null);
   const emulatorOverlayTimerRef = useRef<number | null>(null);
   const pageBackHandlerRef = useRef<(() => boolean) | null>(null);
@@ -183,6 +189,7 @@ export default function App() {
   const pageQuickActionHandlerRef = useRef<(() => boolean) | null>(null);
   const pageMenuActionHandlerRef = useRef<(() => boolean) | null>(null);
   const openBrowserGamesMenuRef = useRef<(() => void) | null>(null);
+  const openMobileGamesMenuRef = useRef<(() => void) | null>(null);
   const openStreamMenuRef = useRef<(() => void) | null>(null);
   const settingsSaveSeqRef = useRef(0);
   const tabOriginRef = useRef<NavTab | null>(null);
@@ -209,6 +216,10 @@ export default function App() {
 
   const registerOpenBrowserGamesMenu = useCallback((handler: (() => void) | null) => {
     openBrowserGamesMenuRef.current = handler;
+  }, []);
+
+  const registerOpenMobileGamesMenu = useCallback((handler: (() => void) | null) => {
+    openMobileGamesMenuRef.current = handler;
   }, []);
 
   const registerOpenStreamMenu = useCallback((handler: (() => void) | null) => {
@@ -395,10 +406,36 @@ export default function App() {
     [gameFullscreen, handleToggleFullscreen, isFullscreen]
   );
 
+  const handleToggleMobileFullscreen = useCallback(
+    async (force?: boolean) => {
+      const next = typeof force === 'boolean' ? force : !mobileFullscreen;
+      setMobileFullscreen(next);
+      if (next) {
+        if (!isFullscreen) {
+          mobileEnteredOsFsRef.current = true;
+          await handleToggleFullscreen(true);
+        }
+      } else if (mobileEnteredOsFsRef.current) {
+        mobileEnteredOsFsRef.current = false;
+        await handleToggleFullscreen(false);
+      }
+    },
+    [handleToggleFullscreen, isFullscreen, mobileFullscreen]
+  );
+
   useEffect(() => {
     setStreamFullscreen(false);
     setMediaFullscreen(false);
     setGameFullscreen(false);
+    setMobileFullscreen(false);
+    setFsBarPeek(false);
+    if (mainScrollRef.current) {
+      mainScrollRef.current.scrollTop = 0;
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
     if (activeTab !== 'stream' && streamEnteredOsFsRef.current) {
       streamEnteredOsFsRef.current = false;
       void handleToggleFullscreen(false);
@@ -409,6 +446,10 @@ export default function App() {
     }
     if (activeTab !== 'games' && gameEnteredOsFsRef.current) {
       gameEnteredOsFsRef.current = false;
+      void handleToggleFullscreen(false);
+    }
+    if (activeTab !== 'mobile' && mobileEnteredOsFsRef.current) {
+      mobileEnteredOsFsRef.current = false;
       void handleToggleFullscreen(false);
     }
   }, [activeTab, handleToggleFullscreen]);
@@ -515,6 +556,18 @@ export default function App() {
       );
     });
 
+    const unsubMobileExit = window.electronAPI.mobileGames?.onLauncherExited((info) => {
+      setMobileGameActive(false);
+      uiAudio.setDuckReason('mobile-games', false);
+      setFocusRevision((rev) => rev + 1);
+      showToast(
+        info.code === -1 ? 'error' : 'info',
+        info.code === -1
+          ? 'Mobile launcher failed to start or exited unexpectedly.'
+          : 'Welcome back! Mobile launcher session closed.'
+      );
+    });
+
     return () => {
       unsubProgress();
       unsubBlocked();
@@ -524,6 +577,7 @@ export default function App() {
       unsubGameStarted();
       unsubGlobalGuide();
       unsubGameExit();
+      unsubMobileExit?.();
     };
   }, [refreshEmulatorStatuses, showToast]);
 
@@ -542,11 +596,17 @@ export default function App() {
     } else {
       uiAudio.setDuckReason('browser-games', browserGameActive);
     }
+    if (activeTab !== 'mobile') {
+      setMobileGameActive(false);
+      uiAudio.setDuckReason('mobile-games', false);
+    } else {
+      uiAudio.setDuckReason('mobile-games', mobileGameActive);
+    }
     if (activeTab !== 'media') {
       uiAudio.setDuckReason('media', false);
       uiAudio.setDuckReason('media-web', false);
     }
-  }, [activeTab, browserGameActive]);
+  }, [activeTab, browserGameActive, mobileGameActive]);
 
   // Hold background menu music softly muted during the Splash boot chime, then fade in smoothly (~2.0s)
   useEffect(() => {
@@ -928,9 +988,12 @@ export default function App() {
     };
   }, []);
 
-  const strictFullscreenGame = gameFullscreen && activeTab === 'games' && browserGameActive;
+  const strictFullscreenGame =
+    (gameFullscreen && activeTab === 'games' && browserGameActive) ||
+    (mobileFullscreen && activeTab === 'mobile' && mobileGameActive);
   const anyAppFullscreen =
     (activeTab === 'games' && gameFullscreen) ||
+    (activeTab === 'mobile' && mobileFullscreen) ||
     (activeTab === 'media' && mediaFullscreen) ||
     (activeTab === 'stream' && streamFullscreen);
 
@@ -948,6 +1011,8 @@ export default function App() {
         ? handleToggleMediaFullscreen()
         : activeTab === 'games'
         ? handleToggleGameFullscreen()
+        : activeTab === 'mobile'
+        ? handleToggleMobileFullscreen()
         : handleToggleFullscreen(),
     onVirtualMouseMove: (x, y, held) => webviewActionsRef.current?.onMouseMove(x, y, held),
     onVirtualMouseButton: (x, y, button, down) =>
@@ -982,7 +1047,9 @@ export default function App() {
       return false;
     },
     onOskShortcut: (action) => oskShortcutHandlerRef.current?.(action) ?? false,
-    gamePassthrough: activeTab === 'games' && browserGameActive,
+    gamePassthrough:
+      (activeTab === 'games' && browserGameActive) ||
+      (activeTab === 'mobile' && mobileGameActive),
     strictGameIsolation: strictFullscreenGame,
     lockTabsInFullscreen: anyAppFullscreen,
     keepVirtualCursorOnBack:
@@ -1309,23 +1376,21 @@ export default function App() {
   }, [isFullscreen]);
 
   // Unified Single-Cursor OS Suppression & Window Mode CSS tokens on <html>
+  const osCursorSuppressed =
+    gamepad.virtualCursorEnabled && bootStage === 'ready' && !profileSwitcherOpen;
   const virtualCursorVisuallyActive =
-    gamepad.virtualCursorEnabled &&
-    !quickMenuOpen &&
-    !guideMenuOpen &&
-    bootStage === 'ready' &&
-    !profileSwitcherOpen;
+    osCursorSuppressed && !quickMenuOpen && !guideMenuOpen;
 
   useEffect(() => {
     document.documentElement.setAttribute(
       'data-virtual-cursor',
-      virtualCursorVisuallyActive ? 'true' : 'false'
+      osCursorSuppressed ? 'true' : 'false'
     );
-    void window.electronAPI?.window.setVirtualCursorActive?.(virtualCursorVisuallyActive);
+    void window.electronAPI?.window.setVirtualCursorActive?.(osCursorSuppressed);
     return () => {
       document.documentElement.setAttribute('data-virtual-cursor', 'false');
     };
-  }, [virtualCursorVisuallyActive]);
+  }, [osCursorSuppressed]);
 
   useEffect(() => {
     document.documentElement.setAttribute(
@@ -1359,13 +1424,23 @@ export default function App() {
   );
   const immersiveFullscreen =
     (activeTab === 'games' && gameFullscreen) ||
+    (activeTab === 'mobile' && mobileFullscreen) ||
     (activeTab === 'media' && mediaFullscreen) ||
     (activeTab === 'stream' && streamFullscreen);
+  const inStandardHub =
+    activeTab === 'home' ||
+    activeTab === 'vault' ||
+    activeTab === 'setup' ||
+    activeTab === 'settings';
   const hideBarsInFullscreen =
     isFullscreen &&
     !settings.classicUiMode &&
+    !inStandardHub &&
     Boolean(settings.fullscreenSettings?.hideBarsInFullscreen);
-  const hideShellChrome = immersiveFullscreen || (hideBarsInFullscreen && !fsBarPeek);
+  // Keep top nav bar reliably visible across 4K Player, Stream Portal, Browser Games & Mobile Games in OS Fullscreen;
+  // only explicit in-page immersive game/media/webview fullscreen hides ConsoleTopBar.
+  const hideTopBarChrome = immersiveFullscreen;
+  const hideBottomBarChrome = immersiveFullscreen || (hideBarsInFullscreen && !fsBarPeek);
   const lastPlayedGame =
     [...games]
       .filter((g) => Boolean(g.lastPlayed))
@@ -1398,7 +1473,11 @@ export default function App() {
   const resolvedGlassReflection =
     settings.classicUiMode || xboxOneUiMode ? 'off' : settings.glassReflection || 'subtle';
   const needsFixedHeightWrapper =
-    immersiveFullscreen || activeTab === 'media' || activeTab === 'stream' || activeTab === 'games';
+    immersiveFullscreen ||
+    activeTab === 'media' ||
+    activeTab === 'stream' ||
+    activeTab === 'games' ||
+    activeTab === 'mobile';
 
   return (
     <InputDeviceProvider value={gamepad.activeInputDevice}>
@@ -1435,7 +1514,7 @@ export default function App() {
       data-xbox-one-ui={xboxOneUiMode ? 'true' : 'false'}
       data-minimal-ui={minimalUiMode ? 'true' : 'false'}
       data-minimal-theme={minimalUiTheme}
-      className={`h-screen w-screen flex flex-col overflow-hidden text-[#F1F5F9] console-canvas relative ${
+      className={`h-screen w-screen flex flex-col overflow-clip text-[#F1F5F9] console-canvas relative ${
         cursorAutoHidden ? 'cursor-none' : ''
       }`}
     >
@@ -1458,21 +1537,14 @@ export default function App() {
           immersiveFullscreen ||
           (activeTab === 'media' && Boolean(activeMedia)) ||
           (activeTab === 'games' && browserGameActive) ||
+          (activeTab === 'mobile' && mobileGameActive) ||
           bootStage !== 'ready' ||
           profileSwitcherOpen
         }
       />
 
-      {/* Top-edge hover reveal zone when Hide Top & Bottom Bars in Fullscreen is active */}
-      {hideBarsInFullscreen && !immersiveFullscreen && !fsBarPeek && (
-        <div
-          aria-hidden="true"
-          onMouseEnter={() => setFsBarPeek(true)}
-          className="fixed top-0 inset-x-0 h-3 z-50"
-        />
-      )}
-
-      {!hideShellChrome &&
+      {/* Bottom-bar peek reset zone when bottom bar auto-hide is enabled */}
+      {!hideTopBarChrome &&
         (settings.classicUiMode ? (
           <>
             <TitleBar
@@ -1494,12 +1566,7 @@ export default function App() {
             />
           </>
         ) : (
-          <div
-            onMouseLeave={() => {
-              if (hideBarsInFullscreen) setFsBarPeek(false);
-            }}
-            className="shrink-0 z-40"
-          >
+          <div className="relative shrink-0 z-[55]">
             <ConsoleTopBar
               activeTab={activeTab}
               onCycleTab={cycleTab}
@@ -1531,7 +1598,7 @@ export default function App() {
           </div>
         ))}
 
-      <div className="flex flex-1 min-h-0 overflow-hidden z-10 relative">
+      <div className="flex flex-1 min-h-0 overflow-clip isolate z-10 relative">
         {!immersiveFullscreen && settings.classicUiMode && (
           <SidebarDock
             activeTab={activeTab}
@@ -1543,6 +1610,7 @@ export default function App() {
         )}
 
         <main
+          ref={mainScrollRef}
           className={
             immersiveFullscreen
               ? 'flex-1 w-screen h-screen overflow-hidden p-0 z-30'
@@ -1734,6 +1802,42 @@ export default function App() {
                 />
               )}
 
+              {activeTab === 'mobile' && (
+                <MobileGamesPage
+                  mobileSettings={settings.mobileGames}
+                  webviewPartition={profilesState.activePartition}
+                  adBlockEnabled={settings.adBlockEnabled}
+                  blockedAdsCount={blockedAdsCount}
+                  virtualCursorEnabled={gamepad.virtualCursorEnabled}
+                  isFullscreen={mobileFullscreen}
+                  overlayBlocked={guideMenuOpen || quickMenuOpen || profileSwitcherOpen}
+                  deadzone={settings.controllerMapping.deadzone}
+                  reduceMotion={reduceMotion}
+                  onUpdateMobileSettings={(next) =>
+                    handleUpdateSettings({ mobileGames: next })
+                  }
+                  onToggleAdBlock={handleToggleAdBlock}
+                  onToggleVirtualCursor={handleManualToggleVirtualCursor}
+                  onToggleFullscreen={handleToggleMobileFullscreen}
+                  onOpenGuideMenu={() => {
+                    setQuickMenuOpen(false);
+                    setGuideMenuOpen(true);
+                  }}
+                  onOpenMobileSettings={() =>
+                    handleOpenSettingsSection('mobile-games', 'mobile-games-launchers')
+                  }
+                  onOpenWebviewKeyboard={(wv, label) => void openOskForWebview(wv, label)}
+                  registerWebviewElement={registerWebviewElement}
+                  onOverlayChange={setPageOverlayOpen}
+                  onMobileSessionChange={setMobileGameActive}
+                  onShowToast={showToast}
+                  registerBackHandler={registerPageBackHandler}
+                  registerQuickActionHandler={registerPageQuickActionHandler}
+                  registerOpenMenuHandler={registerOpenMobileGamesMenu}
+                  registerWebviewActions={registerWebviewActions}
+                />
+              )}
+
               {activeTab === 'setup' && (
                 <EngineSetupPage
                   emulators={emulators}
@@ -1819,7 +1923,7 @@ export default function App() {
         </AnimatePresence>
       </div>
 
-      {!hideShellChrome && !settings.classicUiMode && (
+      {!hideBottomBarChrome && !settings.classicUiMode && (
         <ConsoleActionBar
           activeTab={activeTab}
           activeInputDevice={gamepad.activeInputDevice}
@@ -1882,8 +1986,16 @@ export default function App() {
         onResumeRunningGame={() => void handleResumeRunningGame()}
         onMinimizeRunningGame={() => void handleMinimizeRunningGame()}
         onCloseRunningGame={() => void handleCloseRunningGame()}
-        onExitGameFullscreen={() => void handleToggleGameFullscreen(false)}
-        onOpenGamesControls={() => openBrowserGamesMenuRef.current?.()}
+        onExitGameFullscreen={() =>
+          void (activeTab === 'mobile'
+            ? handleToggleMobileFullscreen(false)
+            : handleToggleGameFullscreen(false))
+        }
+        onOpenGamesControls={() =>
+          activeTab === 'mobile'
+            ? openMobileGamesMenuRef.current?.()
+            : openBrowserGamesMenuRef.current?.()
+        }
         onExitStreamFullscreen={() => void handleToggleStreamFullscreen(false)}
         onOpenStreamControls={() => openStreamMenuRef.current?.()}
         onExitMediaFullscreen={() => void handleToggleMediaFullscreen(false)}
@@ -1925,7 +2037,7 @@ export default function App() {
       {/* Global Toast (clamped safely inside viewport on 1080p, 4K, scaled & windowed layouts) */}
       <div
         className={`fixed inset-x-4 sm:inset-x-6 lg:inset-x-10 ${
-          hideShellChrome || settings.classicUiMode ? 'bottom-5' : 'bottom-[4.5rem]'
+          hideBottomBarChrome || settings.classicUiMode ? 'bottom-5' : 'bottom-[4.5rem]'
         } z-[85] pointer-events-none flex justify-end`}
       >
         <AnimatePresence mode="wait">
@@ -2003,6 +2115,29 @@ export default function App() {
         showGuide={!oskState.open && settings.virtualCursor.showShortcutGuide !== false}
         classicUiMode={settings.classicUiMode}
         reduceMotion={reduceMotion}
+        topBarVisible={!hideTopBarChrome}
+        onSelectSpeed={gamepad.setVirtualCursorSpeed}
+        onOpenGuideMenu={() => {
+          setQuickMenuOpen(false);
+          handleOpenGuideFromTrigger();
+        }}
+        onOpenKeyboard={() => {
+          const wv = activeWebviewGetterRef.current?.();
+          if (wv && (activeTab === 'media' || activeTab === 'stream' || activeTab === 'games' || activeTab === 'mobile')) {
+            void openOskForWebview(wv, 'Web Input');
+          } else {
+            handleQuickSearch();
+          }
+        }}
+        onExitCursor={() => gamepad.setVirtualCursorEnabled(false)}
+        onMarkDrawerHintSeen={() => {
+          void handleUpdateSettings({
+            virtualCursor: {
+              ...settings.virtualCursor,
+              hasSeenCursorDrawerHint: true,
+            },
+          });
+        }}
       />
 
       <EmulatorLaunchOverlay

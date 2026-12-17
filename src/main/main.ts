@@ -23,11 +23,17 @@ import { EmulatorManager } from './emulatorManager';
 import { LibraryManager } from './libraryManager';
 import { MediaEngine } from './mediaEngine';
 import { GitUpdater } from './gitUpdater';
+import {
+  detectMobileLaunchers,
+  launchMobileGameEntry,
+  launchMobileLauncherById,
+} from './mobileLauncher';
 import { authorizeSessionFile, resolveAuthorizedMediaPath } from './pathSecurity';
 import {
   AppSettings,
   ConsolePlatform,
   MediaRuntimeId,
+  MobileLauncherId,
   NavTab,
   ProfileAvatarId,
   StreamBookmark,
@@ -163,9 +169,11 @@ let currentWindowHasFrame = false;
 let currentWindowMode: WindowMode = 'fullscreen';
 let pendingResumeState: { activeTab?: NavTab; guideMenuOpen?: boolean } | null = null;
 let virtualCursorActive = false;
+let virtualCursorActivatedAt = 0;
 let physicalMouseMonitor: NodeJS.Timeout | null = null;
 let lastObservedScreenPt: { x: number; y: number } | null = null;
 const insertedWebviewCursorCss = new Map<number, string>();
+let insertedHostCursorCssKey: string | null = null;
 let telemetryTimer: NodeJS.Timeout | null = null;
 let telemetrySubscriberCount = 0;
 let telemetryPollInFlight = false;
@@ -544,6 +552,36 @@ async function syncWebviewCursorCss(wc: Electron.WebContents, hideCursor: boolea
 function setGlobalVirtualCursorActive(active: boolean): void {
   const next = Boolean(active);
   virtualCursorActive = next;
+  if (next) {
+    virtualCursorActivatedAt = Date.now();
+  }
+
+  // Inject host-level CSS directly into mainWindow in addition to webviews
+  // so no element, scrollbar, drag region, or fullscreen frame leaks the Windows cursor.
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    const wc = mainWindow.webContents;
+    if (next) {
+      if (!insertedHostCursorCssKey) {
+        void wc
+          .insertCSS(
+            'html, body, #root, *, *::before, *::after, webview { cursor: none !important; }',
+            { cssOrigin: 'user' }
+          )
+          .then((key) => {
+            if (virtualCursorActive && mainWindow && !mainWindow.isDestroyed()) {
+              insertedHostCursorCssKey = key;
+            } else if (!wc.isDestroyed()) {
+              void wc.removeInsertedCSS(key).catch(() => undefined);
+            }
+          })
+          .catch(() => undefined);
+      }
+    } else if (insertedHostCursorCssKey) {
+      const prevKey = insertedHostCursorCssKey;
+      insertedHostCursorCssKey = null;
+      void wc.removeInsertedCSS(prevKey).catch(() => undefined);
+    }
+  }
 
   for (const wc of webContents.getAllWebContents()) {
     if (wc.getType() === 'webview') {
@@ -558,9 +596,13 @@ function setGlobalVirtualCursorActive(active: boolean): void {
         if (!virtualCursorActive || !mainWindow || mainWindow.isDestroyed()) return;
         if (!mainWindow.isFocused()) return;
         const pt = screen.getCursorScreenPoint();
+        if (Date.now() - virtualCursorActivatedAt < 350) {
+          lastObservedScreenPt = pt;
+          return;
+        }
         if (lastObservedScreenPt) {
           const moved = Math.hypot(pt.x - lastObservedScreenPt.x, pt.y - lastObservedScreenPt.y);
-          if (moved >= 4) {
+          if (moved >= 7) {
             const cb = mainWindow.getContentBounds();
             const relX = pt.x - cb.x;
             const relY = pt.y - cb.y;
@@ -1470,6 +1512,57 @@ function registerIpcHandlers(): void {
   ipcMain.handle('gitUpdate:selectRepoFolder', async () => {
     return gitUpdater.selectRepoFolder(mainWindow);
   });
+
+  // Mobile Games & Android PC Launchers
+  ipcMain.handle('mobileGames:detectLaunchers', () => {
+    return detectMobileLaunchers(configStore.getSettings().mobileGames);
+  });
+
+  ipcMain.handle('mobileGames:pickExecutable', async (_event, title?: string) => {
+    const win = mainWindow;
+    const pickerOpts: Electron.OpenDialogOptions = {
+      title: title || 'Select Mobile Game / Android Launcher',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Launchers & Shortcuts', extensions: ['exe', 'lnk', 'bat', 'cmd', 'url'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const res = win
+      ? await dialog.showOpenDialog(win, pickerOpts)
+      : await dialog.showOpenDialog(pickerOpts);
+    if (res.canceled || res.filePaths.length === 0) return null;
+    return res.filePaths[0];
+  });
+
+  ipcMain.handle('mobileGames:launchEntry', async (_event, entryId: string) => {
+    const mobileSettings = configStore.getSettings().mobileGames;
+    const entry = mobileSettings.entries.find((e) => e.id === entryId);
+    if (!entry) {
+      return { success: false, message: 'Mobile game shortcut was not found.' };
+    }
+    const result = await launchMobileGameEntry(entry, mobileSettings, () => mainWindow);
+    if (result.success) {
+      const updatedEntries = mobileSettings.entries.map((item) =>
+        item.id === entryId ? { ...item, lastPlayed: new Date().toISOString() } : item
+      );
+      configStore.updateSettings({
+        mobileGames: {
+          ...mobileSettings,
+          entries: updatedEntries,
+        },
+      });
+    }
+    return result;
+  });
+
+  ipcMain.handle(
+    'mobileGames:launchPortalLauncher',
+    async (_event, launcherId: MobileLauncherId) => {
+      const mobileSettings = configStore.getSettings().mobileGames;
+      return launchMobileLauncherById(launcherId, mobileSettings, () => mainWindow);
+    }
+  );
 }
 
 app.on('web-contents-created', (_event, contents) => {
@@ -1544,6 +1637,16 @@ app.on('web-contents-created', (_event, contents) => {
 
     // Sync Virtual Cursor native-cursor suppression inside <webview> pages
     contents.on('dom-ready', () => {
+      if (virtualCursorActive) {
+        void syncWebviewCursorCss(contents, true);
+      }
+    });
+    contents.on('did-finish-load', () => {
+      if (virtualCursorActive) {
+        void syncWebviewCursorCss(contents, true);
+      }
+    });
+    contents.on('did-navigate-in-page', () => {
       if (virtualCursorActive) {
         void syncWebviewCursorCss(contents, true);
       }

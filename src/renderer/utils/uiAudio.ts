@@ -1334,7 +1334,11 @@ class UiAudioEngine {
   /** Context-aware mood shift tied to active console screen (applies to 432Hz Sanctuary mode). */
   setMood(tab: NavTab): void {
     const nextMood: AmbientMood =
-      tab === 'setup' ? 'settings' : tab === 'games' ? 'vault' : (tab as AmbientMood);
+      tab === 'setup'
+        ? 'settings'
+        : tab === 'games' || tab === 'mobile'
+        ? 'vault'
+        : (tab as AmbientMood);
     if (this.mood === nextMood) return;
     this.mood = nextMood;
     this.chordIndex = 0;
@@ -1348,7 +1352,11 @@ class UiAudioEngine {
   /** Auditions a 432Hz sanctuary mood in Settings. */
   previewMood(tab: NavTab): AmbientMood {
     const nextMood: AmbientMood =
-      tab === 'setup' ? 'settings' : tab === 'games' ? 'vault' : (tab as AmbientMood);
+      tab === 'setup'
+        ? 'settings'
+        : tab === 'games' || tab === 'mobile'
+        ? 'vault'
+        : (tab as AmbientMood);
     const sameMood = this.mood === nextMood;
     this.mood = nextMood;
     if (sameMood) {

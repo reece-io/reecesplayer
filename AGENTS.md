@@ -8,7 +8,7 @@ Reece's Player is a Windows 10/11 10-foot living-room console OS and 4K multimed
 
 Supported retro consoles: PlayStation 2 (PCSX2), PlayStation 1 (DuckStation), GameCube/Wii (Dolphin), Atari 2600 (Stella), and Original Xbox (xemu).
 
-- **Version:** 0.1.2
+- **Version:** 0.1.3
 - **Stack:** Electron 33, React 18, TypeScript 5, Vite 7, Tailwind CSS 3, Framer Motion 11, Lucide React, hls.js, systeminformation, 7zip-bin
 - **Main process:** Node/CommonJS, compiled by `tsc -p tsconfig.node.json` to `dist-electron/`
 - **Renderer:** React/ES modules, built by Vite to `dist/`
@@ -47,6 +47,7 @@ src/
     pathSecurity.ts      Authorized local media/audio/stream path validation & traversal protection
     systemMonitor.ts     Live CPU/RAM/GPU/VRAM/OS telemetry (coalesced + tier-scaled cadence) & dynamic hardware scoring
     gitUpdater.ts        Safe local Git updater (dirty-tree guard, git fetch/pull, live logs, deps/build & relaunch)
+    mobileLauncher.ts    Windows Android/mobile PC launcher auto-detection (Google Play Games, BlueStacks, LDPlayer, ADB) & safe launch helper
   shared/
     types.ts             All shared types (NavTab, 11 ThemeAccent palettes, SurfaceMaterial, SolarSystemId, CyberWallpaperId, FullscreenSettings, MusicLibrarySettings, UserProfile)
     defaults.ts          Consolidated createBaseAppSettings(), DEFAULT_FULLSCREEN_SETTINGS, DEFAULT_MUSIC_LIBRARY_SETTINGS, HARDWARE_PROFILES
@@ -61,7 +62,7 @@ src/
       XboxButtonGlyph.tsx            Global monochrome white Xbox button glyphs & XboxGlyphCombo (NO colored face buttons)
       XboxGuideOverlay.tsx           Unified Xbox Guide & Settings hub + authentic tabbed Xbox One Guide mode (Button 16, Home, Shift+Tab)
       XboxOneHomeDashboard.tsx       1-to-1 Xbox One Dashboard (Hero + 2x2 quick app grid + sharp 2px horizontal strips)
-      ConsoleTopBar.tsx              Centered bumper-only 6-app ribbon + flat Metro Xbox One header with Profile & Gamertag
+      ConsoleTopBar.tsx              Centered bumper-only 7-app ribbon + flat Metro Xbox One header with Profile & Gamertag (z-[55] layered cleanly above content)
       ConsoleAppChrome.tsx           Standalone full-screen app chrome with consistent Home (B) exit
       ConsoleActionBar.tsx           Spacious 10-foot context-aware bottom action bar using XboxButtonGlyph (L3 + R3 Cursor)
       ConsoleSlider.tsx              Custom 10-foot range slider with live accent fill track, mouse/keyboard/D-Pad support
@@ -79,7 +80,7 @@ src/
       SolarSystemBackground.tsx      High-res 60 FPS moving space engine with 4 real astronomical solar systems (Sol, TRAPPIST-1, Alpha Centauri, Kepler-186)
       SolarSystemExplorer.tsx        Interactive 3D perspective orbital explorer + astronomical fact guide (Sol, TRAPPIST-1, Alpha Centauri, Kepler-186)
       DynamicBackground.tsx          8 GPU-scaled engines + 6 animated Cyber/Sci-Fi wallpapers + Custom Wallpaper (DPR capped at 1, auto-paused)
-      VirtualCursorOverlay.tsx       Zero-render GPU translate3d virtual cursor (4 styles, 4 sizes, 3 glow levels)
+      VirtualCursorOverlay.tsx       Zero-render GPU translate3d virtual cursor + unified top Xbox Guide/Cursor drawer with 7s auto-retract & one-time Xbox onboarding sweep
       XboxSystemFilesCard.tsx        Shared Xbox system-file status/import/apply card
       ControllerProfileSyncButton.tsx Shared SDL GameControllerDB + emulator profile sync button
       TitleBar.tsx, TopStatusBar.tsx, SidebarDock.tsx (preserved for classicUiMode)
@@ -89,8 +90,9 @@ src/
       MediaPlayerPage.tsx    4K Local Library (FFmpeg/mpv/subtitles/Clean) + Dedicated Web Media (zero browser chrome)
       StreamPortalPage.tsx   Centered maximized viewport + collapsible Sites & Controls overlay (Y), Smart TV Layout, Ad Shield, Widevine notice
       BrowserGamesPage.tsx   Full Browser Games portal (Top 5 free web game sites) with Native Gamepad, Arrows/WASD Controller Bridge, L3+R3 Cursor & fullscreen Y menu
+      MobileGamesPage.tsx    Mobile Games hub (Touch/Mobile Web portals, Pixel Mobile UA, Phone/Tablet framing, Google Play Games/BlueStacks/LDPlayer/ADB launcher & per-profile shortcuts)
       EngineSetupPage.tsx    Portable emulator/FFmpeg/mpv downloader, BIOS/Xbox setup, targeted console jump
-      SettingsPage.tsx       Full-screen decluttered 8-section Settings tab & Xbox Guide sub-pages (ordered most->least important) with burst-glow deep links
+      SettingsPage.tsx       Full-screen decluttered 9-section Settings tab & Xbox Guide sub-pages (ordered most->least important) with burst-glow deep links, minimal Dark/Light UI mode & centered scroll clearance
     hooks/               useGamepadNavigation (real-OS webview mouse cursor, strict fullscreen game isolation, non-trapping text inputs, L3+R3 cursor, Right Stick scroll, analogCameraMode), useSystemStats, useWeather
     data/                solarSystemFacts.ts (astronomical metrics & facts for Sol, TRAPPIST-1, Alpha Centauri, Kepler-186)
     utils/               uiAudio (10 432Hz songs + Pure Sanctuary incl. 5 Minecraft-style piano themes + shared reverb + configurable 1.0–6.0s fades), cyberWallpapers, coverArt, srtToVtt
@@ -199,7 +201,7 @@ Follow the principles in `.agents/skills/` (`UI-UX Pro Max`, `Animate by Emile K
 
 ## Mandatory Release, Versioning & Git Push Checklist (Enforced Every Update)
 
-**STRICT RULE FOR EVERY UPDATE BEFORE PUSHING TO GIT:** Whenever Reece's Player changes meaningfully or bumps to a new version (e.g. `0.1.2` -> `0.1.3`), you **MUST** complete every item below together before pushing to Git:
+**STRICT RULE FOR EVERY UPDATE BEFORE PUSHING TO GIT:** Whenever Reece's Player changes meaningfully or bumps to a new version (e.g. `0.1.3` -> `0.1.4`), you **MUST** complete every item below together before pushing to Git:
 
 1. `package.json` — bump `"version"`
 2. `package-lock.json` — bump BOTH root `"version"` AND `"packages": { "": { "version": ... } }`

@@ -24,6 +24,7 @@ import {
   Repeat,
   Settings as SettingsIcon,
   SlidersHorizontal,
+  Smartphone,
   Sun,
   Tv,
   Users,
@@ -118,7 +119,7 @@ interface XboxGuideOverlayProps {
 }
 
 const GUIDE_APPS: Array<{
-  id: 'home' | 'vault' | 'media' | 'stream' | 'games' | 'settings';
+  id: 'home' | 'vault' | 'media' | 'stream' | 'games' | 'mobile' | 'settings';
   label: string;
   badge?: string;
   icon: React.FC<{ className?: string }>;
@@ -128,6 +129,7 @@ const GUIDE_APPS: Array<{
   { id: 'media', label: '4K Media', icon: Film },
   { id: 'stream', label: 'Stream Portal', icon: Globe },
   { id: 'games', label: 'Browser Games', icon: Joystick },
+  { id: 'mobile', label: 'Mobile Games', icon: Smartphone },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
 
@@ -147,6 +149,7 @@ const SUB_VIEW_TITLES: Record<Exclude<GuideSubView, 'main'>, string> = {
   controller: 'Controller & Virtual Cursor',
   libraries: 'Media, ROMs & BIOS',
   streaming: 'Connected Streaming Sites',
+  'mobile-games': 'Mobile Games & Android',
   hardware: 'Hardware & Performance',
   system: 'System, Power & About',
 };

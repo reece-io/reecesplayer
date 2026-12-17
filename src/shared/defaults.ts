@@ -6,6 +6,7 @@ import {
   HardwareProfilePreset,
   HardwareTierId,
   MediaWebSiteSettings,
+  MobileGamesSettings,
   MusicLibrarySettings,
   OnScreenKeyboardSettings,
   UiProfilePreset,
@@ -117,6 +118,7 @@ export const DEFAULT_VIRTUAL_CURSOR_SETTINGS: VirtualCursorSettings = {
   glow: 'balanced',
   style: 'console-ring',
   showShortcutGuide: true,
+  hasSeenCursorDrawerHint: false,
 };
 
 export const DEFAULT_ON_SCREEN_KEYBOARD_SETTINGS: OnScreenKeyboardSettings = {
@@ -153,6 +155,13 @@ export const DEFAULT_MUSIC_LIBRARY_SETTINGS: MusicLibrarySettings = {
   activeCustomTrackId: null,
   shuffle: false,
   loop: true,
+};
+
+export const DEFAULT_MOBILE_GAMES_SETTINGS: MobileGamesSettings = {
+  preferMobileViewport: true,
+  defaultLauncherKind: 'web',
+  customLauncherPaths: {},
+  entries: [],
 };
 
 export const DEFAULT_APPEARANCE_SETTINGS: Pick<
@@ -316,6 +325,15 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
       ...(overrides?.musicLibrary ?? {}),
       tracks: overrides?.musicLibrary?.tracks ?? DEFAULT_MUSIC_LIBRARY_SETTINGS.tracks,
     },
+    mobileGames: {
+      ...DEFAULT_MOBILE_GAMES_SETTINGS,
+      ...(overrides?.mobileGames ?? {}),
+      customLauncherPaths: {
+        ...DEFAULT_MOBILE_GAMES_SETTINGS.customLauncherPaths,
+        ...(overrides?.mobileGames?.customLauncherPaths ?? {}),
+      },
+      entries: overrides?.mobileGames?.entries ?? DEFAULT_MOBILE_GAMES_SETTINGS.entries,
+    },
     xboxMcpxPath: overrides?.xboxMcpxPath ?? '',
     xboxBiosPath: overrides?.xboxBiosPath ?? '',
     xboxHddPath: overrides?.xboxHddPath ?? '',
@@ -467,7 +485,7 @@ export const UI_PROFILE_PRESETS: UiProfilePreset[] = [
         windowMode: 'fullscreen',
         launchInFullscreen: true,
         autoHideCursor: true,
-        hideBarsInFullscreen: true,
+        hideBarsInFullscreen: false,
         keepScreenAwake: true,
       },
       xboxOneUiMode: false,

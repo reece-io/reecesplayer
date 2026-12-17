@@ -1,4 +1,12 @@
-export type NavTab = 'home' | 'vault' | 'media' | 'stream' | 'games' | 'setup' | 'settings';
+export type NavTab =
+  | 'home'
+  | 'vault'
+  | 'media'
+  | 'stream'
+  | 'games'
+  | 'mobile'
+  | 'setup'
+  | 'settings';
 
 export type ConsolePlatform = 'ps2' | 'ps1' | 'gamecube' | 'atari' | 'xbox';
 
@@ -126,6 +134,43 @@ export interface DetectedHardwareReport {
     retroGcPs2: string;
     retroXbox: string;
   };
+}
+
+export type MobileLauncherKind =
+  | 'web'
+  | 'google-play-games'
+  | 'bluestacks'
+  | 'ldplayer'
+  | 'adb'
+  | 'custom-exe';
+
+export type MobileLauncherId = 'google-play-games' | 'bluestacks' | 'ldplayer' | 'adb';
+
+export interface MobileGameEntry {
+  id: string;
+  title: string;
+  target: string;
+  kind: MobileLauncherKind;
+  category: string;
+  accentColor: string;
+  notes?: string;
+  useMobileViewport?: boolean;
+  showOnHome?: boolean;
+  lastPlayed?: string;
+}
+
+export interface DetectedMobileLauncher {
+  id: MobileLauncherId;
+  name: string;
+  installed: boolean;
+  executablePath: string | null;
+}
+
+export interface MobileGamesSettings {
+  preferMobileViewport: boolean;
+  defaultLauncherKind: MobileLauncherKind;
+  customLauncherPaths: Partial<Record<MobileLauncherId, string>>;
+  entries: MobileGameEntry[];
 }
 
 export type CyberWallpaperId =
@@ -329,6 +374,7 @@ export interface VirtualCursorSettings {
   glow: VirtualCursorGlow;
   style: VirtualCursorStyle;
   showShortcutGuide?: boolean;
+  hasSeenCursorDrawerHint?: boolean;
 }
 
 export type MinimalUiTheme = 'dark' | 'light';
@@ -439,6 +485,7 @@ export interface AppSettings {
   mediaWebSite: MediaWebSiteSettings;
   fullscreenSettings: FullscreenSettings;
   musicLibrary: MusicLibrarySettings;
+  mobileGames: MobileGamesSettings;
   xboxMcpxPath: string;
   xboxBiosPath: string;
   xboxHddPath: string;
@@ -696,6 +743,13 @@ export interface ElectronAPI {
     ) => Promise<{ success: boolean; message: string; status: GitUpdateStatus }>;
     selectRepoFolder: () => Promise<string | null>;
     onProgress: (cb: (progress: GitUpdateProgress) => void) => () => void;
+  };
+  mobileGames: {
+    detectLaunchers: () => Promise<DetectedMobileLauncher[]>;
+    pickExecutable: (title?: string) => Promise<string | null>;
+    launchEntry: (entryId: string) => Promise<{ success: boolean; message: string }>;
+    launchPortalLauncher: (launcherId: MobileLauncherId) => Promise<{ success: boolean; message: string }>;
+    onLauncherExited: (cb: (info: { entryId: string; code: number | null }) => void) => () => void;
   };
 }
 

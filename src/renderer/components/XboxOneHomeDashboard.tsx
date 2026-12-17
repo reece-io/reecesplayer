@@ -11,6 +11,7 @@ import {
   Play,
   RefreshCw,
   Settings,
+  Smartphone,
   Tv,
   Wrench,
 } from 'lucide-react';
@@ -615,6 +616,24 @@ export const XboxOneHomeDashboard: React.FC<XboxOneHomeDashboardProps> = ({
             <div>
               <div className="text-sm font-bold text-white">Engines &amp; BIOS</div>
               <div className="text-xs text-slate-400">Emulators &amp; Xbox setup</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            data-nav-item
+            onClick={() => {
+              uiAudio.playConfirm();
+              onNavigate('mobile');
+            }}
+            className="xb1-tile w-40 lg:w-44 aspect-square shrink-0 p-4 text-left flex flex-col justify-between bg-[#1c1c1c]"
+          >
+            <div className="h-10 w-10 bg-teal-600/35 flex items-center justify-center text-teal-200">
+              <Smartphone className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="text-sm font-bold text-white">Mobile Games</div>
+              <div className="text-xs text-slate-400">Touch web &amp; Android PC</div>
             </div>
           </button>
         </div>

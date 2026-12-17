@@ -878,7 +878,7 @@ export class EmulatorManager {
         url,
         {
           headers: {
-            'User-Agent': 'ReecesPlayer-Hub/0.1.2',
+            'User-Agent': 'ReecesPlayer-Hub/0.1.3',
             Accept: 'application/vnd.github+json, text/html, */*',
           },
         },
@@ -921,7 +921,7 @@ export class EmulatorManager {
       const lib = url.startsWith('https') ? https : http;
       const req = lib.get(
         url,
-        { headers: { 'User-Agent': 'ReecesPlayer-Hub/0.1.2' } },
+        { headers: { 'User-Agent': 'ReecesPlayer-Hub/0.1.3' } },
         (res) => {
           if (
             res.statusCode &&
@@ -996,7 +996,7 @@ export class EmulatorManager {
         url,
         {
           method: 'HEAD',
-          headers: { 'User-Agent': 'ReecesPlayer-Hub/0.1.2' },
+          headers: { 'User-Agent': 'ReecesPlayer-Hub/0.1.3' },
         },
         (res) => {
           res.resume();

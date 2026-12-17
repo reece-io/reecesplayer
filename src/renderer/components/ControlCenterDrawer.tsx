@@ -54,6 +54,7 @@ const TAB_LABELS: Record<NavTab, string> = {
   media: '4K Media',
   stream: 'Stream Portal',
   games: 'Browser Games',
+  mobile: 'Mobile Games',
   setup: 'Engine Setup',
   settings: 'Settings',
 };

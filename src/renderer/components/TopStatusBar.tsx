@@ -48,6 +48,7 @@ const CONTEXT_HINTS: Record<NavTab, string> = {
   media: 'Space Play · F11 Fullscreen',
   stream: 'Y Sites Menu · L3+R3 Cursor',
   games: 'Y Games Menu · L3+R3 Cursor',
+  mobile: 'Y Mobile Menu · L3+R3 Cursor',
   setup: 'Install Runtimes & Pad DB',
   settings: 'Customize UI & Paths',
 };

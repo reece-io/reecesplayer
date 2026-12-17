@@ -4,6 +4,27 @@ All notable changes to **Reece's Player** are documented in this file.
 
 ---
 
+## [0.1.3] — 2026-12-17
+
+### Unified Top Guide & Virtual Cursor Drawer, One-Time Onboarding & 7s Auto-Retract
+- **Unified Top Bar/Drawer (`VirtualCursorOverlay.tsx`, `App.tsx`, `ConsoleTopBar.tsx`):** Removed the separate floating Virtual Cursor info side panel and merged **Xbox Guide** with Virtual Cursor controls (**Fine 0.45x / Normal 1.0x / Rapid 1.6x** speed selector, **On-Screen Keyboard**, **Exit Cursor**, and compact monochrome `XboxButtonGlyph` shortcut cues) into one sleek, top-anchored console bar/drawer matching the top bar aesthetic.
+- **One-Time Xbox Onboarding & 7-Second Auto-Retract (`VirtualCursorOverlay.tsx`, `types.ts`, `defaults.ts`, `configStore.ts`, `index.css`):** Plays a single Xbox-style edge-shimmer and onboarding callout (`hasSeenCursorDrawerHint`) the first time Virtual Cursor activates, and smoothly retracts into a compact edge handle tab after 7 seconds of idle (revealing immediately when moving the virtual cursor over the top edge).
+- **Reliable OS Windows Cursor Suppression (`main.ts`, `useGamepadNavigation.ts`, `App.tsx`, `index.css`):** Added host-level `insertCSS` cursor hiding alongside `<webview>` guest syncing (`dom-ready`, `did-finish-load`, `did-navigate-in-page`), 350ms settle grace, and separate real OS pointer tracking so moving or clicking the Virtual Cursor never prematurely reverts to the Windows cursor.
+
+### Mobile Games Hub & Android PC Launcher Support
+- **Full Mobile Games Hub (`MobileGamesPage.tsx`, `mobileLauncher.ts`, `SettingsPage.tsx`, `HomePage.tsx`, `XboxOneHomeDashboard.tsx`, `TileArtwork.tsx`):**
+  - Added the **Mobile Games** top-bar tab, custom smartphone cover/emblem artwork, curated touch/mobile web portals (`Poki Touch`, `CrazyGames Mobile`, `itch.io Mobile Web`, `Coolmath Touch`), optional Android Pixel Mobile Touch User-Agent, and Wide / Phone / Tablet viewport framing with Arrows/WASD Controller Bridge, `L3 + R3` Virtual Cursor, and universal Xbox On-Screen Keyboard support.
+  - Added Windows auto-detection and launching for **Google Play Games on PC**, **BlueStacks PC**, **LDPlayer**, and **ADB**, plus per-profile custom mobile game URL/shortcut/executable management inside both the Mobile Games hub and **Settings -> Mobile Games & Android** with automatic console music ducking and focus restoration.
+
+### Fullscreen Chrome Visibility, Audio & Settings Polish
+- **Top Navigation Bar Reliability (`App.tsx`, `ConsoleTopBar.tsx`, `index.css`, `defaults.ts`):** Fixed `ConsoleTopBar` disappearing on initial fullscreen launch, when leaving Settings, or in OS fullscreen across **4K Media**, **Stream Portal**, **Browser Games**, and **Mobile Games** by scoping top-bar hiding strictly to explicit in-page immersive fullscreen (`immersiveFullscreen`), raising `ConsoleTopBar` stacking order (`z-[55]`), and switching outer shell containers to `overflow: clip`.
+- **Simple Minimal UI Mode Light & Dark (`SettingsPage.tsx`, `XboxGuideOverlay.tsx`, `DynamicBackground.tsx`, `index.css`):** Added persisted **Simple Minimal UI Mode** (`minimalUiMode`) with **Dark** (`#0d0f14` / `#161a22`) and **Light** (`#f3f5f8` / `#ffffff`) schemes that strip heavy glass blur, reflections, glow halos, and animated wallpapers for calm clarity.
+- **Stop Music on Movie Start & Zero Setting-Change Skips (`uiAudio.ts`, `MediaPlayerPage.tsx`, `App.tsx`):** Silences console music immediately when opening or playing a local/mpv movie, and diffs external music signatures cleanly so changing unrelated display or controller settings never restarts or skips the active soundtrack.
+- **Centered Settings Scrolling & Removal of Extra Top Banner (`SettingsPage.tsx`, `useGamepadNavigation.ts`, `index.css`):** Removed the extra top Settings sticky banner and added RAF-coalesced vertical centering (`data-scroll-center="true"`) with `42vh`/`36vh` bottom scroll clearance so bottom settings scroll cleanly into view without clipping.
+- **v0.1.3 Version & Documentation Alignment:** Synced `0.1.3` across package manifests, main/renderer headers, installer wizard templates, `README.md`, `CHANGELOG.md`, `docs/EXTERNAL-DRIVE-SETUP.md`, and `AGENTS.md`.
+
+---
+
 ## [0.1.2] — 2026-12-17
 
 ### Self-Update from Git & System Tools

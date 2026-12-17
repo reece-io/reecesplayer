@@ -400,7 +400,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
     if (!wv) return;
     if (menuOpen) setMenuOpen(false);
     try {
-      wv.focus();
+      wv.focus({ preventScroll: true });
       const result = (await wv.executeJavaScript(FOCUS_SITE_SEARCH_SCRIPT)) as {
         triggered?: boolean;
         focusedInput?: boolean;

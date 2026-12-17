@@ -34,6 +34,7 @@ const CONTEXT_ACTION_BY_TAB: Record<NavTab, ContextHint> = {
   media: { glyph: 'DPAD', label: 'Seek ±10s' },
   stream: { glyph: 'Y', label: 'Search Site', action: 'search' },
   games: { glyph: 'Y', label: 'Games & Controls', action: 'search' },
+  mobile: { glyph: 'Y', label: 'Mobile Menu', action: 'search' },
   setup: { glyph: 'A', label: 'Install Engine' },
   settings: { glyph: 'DPAD', label: 'Adjust Controls' },
 };

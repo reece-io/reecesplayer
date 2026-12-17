@@ -539,7 +539,7 @@ body,
   height: 100%;
   margin: 0;
   padding: 0;
-  overflow: hidden;
+  overflow: clip;
   user-select: none;
   background-color: var(--console-bg);
   color: var(--console-text-primary);
@@ -557,12 +557,20 @@ html[data-window-mode='windowed'] .app-drag {
   -webkit-app-region: no-drag;
 }
 
-/* Unified Single-Cursor Suppression: never show OS cursor alongside built-in Virtual Cursor */
+/* Unified Single-Cursor OS Suppression: never show OS cursor alongside built-in Virtual Cursor */
 html[data-virtual-cursor='true'],
+html[data-virtual-cursor='true'] body,
+html[data-virtual-cursor='true'] #root,
 html[data-virtual-cursor='true'] *,
+html[data-virtual-cursor='true'] *::before,
+html[data-virtual-cursor='true'] *::after,
 html[data-virtual-cursor='true'] webview,
 html[data-cursor-hidden='true'],
+html[data-cursor-hidden='true'] body,
+html[data-cursor-hidden='true'] #root,
 html[data-cursor-hidden='true'] *,
+html[data-cursor-hidden='true'] *::before,
+html[data-cursor-hidden='true'] *::after,
 html[data-cursor-hidden='true'] webview {
   cursor: none !important;
 }
@@ -2118,4 +2126,69 @@ input[type='checkbox'][data-nav-item]:checked {
   background-color: #fef3c7 !important;
   border-color: #fcd34d !important;
   color: #b45309 !important;
+}
+
+/* Generous Settings centering clearance (never alters outer viewport clipping) */
+.settings-scroll-clearance {
+  scroll-padding-block: 35vh;
+}
+
+/* One-time Xbox-style sweep callout guiding the user's eye to the top Virtual Cursor + Guide drawer */
+@keyframes cursor-drawer-onboarding-sweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.96);
+  }
+  16% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.98);
+  }
+}
+
+@keyframes cursor-drawer-edge-shimmer {
+  0% {
+    opacity: 0.25;
+    transform: translate3d(-45%, 0, 0);
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0.2;
+    transform: translate3d(45%, 0, 0);
+  }
+}
+
+.cursor-drawer-onboarding-pill {
+  animation: cursor-drawer-onboarding-sweep 4.1s var(--ease-out) forwards;
+}
+
+.cursor-drawer-edge-shimmer {
+  animation: cursor-drawer-edge-shimmer 2.1s var(--ease-in-out) infinite;
+}
+
+[data-reduce-motion='true'] .cursor-drawer-onboarding-pill,
+[data-classic-ui='true'] .cursor-drawer-onboarding-pill {
+  animation: none !important;
+  transition: opacity 200ms var(--ease-out);
+}
+
+[data-reduce-motion='true'] .cursor-drawer-edge-shimmer,
+[data-classic-ui='true'] .cursor-drawer-edge-shimmer {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor-drawer-onboarding-pill,
+  .cursor-drawer-edge-shimmer {
+    animation: none !important;
+  }
 }

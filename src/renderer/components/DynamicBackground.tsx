@@ -35,6 +35,7 @@ const TAB_PARALLAX: Record<NavTab, { shift: string; tint: string; secondary: str
   media: { shift: 'translate3d(2%, -1.2%, 0)', tint: '#8b5cf6', secondary: '#38bdf8' },
   stream: { shift: 'translate3d(-1.5%, -1.5%, 0)', tint: '#6366f1', secondary: '#38bdf8' },
   games: { shift: 'translate3d(1.8%, 1.2%, 0)', tint: '#ec4899', secondary: '#38bdf8' },
+  mobile: { shift: 'translate3d(-1.4%, 1.4%, 0)', tint: '#14b8a6', secondary: '#22c55e' },
   setup: { shift: 'translate3d(1.5%, 1.5%, 0)', tint: '#14b8a6', secondary: '#3b82f6' },
   settings: { shift: 'translate3d(0%, 2%, 0)', tint: '#64748b', secondary: '#38bdf8' },
 };

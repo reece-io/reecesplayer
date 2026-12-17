@@ -1,5 +1,5 @@
 ============================================================
-  REECE'S PLAYER (v0.1.2) — EXTERNAL DRIVE INSTALLER BUNDLE
+  REECE'S PLAYER (v0.1.3) — EXTERNAL DRIVE INSTALLER BUNDLE
 ============================================================
 
 HOW TO INSTALL ON ANY WINDOWS 10 / 11 PC

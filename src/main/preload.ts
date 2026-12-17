@@ -7,6 +7,7 @@ import {
   EmulatorInstallProgress,
   GitUpdateProgress,
   MediaRuntimeId,
+  MobileLauncherId,
   ProfileAvatarId,
   RomDownloadProgress,
   RunningGameSession,
@@ -204,6 +205,21 @@ const api: ElectronAPI = {
       const listener = (_e: Electron.IpcRendererEvent, progress: GitUpdateProgress) => cb(progress);
       ipcRenderer.on('gitUpdate:progress', listener);
       return () => ipcRenderer.removeListener('gitUpdate:progress', listener);
+    },
+  },
+  mobileGames: {
+    detectLaunchers: () => ipcRenderer.invoke('mobileGames:detectLaunchers'),
+    pickExecutable: (title?: string) => ipcRenderer.invoke('mobileGames:pickExecutable', title),
+    launchEntry: (entryId: string) => ipcRenderer.invoke('mobileGames:launchEntry', entryId),
+    launchPortalLauncher: (launcherId: MobileLauncherId) =>
+      ipcRenderer.invoke('mobileGames:launchPortalLauncher', launcherId),
+    onLauncherExited: (cb) => {
+      const listener = (
+        _e: Electron.IpcRendererEvent,
+        info: { entryId: string; code: number | null }
+      ) => cb(info);
+      ipcRenderer.on('mobileGames:exited', listener);
+      return () => ipcRenderer.removeListener('mobileGames:exited', listener);
     },
   },
 };

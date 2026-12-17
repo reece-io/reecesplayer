@@ -52,6 +52,7 @@ import {
   SkipBack,
   SkipForward,
   SlidersHorizontal,
+  Smartphone,
   Sparkles,
   Square,
   Sun,
@@ -71,6 +72,7 @@ import {
   ConsoleBiosStatus,
   ConsolePlatform,
   CornerRadiusStyle,
+  DetectedMobileLauncher,
   EmulatorInfo,
   EmulatorInstallProgress,
   FlushMissingRomsResult,
@@ -84,6 +86,10 @@ import {
   HardwareProfileId,
   HardwareTierId,
   MinimalUiTheme,
+  MobileGameEntry,
+  MobileGamesSettings,
+  MobileLauncherId,
+  MobileLauncherKind,
   MusicLibrarySettings,
   NavTab,
   OnScreenKeyboardLayout,
@@ -107,6 +113,7 @@ import {
 } from '@shared/types';
 import {
   DEFAULT_APPEARANCE_SETTINGS,
+  DEFAULT_MOBILE_GAMES_SETTINGS,
   DEFAULT_MUSIC_LIBRARY_SETTINGS,
   DEFAULT_ON_SCREEN_KEYBOARD_SETTINGS,
   HARDWARE_PROFILES,
@@ -138,10 +145,13 @@ export type SettingsSectionId =
   | 'fullscreen'
   | 'libraries'
   | 'streaming'
+  | 'mobile-games'
   | 'hardware'
   | 'system';
 
 export type SettingsTargetId =
+  | 'mobile-games-launchers'
+  | 'mobile-games-entries'
   | 'minimal-ui'
   | 'ui-profiles'
   | 'accent-theme'
@@ -751,6 +761,33 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     };
   }, []);
 
+  const [detectedMobileLaunchers, setDetectedMobileLaunchers] = useState<DetectedMobileLauncher[]>([]);
+  const [newMobileTitle, setNewMobileTitle] = useState('');
+  const [newMobileKind, setNewMobileKind] = useState<MobileLauncherKind>('web');
+  const [newMobileTarget, setNewMobileTarget] = useState('');
+
+  const mobileSettings: MobileGamesSettings = {
+    ...DEFAULT_MOBILE_GAMES_SETTINGS,
+    ...(settings.mobileGames ?? {}),
+    customLauncherPaths: {
+      ...DEFAULT_MOBILE_GAMES_SETTINGS.customLauncherPaths,
+      ...(settings.mobileGames?.customLauncherPaths ?? {}),
+    },
+    entries: Array.isArray(settings.mobileGames?.entries) ? settings.mobileGames.entries : [],
+  };
+
+  useEffect(() => {
+    if (activeSection !== 'mobile-games') return;
+    window.electronAPI?.mobileGames
+      ?.detectLaunchers()
+      .then(setDetectedMobileLaunchers)
+      .catch(() => undefined);
+  }, [activeSection, settings.mobileGames?.customLauncherPaths]);
+
+  const updateMobileGames = async (next: MobileGamesSettings) => {
+    await onUpdateSettings({ mobileGames: next });
+  };
+
   const oskSettings = {
     ...DEFAULT_ON_SCREEN_KEYBOARD_SETTINGS,
     ...(settings.onScreenKeyboard ?? {}),
@@ -967,7 +1004,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           `[data-settings-cat="${activeSection}"]`
         );
         if (activeCatBtn) {
-          activeCatBtn.focus();
+          activeCatBtn.focus({ preventScroll: true });
           return true;
         }
       }
@@ -1062,6 +1099,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       label: 'Connected Streaming Sites',
       subtitle: `${bookmarks.length} Sites · Ad Shield ${settings.adBlockEnabled ? 'ON' : 'OFF'}`,
       icon: Globe,
+    },
+    {
+      id: 'mobile-games',
+      label: 'Mobile Games & Android',
+      subtitle: `${mobileSettings.entries.length} Custom · ${
+        mobileSettings.preferMobileViewport ? 'Mobile UA ON' : 'Desktop UA'
+      }`,
+      icon: Smartphone,
     },
     {
       id: 'hardware',
@@ -1312,10 +1357,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   return (
     <div
+      data-scroll-center="true"
       className={
         embeddedSection
-          ? 'min-h-full pb-6'
-          : 'flex flex-col lg:flex-row gap-6 pb-10 min-h-full'
+          ? 'min-h-full pb-[24vh] settings-scroll-clearance'
+          : 'flex flex-col lg:flex-row gap-6 pb-[42vh] min-h-full settings-scroll-clearance'
       }
     >
       {/* Sticky Console Category Navigation Rail (hidden when embedded inside Xbox Guide Menu) */}
@@ -1323,7 +1369,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         <aside
           ref={categoryListRef}
           aria-label="Settings Categories"
-          className="lg:w-[19.5rem] xl:w-[21.5rem] shrink-0 space-y-4 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100vh-9.5rem)] lg:overflow-y-auto console-rail-scroll px-3.5 py-3 -mx-3.5"
+          className="lg:w-[19.5rem] xl:w-[21.5rem] shrink-0 space-y-4 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100vh-9.5rem)] lg:overflow-y-auto console-rail-scroll px-3.5 pt-3 pb-[36vh] -mx-3.5 settings-scroll-clearance"
         >
           <div className="glass-panel p-5">
             <AnimatedHeading
@@ -5486,6 +5532,307 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         </div>
                       );
                     })}
+                  </div>
+                </SectionPanel>
+              </>
+            )}
+
+            {/* ============================================================
+                SUB-PAGE: MOBILE GAMES & ANDROID LAUNCHERS
+               ============================================================ */}
+            {activeSection === 'mobile-games' && (
+              <>
+                <div className="glass-panel p-6">
+                  <AnimatedHeading
+                    as="h2"
+                    size="app"
+                    title="Mobile Games & Android"
+                    icon={<Smartphone className="h-6 w-6 text-slate-200" />}
+                    subtitle="Configure touch-friendly browser gameplay, PC Android emulators/launchers, and per-profile custom mobile shortcuts."
+                    reduceMotion={reduceMotion}
+                  />
+                </div>
+
+                <SectionPanel
+                  settingId="mobile-games-launchers"
+                  title="Mobile Web Viewport & PC Android Launchers"
+                  subtitle="Auto-detect Google Play Games on PC, BlueStacks, LDPlayer, or ADB, or browse directly to any launcher executable."
+                  icon={<Smartphone className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                  action={
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playConfirm();
+                        window.electronAPI?.mobileGames
+                          ?.detectLaunchers()
+                          .then(setDetectedMobileLaunchers)
+                          .catch(() => undefined);
+                      }}
+                      className="console-btn glass-pill px-4 py-2 rounded-2xl text-xs font-bold text-slate-200 hover:border-white/30 flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      <span>Rescan</span>
+                    </button>
+                  }
+                >
+                  <div className="rounded-2xl bg-[#07090e]/55 border border-white/10 p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-[#F8FAFC]">
+                        Prefer Mobile Touch User-Agent
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        Opens mobile web portals with an Android Pixel mobile viewport &amp; touch-ready layout.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playConfirm();
+                        void updateMobileGames({
+                          ...mobileSettings,
+                          preferMobileViewport: !mobileSettings.preferMobileViewport,
+                        });
+                      }}
+                      className={`console-btn console-toggle-squash px-5 py-2 rounded-2xl text-sm font-extrabold border shrink-0 ${
+                        mobileSettings.preferMobileViewport
+                          ? 'bg-[#F8FAFC] border-white text-slate-950'
+                          : 'glass-pill border-white/15 text-slate-300'
+                      }`}
+                    >
+                      {mobileSettings.preferMobileViewport ? 'Mobile UA ON' : 'Desktop UA'}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {(detectedMobileLaunchers.length > 0
+                      ? detectedMobileLaunchers
+                      : (
+                          [
+                            { id: 'google-play-games', name: 'Google Play Games on PC', installed: false, executablePath: null },
+                            { id: 'bluestacks', name: 'BlueStacks PC', installed: false, executablePath: null },
+                            { id: 'ldplayer', name: 'LDPlayer Android', installed: false, executablePath: null },
+                            { id: 'adb', name: 'Android Debug Bridge (ADB)', installed: false, executablePath: null },
+                          ] as DetectedMobileLauncher[]
+                        )
+                    ).map((launcher) => {
+                      const customPath = mobileSettings.customLauncherPaths[launcher.id];
+                      return (
+                        <div
+                          key={launcher.id}
+                          className="rounded-2xl bg-[#07090e]/55 border border-white/10 p-4 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-extrabold text-[#F8FAFC]">
+                              {launcher.name}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-mono uppercase ${
+                                launcher.installed
+                                  ? 'bg-emerald-400/20 text-emerald-200 border border-emerald-400/35'
+                                  : 'bg-white/10 text-slate-400'
+                              }`}
+                            >
+                              {launcher.installed ? 'Detected' : 'Not Found'}
+                            </span>
+                          </div>
+                          <div className="text-xs font-mono text-slate-400 truncate">
+                            {customPath || launcher.executablePath || 'No executable path configured'}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              data-nav-item
+                              onClick={() => {
+                                void (async () => {
+                                  const picked =
+                                    await window.electronAPI?.mobileGames?.pickExecutable(
+                                      `Select ${launcher.name} Executable`
+                                    );
+                                  if (!picked) return;
+                                  uiAudio.playSuccess();
+                                  await updateMobileGames({
+                                    ...mobileSettings,
+                                    customLauncherPaths: {
+                                      ...mobileSettings.customLauncherPaths,
+                                      [launcher.id]: picked,
+                                    },
+                                  });
+                                })();
+                              }}
+                              className="console-btn px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-[#F8FAFC] flex items-center gap-1.5"
+                            >
+                              <FolderOpen className="h-3.5 w-3.5" />
+                              <span>Browse .EXE</span>
+                            </button>
+                            {customPath && (
+                              <HoldConfirmButton
+                                label="Clear"
+                                holdLabel="Hold"
+                                variant="danger"
+                                compact
+                                reduceMotion={reduceMotion}
+                                icon={<Trash2 className="h-3.5 w-3.5" />}
+                                onConfirm={() => {
+                                  const nextCustom = { ...mobileSettings.customLauncherPaths };
+                                  delete nextCustom[launcher.id as MobileLauncherId];
+                                  void updateMobileGames({
+                                    ...mobileSettings,
+                                    customLauncherPaths: nextCustom,
+                                  });
+                                }}
+                              />
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </SectionPanel>
+
+                <SectionPanel
+                  settingId="mobile-games-entries"
+                  title={`Custom Mobile Game Shortcuts (${mobileSettings.entries.length})`}
+                  subtitle="Add mobile web URLs, Windows PC Android games, shortcuts (.lnk), or ADB package IDs for this profile."
+                  icon={<Gamepad2 className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const title = newMobileTitle.trim();
+                      const target = newMobileTarget.trim();
+                      if (!title || !target) return;
+                      const normalized =
+                        newMobileKind === 'web' && !/^https?:\/\//i.test(target)
+                          ? `https://${target}`
+                          : target;
+                      const created: MobileGameEntry = {
+                        id: `mg-${Date.now()}`,
+                        title,
+                        target: normalized,
+                        kind: newMobileKind,
+                        category: 'Mobile',
+                        accentColor: newMobileKind === 'web' ? '#14b8a6' : '#22c55e',
+                        useMobileViewport: mobileSettings.preferMobileViewport,
+                        showOnHome: true,
+                      };
+                      uiAudio.playSuccess();
+                      void updateMobileGames({
+                        ...mobileSettings,
+                        entries: [...mobileSettings.entries, created],
+                      });
+                      setNewMobileTitle('');
+                      setNewMobileTarget('');
+                    }}
+                    className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end rounded-2xl bg-[#07090e]/55 border border-white/10 p-4"
+                  >
+                    <label className="md:col-span-3 space-y-1 text-xs font-semibold text-slate-300">
+                      <span>Game Title</span>
+                      <input
+                        type="text"
+                        data-nav-item
+                        value={newMobileTitle}
+                        onChange={(e) => setNewMobileTitle(e.target.value)}
+                        placeholder="Title"
+                        className="w-full px-3 py-2 rounded-xl bg-[#07090e]/85 border border-white/15 text-sm text-white"
+                      />
+                    </label>
+                    <label className="md:col-span-3 space-y-1 text-xs font-semibold text-slate-300">
+                      <span>Type</span>
+                      <select
+                        data-nav-item
+                        value={newMobileKind}
+                        onChange={(e) => setNewMobileKind(e.target.value as MobileLauncherKind)}
+                        className="w-full px-3 py-2 rounded-xl bg-[#07090e]/90 border border-white/15 text-sm text-white"
+                      >
+                        <option value="web">Mobile Web URL</option>
+                        <option value="google-play-games">Google Play Games</option>
+                        <option value="bluestacks">BlueStacks EXE / App</option>
+                        <option value="ldplayer">LDPlayer EXE / App</option>
+                        <option value="adb">ADB Package ID</option>
+                        <option value="custom-exe">Custom EXE / .lnk</option>
+                      </select>
+                    </label>
+                    <div className="md:col-span-4 space-y-1 text-xs font-semibold text-slate-300">
+                      <span>Target URL / Path / Package</span>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          data-nav-item
+                          value={newMobileTarget}
+                          onChange={(e) => setNewMobileTarget(e.target.value)}
+                          placeholder={
+                            newMobileKind === 'web'
+                              ? 'https://...'
+                              : newMobileKind === 'adb'
+                              ? 'com.example.game'
+                              : 'C:\\Path\\Game.exe'
+                          }
+                          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#07090e]/85 border border-white/15 text-sm text-white"
+                        />
+                        {newMobileKind !== 'web' && newMobileKind !== 'adb' && (
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              void window.electronAPI?.mobileGames
+                                ?.pickExecutable('Select Mobile Game Target')
+                                .then((picked) => {
+                                  if (picked) setNewMobileTarget(picked);
+                                });
+                            }}
+                            className="console-btn glass-pill px-2.5 py-2 rounded-xl text-xs font-bold text-slate-100"
+                            title="Browse executable"
+                          >
+                            <FolderOpen className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="md:col-span-2 flex gap-2">
+                      <button
+                        type="submit"
+                        data-nav-item
+                        className="console-btn w-full px-4 py-2 rounded-xl bg-[#F8FAFC] hover:bg-white text-slate-950 text-xs font-extrabold"
+                      >
+                        Add
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="space-y-2">
+                    {mobileSettings.entries.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="rounded-2xl bg-[#07090e]/55 border border-white/10 p-3.5 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-bold text-[#F8FAFC] truncate">
+                            {entry.title}
+                          </div>
+                          <div className="text-xs font-mono text-slate-400 truncate">
+                            {entry.kind} · {entry.target}
+                          </div>
+                        </div>
+                        <HoldConfirmButton
+                          label="Remove"
+                          holdLabel={`Hold to remove ${entry.title}`}
+                          variant="danger"
+                          compact
+                          reduceMotion={reduceMotion}
+                          icon={<Trash2 className="h-3.5 w-3.5" />}
+                          onConfirm={() => {
+                            void updateMobileGames({
+                              ...mobileSettings,
+                              entries: mobileSettings.entries.filter((x) => x.id !== entry.id),
+                            });
+                          }}
+                        />
+                      </div>
+                    ))}
                   </div>
                 </SectionPanel>
               </>

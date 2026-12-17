@@ -14,6 +14,7 @@ import {
   Orbit,
   RefreshCw,
   Settings,
+  Smartphone,
   Sparkles,
   Tv,
   Wrench,
@@ -436,6 +437,32 @@ export const HomePage: React.FC<HomePageProps> = ({
           onPrimaryAction: () => onNavigate('games'),
         },
         run: () => onNavigate('games'),
+      },
+      {
+        tile: {
+          id: 'hub:mobile',
+          title: 'Mobile Games',
+          subtitle: 'Touch Web · Google Play · BlueStacks',
+          artworkVariant: 'hub-mobile',
+          glyph: <Smartphone className="h-5 w-5 text-slate-100" />,
+          accentColor: '#14b8a6',
+          statusLabel: 'ANDROID / WEB',
+          statusTone: 'ready',
+        },
+        hero: {
+          id: 'hub:mobile',
+          title: 'Mobile Games',
+          badge: 'Touch Portals & Android PC',
+          badgeTone: 'emerald',
+          metaPills: ['Mobile Touch UA', 'Google Play Games · BlueStacks · LDPlayer', 'L3 + R3 Cursor'],
+          description:
+            'Launch touchscreen-ready mobile web games (Poki Touch, CrazyGames, itch.io Mobile) or installed PC Android launchers and custom mobile shortcuts cleanly from one hub.',
+          artworkVariant: 'hub-mobile',
+          accentColor: '#14b8a6',
+          primaryLabel: 'Open Mobile Games',
+          onPrimaryAction: () => onNavigate('mobile'),
+        },
+        run: () => onNavigate('mobile'),
       },
       {
         tile: {
@@ -1049,7 +1076,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   }
 
-  // Full-App Animated Living-Room Console Home Hub (v0.1.2)
+  // Full-App Animated Living-Room Console Home Hub (v0.1.3)
   const handleTileSelect = (tile: RailTileItem) => {
     actionMap.get(tile.id)?.();
   };

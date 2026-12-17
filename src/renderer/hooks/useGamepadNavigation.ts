@@ -692,6 +692,8 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
   const activeInputDeviceRef = useRef<ActiveInputDevice>(activeInputDevice);
   const cursorPosRef = useRef(initialCursorPos);
   const lastPointerPosRef = useRef(initialCursorPos);
+  const lastRealOsMousePosRef = useRef<{ x: number; y: number } | null>(null);
+  const virtualCursorActivatedAtRef = useRef(0);
   const virtualCursorMovedByStickRef = useRef(false);
   const cursorListenersRef = useRef<Set<(x: number, y: number, pressed?: boolean) => void>>(new Set());
   const cursorVelRef = useRef({ vx: 0, vy: 0 });
@@ -859,6 +861,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     let lastSentMouseX = -1;
     let lastSentMouseY = -1;
     let rafId = 0;
+    let pendingCenterRaf = 0;
     let activeMagEl: HTMLElement | null = null;
     let heldHoldConfirmEl: HTMLElement | null = null;
     const rubberBandState = {
@@ -1014,18 +1017,18 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
         );
         cursorPosRef.current = synced;
         virtualCursorMovedByStickRef.current = false;
+        virtualCursorActivatedAtRef.current = performance.now();
         void window.electronAPI?.window
           .getCursorPosition?.()
           .then((pos) => {
-            if (
-              pos?.inside &&
-              virtualCursorRef.current &&
-              !virtualCursorMovedByStickRef.current
-            ) {
+            if (pos?.inside) {
               const osPos = clampCursorPos(pos.x, pos.y);
-              lastPointerPosRef.current = osPos;
-              cursorPosRef.current = osPos;
-              pushCursorOverlay();
+              lastRealOsMousePosRef.current = osPos;
+              if (virtualCursorRef.current && !virtualCursorMovedByStickRef.current) {
+                lastPointerPosRef.current = osPos;
+                cursorPosRef.current = osPos;
+                pushCursorOverlay();
+              }
             }
           })
           .catch(() => undefined);
@@ -1045,6 +1048,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     const handoverToPhysicalMouse = (clientX: number, clientY: number) => {
       if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return;
       const clamped = clampCursorPos(clientX, clientY);
+      lastRealOsMousePosRef.current = clamped;
       lastPointerPosRef.current = clamped;
       cursorPosRef.current = clamped;
       setInputDevice('mouse');
@@ -1170,11 +1174,36 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
         }
 
         const insideRail = Boolean(el.closest('[data-console-rail="true"]'));
-        el.scrollIntoView({
-          behavior: silent || reduceMotion ? 'auto' : 'smooth',
-          block: 'nearest',
-          inline: insideRail ? 'center' : 'nearest',
-        });
+        const centerInScroll = Boolean(el.closest('[data-scroll-center="true"]'));
+        if (centerInScroll) {
+          if (pendingCenterRaf) {
+            cancelAnimationFrame(pendingCenterRaf);
+          }
+          pendingCenterRaf = requestAnimationFrame(() => {
+            pendingCenterRaf = 0;
+            if (!el.isConnected) return;
+            const scroller = findScrollContainer(el, 'vertical');
+            if (!scroller) return;
+            const elRect = el.getBoundingClientRect();
+            const scRect = scroller.getBoundingClientRect();
+            const desiredTop =
+              scroller.scrollTop +
+              (elRect.top - scRect.top) -
+              Math.max(0, (scRect.height - elRect.height) / 2);
+            const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+            const clampedTop = Math.max(0, Math.min(maxScroll, Math.round(desiredTop)));
+            scroller.scrollTo({
+              top: clampedTop,
+              behavior: silent || reduceMotion ? 'auto' : 'smooth',
+            });
+          });
+        } else {
+          el.scrollIntoView({
+            behavior: silent || reduceMotion ? 'auto' : 'smooth',
+            block: 'nearest',
+            inline: insideRail ? 'center' : 'nearest',
+          });
+        }
         if (!silent) {
           if (direction === 'up' || direction === 'down') {
             uiAudio.playNavVertical();
@@ -1552,6 +1581,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
               const nextSpeed = CURSOR_SPEED_ORDER[nextIdx];
               virtualCursorSpeedRef.current = nextSpeed;
               setVirtualCursorSpeedState(nextSpeed);
+              pushCursorOverlay();
               uiAudio.playNavHorizontal();
             }
           } else {
@@ -2020,10 +2050,31 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
       if (e instanceof PointerEvent && e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') {
         return;
       }
+      if (virtualCursorRef.current) {
+        // Ignore synthetic mouse events during CSS cursor:none suppression transition
+        if (performance.now() - virtualCursorActivatedAtRef.current < 350) {
+          lastRealOsMousePosRef.current = { x: e.clientX, y: e.clientY };
+          return;
+        }
+        // Only hand back control to the Windows cursor when the REAL physical mouse moved,
+        // NOT because Virtual Cursor stick coordinates diverged from stationary OS mouse coords!
+        const prevReal = lastRealOsMousePosRef.current;
+        if (!prevReal) {
+          lastRealOsMousePosRef.current = { x: e.clientX, y: e.clientY };
+          return;
+        }
+        const realDist = Math.hypot(e.clientX - prevReal.x, e.clientY - prevReal.y);
+        if (realDist >= 8) {
+          handoverToPhysicalMouse(e.clientX, e.clientY);
+        }
+        return;
+      }
+
       const dist = Math.hypot(
         e.clientX - lastPointerPosRef.current.x,
         e.clientY - lastPointerPosRef.current.y
       );
+      lastRealOsMousePosRef.current = { x: e.clientX, y: e.clientY };
       if (dist >= 3) {
         handoverToPhysicalMouse(e.clientX, e.clientY);
       } else {
@@ -2033,6 +2084,13 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
 
     const onPhysicalPointerDown = (e: PointerEvent) => {
       if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+      if (virtualCursorRef.current) {
+        // Only treat physical click outside synthetic target moves as mouse handover if moved from parked spot
+        const prevReal = lastRealOsMousePosRef.current;
+        if (prevReal && Math.hypot(e.clientX - prevReal.x, e.clientY - prevReal.y) < 4) {
+          return;
+        }
+      }
       handoverToPhysicalMouse(e.clientX, e.clientY);
     };
 
@@ -2094,6 +2152,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
 
     return () => {
       cancelAnimationFrame(rafId);
+      if (pendingCenterRaf) cancelAnimationFrame(pendingCenterRaf);
       clearMagneticTarget();
       resetRubberBand();
       releaseHeldVirtualButtons();

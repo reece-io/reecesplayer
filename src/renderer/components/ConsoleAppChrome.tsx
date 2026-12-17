@@ -11,6 +11,7 @@ import {
   MousePointerClick,
   Settings,
   SlidersHorizontal,
+  Smartphone,
   Wrench,
   X,
 } from 'lucide-react';
@@ -54,6 +55,13 @@ export const CONSOLE_APP_META: Record<Exclude<NavTab, 'home'>, ConsoleAppMeta> =
     tagline: 'Poki · CrazyGames · itch.io · Armor · Coolmath',
     accent: '#f472b6',
     icon: Joystick,
+  },
+  mobile: {
+    id: 'mobile',
+    name: 'Mobile Games',
+    tagline: 'Touch Portals · Google Play Games · BlueStacks · LDPlayer',
+    accent: '#14b8a6',
+    icon: Smartphone,
   },
   setup: {
     id: 'setup',

@@ -7,6 +7,7 @@ import {
   Home,
   Joystick,
   Settings,
+  Smartphone,
   Wrench,
 } from 'lucide-react';
 import { NavTab } from '@shared/types';
@@ -31,6 +32,7 @@ const NAV_ITEMS: Array<{
   { id: 'media', label: 'Media Player', subtitle: 'Universal 4K Local', icon: Film },
   { id: 'stream', label: 'Stream Portal', subtitle: 'Live Web & Ad Shield', icon: Globe },
   { id: 'games', label: 'Browser Games', subtitle: 'Free Web Games', icon: Joystick },
+  { id: 'mobile', label: 'Mobile Games', subtitle: 'Touch & Android', icon: Smartphone },
   { id: 'setup', label: 'Engine Setup', subtitle: 'Emulators & Media', icon: Wrench },
   { id: 'settings', label: 'Settings', subtitle: 'Audio, BG & Pad', icon: Settings },
 ];

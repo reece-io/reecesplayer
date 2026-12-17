@@ -20,6 +20,7 @@ import {
   MousePointer2,
   MousePointerClick,
   Settings,
+  Smartphone,
   Sun,
   X,
 } from 'lucide-react';
@@ -42,7 +43,7 @@ import { MonkeyEmblem } from './MonkeyEmblem';
 import { ProfileAvatar } from './ProfileAvatar';
 import { useActiveInputDevice, XboxButtonGlyph } from './XboxButtonGlyph';
 
-export type RibbonTabId = 'home' | 'vault' | 'media' | 'stream' | 'games' | 'settings';
+export type RibbonTabId = 'home' | 'vault' | 'media' | 'stream' | 'games' | 'mobile' | 'settings';
 
 interface ConsoleTopBarProps {
   activeTab: NavTab;
@@ -79,6 +80,7 @@ const HUB_TABS: Array<{
   { id: 'media', label: '4K Media', icon: Film },
   { id: 'stream', label: 'Stream Portal', icon: Globe },
   { id: 'games', label: 'Browser Games', icon: Joystick },
+  { id: 'mobile', label: 'Mobile Games', icon: Smartphone },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -201,7 +203,7 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
           : xboxOneUiMode
           ? 'console-safe-x h-[68px] border-b border-white/[0.1] bg-[#101010]/94'
           : 'console-safe-x h-[76px] border-b border-white/[0.09] bg-[#07090e]/74 backdrop-blur-[10px]'
-      } flex items-center justify-between gap-3 select-none z-40 shrink-0`}
+      } flex items-center justify-between gap-3 select-none relative z-[55] shrink-0`}
     >
       {/* Left: In Xbox One UI Mode show Profile Avatar + Gamertag Guide Trigger; otherwise App Crest */}
       <div className="app-no-drag flex items-center gap-2.5 shrink-0">
@@ -272,7 +274,7 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
         <div
           ref={ribbonScrollRef}
           aria-label="Active Console App Ribbon (use LB and RB to switch)"
-          className="relative flex-1 max-w-[880px] min-w-0 overflow-x-auto console-rail-scroll py-1.5"
+          className="relative flex-1 max-w-[1000px] min-w-0 overflow-x-auto console-rail-scroll py-1.5"
         >
           <div className="flex items-center justify-start xl:justify-center gap-1.5 w-max min-w-full px-3">
             {HUB_TABS.map((tab) => {

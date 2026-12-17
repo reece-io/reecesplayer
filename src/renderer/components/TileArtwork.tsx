@@ -7,6 +7,7 @@ export type TileArtworkVariant =
   | 'hub-media'
   | 'hub-stream'
   | 'hub-games'
+  | 'hub-mobile'
   | 'hub-settings'
   // Retro Console Stations
   | 'console-ps2'
@@ -35,7 +36,13 @@ export type TileArtworkVariant =
   | 'bg-crazygames'
   | 'bg-itchio'
   | 'bg-armorgames'
-  | 'bg-coolmath';
+  | 'bg-coolmath'
+  // Mobile Games Portals & PC Launchers
+  | 'mg-poki-mobile'
+  | 'mg-crazygames-mobile'
+  | 'mg-itchio-mobile'
+  | 'mg-coolmath-mobile'
+  | 'mg-android-launcher';
 
 export function getConsoleArtworkVariant(platform: ConsolePlatform): TileArtworkVariant {
   switch (platform) {
@@ -112,6 +119,12 @@ const PALETTES: Record<TileArtworkVariant, StudioPalette> = {
     keyLight: '#ec4899',
     mark: '#f8fafc',
     markSecondary: '#f472b6',
+  },
+  'hub-mobile': {
+    surface: 'linear-gradient(150deg, rgba(8, 28, 26, 0.34) 0%, rgba(5, 13, 14, 0.46) 100%)',
+    keyLight: '#14b8a6',
+    mark: '#f8fafc',
+    markSecondary: '#5eead4',
   },
   'hub-settings': {
     surface: 'linear-gradient(150deg, rgba(18, 23, 34, 0.34) 0%, rgba(8, 11, 18, 0.46) 100%)',
@@ -262,6 +275,36 @@ const PALETTES: Record<TileArtworkVariant, StudioPalette> = {
     keyLight: '#2dd4bf',
     mark: '#f8fafc',
     markSecondary: '#5eead4',
+  },
+  'mg-poki-mobile': {
+    surface: 'linear-gradient(150deg, rgba(8, 28, 36, 0.36) 0%, rgba(5, 13, 20, 0.48) 100%)',
+    keyLight: '#38bdf8',
+    mark: '#f8fafc',
+    markSecondary: '#5eead4',
+  },
+  'mg-crazygames-mobile': {
+    surface: 'linear-gradient(150deg, rgba(22, 14, 42, 0.36) 0%, rgba(8, 6, 19, 0.48) 100%)',
+    keyLight: '#a855f7',
+    mark: '#f8fafc',
+    markSecondary: '#e9d5ff',
+  },
+  'mg-itchio-mobile': {
+    surface: 'linear-gradient(150deg, rgba(32, 12, 18, 0.36) 0%, rgba(12, 6, 9, 0.48) 100%)',
+    keyLight: '#fa5c5c',
+    mark: '#f8fafc',
+    markSecondary: '#fda4af',
+  },
+  'mg-coolmath-mobile': {
+    surface: 'linear-gradient(150deg, rgba(9, 28, 24, 0.36) 0%, rgba(5, 13, 13, 0.48) 100%)',
+    keyLight: '#2dd4bf',
+    mark: '#f8fafc',
+    markSecondary: '#99f6e4',
+  },
+  'mg-android-launcher': {
+    surface: 'linear-gradient(150deg, rgba(10, 30, 20, 0.36) 0%, rgba(5, 14, 10, 0.48) 100%)',
+    keyLight: '#22c55e',
+    mark: '#f8fafc',
+    markSecondary: '#86efac',
   },
 };
 
@@ -450,6 +493,50 @@ function renderMinimalistMark(
           <>
             <polygon points="0,-44 44,-14 28,38 -28,38 -44,-14" fill="none" stroke={mark} strokeOpacity="0.86" strokeWidth="3" strokeLinejoin="round" />
             <polygon points="-9,-14 -9,16 18,1" fill={secondary} />
+          </>
+        );
+      case 'hub-mobile':
+      case 'mg-poki-mobile':
+      case 'mg-crazygames-mobile':
+      case 'mg-itchio-mobile':
+      case 'mg-coolmath-mobile':
+      case 'mg-android-launcher':
+        // Sculpted Smartphone + Console Controller Touch Crest
+        return (
+          <>
+            <rect
+              x="-24"
+              y="-38"
+              width="48"
+              height="76"
+              rx="10"
+              fill="none"
+              stroke={mark}
+              strokeWidth="3.5"
+            />
+            <line
+              x1="-8"
+              y1="-30"
+              x2="8"
+              y2="-30"
+              stroke={secondary}
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            />
+            <polygon
+              points="-8,-10 -8,10 12,0"
+              fill={secondary}
+              fillOpacity="0.9"
+            />
+            <line
+              x1="-10"
+              y1="26"
+              x2="10"
+              y2="26"
+              stroke={mark}
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
           </>
         );
       default:

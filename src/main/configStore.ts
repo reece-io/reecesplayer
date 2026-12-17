@@ -332,6 +332,10 @@ export class ConfigStore {
             savedCursor?.showShortcutGuide !== undefined
               ? Boolean(savedCursor.showShortcutGuide)
               : defaultSettings.virtualCursor.showShortcutGuide,
+          hasSeenCursorDrawerHint:
+            savedCursor?.hasSeenCursorDrawerHint !== undefined
+              ? Boolean(savedCursor.hasSeenCursorDrawerHint)
+              : defaultSettings.virtualCursor.hasSeenCursorDrawerHint,
         };
 
         const validMaterials: SurfaceMaterial[] = [
@@ -562,6 +566,17 @@ export class ConfigStore {
                 ? parsed.settings!.musicLibrary!.tracks
                 : defaultSettings.musicLibrary.tracks,
             },
+            mobileGames: {
+              ...defaultSettings.mobileGames,
+              ...(parsed.settings?.mobileGames ?? {}),
+              customLauncherPaths: {
+                ...defaultSettings.mobileGames.customLauncherPaths,
+                ...(parsed.settings?.mobileGames?.customLauncherPaths ?? {}),
+              },
+              entries: Array.isArray(parsed.settings?.mobileGames?.entries)
+                ? parsed.settings!.mobileGames!.entries
+                : defaultSettings.mobileGames.entries,
+            },
             musicFadeDurationSec:
               typeof parsed.settings?.musicFadeDurationSec === 'number' &&
               Number.isFinite(parsed.settings.musicFadeDurationSec)
@@ -702,6 +717,18 @@ export class ConfigStore {
           partial.musicLibrary?.tracks !== undefined
             ? partial.musicLibrary.tracks
             : current.musicLibrary.tracks,
+      },
+      mobileGames: {
+        ...current.mobileGames,
+        ...(partial.mobileGames ?? {}),
+        customLauncherPaths: {
+          ...current.mobileGames.customLauncherPaths,
+          ...(partial.mobileGames?.customLauncherPaths ?? {}),
+        },
+        entries:
+          partial.mobileGames?.entries !== undefined
+            ? partial.mobileGames.entries
+            : current.mobileGames.entries,
       },
     };
     this.saveData(this.data);
