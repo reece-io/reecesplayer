@@ -81,14 +81,21 @@ Reece's Player inspects your actual **CPU, GPU, video memory, and RAM** on start
 
 ## How to Install & Run
 
-### For Everyday Users (External Drive / Plug-and-Play Setup Wizard)
-The easiest way to install Reece's Player on any Windows 10 or 11 living-room PC is with the USB / External Drive bundle:
+### Option A: Quick Install From Git (`release/console setup/`)
+If you downloaded or cloned Reece's Player on a new Windows 10 or 11 PC:
+
+1. Open the **`release\console setup\`** folder.
+2. *(Optional)* Drop any console BIOS files into **`bios\atari\`**, **`bios\ps1\`**, **`bios\ps2\`**, **`bios\gamecube\`**, or **`bios\xbox\`** (and any ROMs into **`roms\`**).
+3. Double-click **`Setup-Reeces-Player.bat`** — the Setup Wizard automatically uses the packaged **`release\Reece's Player Setup 0.1.3.exe`** installer, configures your console folders & hardware profile, and copies any staged BIOS, ROM, or runtime files.
+
+### Option B: External Drive / Plug-and-Play USB Wizard
+The easiest way to install Reece's Player offline across multiple living-room PCs is with the USB / External Drive bundle (`release\external-drive\`):
 
 1. **Plug in your USB / external drive** containing the Reece's Player installer bundle and open its folder.
 2. **Double-click `Setup-Reeces-Player.bat`** — the guided setup wizard opens automatically (works from any drive letter, no terminal commands needed).
 3. **Follow the prompts** to pick your install folder, keep **Auto-Optimize** enabled (recommended), optionally copy any pre-staged emulators, BIOS files, or ROMs from the drive, and click **Install Reece's Player**.
 
-For full details on pre-staging emulators, BIOS files, ROMs, or running unattended installs, see the [External Drive Setup Guide](docs/EXTERNAL-DRIVE-SETUP.md).
+For full details on pre-staging emulators, BIOS files (`atari`, `ps1`, `ps2`, `gamecube`, `xbox`), ROMs, or running unattended installs, see the [External Drive Setup Guide](docs/EXTERNAL-DRIVE-SETUP.md).
 
 ---
 

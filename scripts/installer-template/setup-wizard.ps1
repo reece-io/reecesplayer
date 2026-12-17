@@ -51,8 +51,24 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $DriveRoot = $PSScriptRoot
+$ParentRoot = Split-Path -Path $DriveRoot -Parent
 $InstallerDir = Join-Path $DriveRoot 'installer'
 $PayloadDir = Join-Path $DriveRoot 'payload'
+$SourceRuntimesDir = if (Test-Path -LiteralPath (Join-Path $PayloadDir 'runtimes')) {
+  Join-Path $PayloadDir 'runtimes'
+} else {
+  Join-Path $DriveRoot 'runtimes'
+}
+$SourceBiosDir = if (Test-Path -LiteralPath (Join-Path $PayloadDir 'bios')) {
+  Join-Path $PayloadDir 'bios'
+} else {
+  Join-Path $DriveRoot 'bios'
+}
+$SourceRomsDir = if (Test-Path -LiteralPath (Join-Path $PayloadDir 'roms')) {
+  Join-Path $PayloadDir 'roms'
+} else {
+  Join-Path $DriveRoot 'roms'
+}
 $UserDataDir = Join-Path $env:APPDATA "Reece's Player"
 
 $ProfileMeta = @{
@@ -79,13 +95,24 @@ $ProfileMeta = @{
 }
 
 function Find-InstallerExe {
-  if (-not (Test-Path -LiteralPath $InstallerDir)) {
-    return $null
-  }
-  $candidates = Get-ChildItem -LiteralPath $InstallerDir -Filter '*.exe' -File -ErrorAction SilentlyContinue |
-    Sort-Object LastWriteTime -Descending
-  if ($candidates) {
-    return $candidates[0].FullName
+  $searchDirs = @(
+    $InstallerDir,
+    $DriveRoot,
+    $ParentRoot,
+    (Join-Path $ParentRoot 'external-drive\installer')
+  )
+  foreach ($dir in $searchDirs) {
+    if (-not $dir -or -not (Test-Path -LiteralPath $dir)) { continue }
+    $candidates = Get-ChildItem -LiteralPath $dir -Filter '*Setup*.exe' -File -ErrorAction SilentlyContinue |
+      Sort-Object LastWriteTime -Descending
+    if ($candidates) {
+      return $candidates[0].FullName
+    }
+    $fallbackExe = Get-ChildItem -LiteralPath $dir -Filter '*.exe' -File -ErrorAction SilentlyContinue |
+      Sort-Object LastWriteTime -Descending
+    if ($fallbackExe) {
+      return $fallbackExe[0].FullName
+    }
   }
   return $null
 }
@@ -96,7 +123,12 @@ function Get-FolderStats {
     return [PSCustomObject]@{ Exists = $false; FileCount = 0; SizeMB = 0 }
   }
   $files = @(Get-ChildItem -LiteralPath $FolderPath -Recurse -File -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -ne '.gitkeep' -and $_.Name -ne 'PLACE_FILES_HERE.txt' })
+    Where-Object {
+      $_.Name -ne '.gitkeep' -and
+      $_.Name -ne 'PLACE_FILES_HERE.txt' -and
+      $_.Name -ne 'PLACE_ROMS_HERE.txt' -and
+      $_.Name -ne 'README.txt'
+    })
   $bytes = 0L
   foreach ($f in $files) { $bytes += $f.Length }
   return [PSCustomObject]@{
@@ -125,7 +157,7 @@ function Copy-PayloadDirectory {
     [string]$Source,
     [string]$Destination,
     [string[]]$ExcludeDirs = @('_downloads', 'cache', 'logs', "Portable mode managed by Reece's Player"),
-    [string[]]$ExcludeFiles = @('.gitkeep', 'PLACE_FILES_HERE.txt')
+    [string[]]$ExcludeFiles = @('.gitkeep', 'PLACE_FILES_HERE.txt', 'PLACE_ROMS_HERE.txt', 'README.txt')
   )
   if (-not (Test-Path -LiteralPath $Source)) { return }
   New-Item -ItemType Directory -Path $Destination -Force | Out-Null
@@ -254,6 +286,17 @@ function Seed-AppConfig {
     xbox = (Join-Path $romsRoot 'xbox')
   }
 
+  $xboxBiosDir = Join-Path $UserDataDir 'runtimes\xemu\bios'
+  if (Test-Path -LiteralPath $xboxBiosDir) {
+    $mcpx = Get-ChildItem -LiteralPath $xboxBiosDir -Filter '*mcpx*' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    $flash = Get-ChildItem -LiteralPath $xboxBiosDir -Filter '*.bin' -File -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -notmatch 'mcpx' } | Select-Object -First 1
+    $hdd = Get-ChildItem -LiteralPath $xboxBiosDir -Filter '*.qcow2' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($mcpx) { $settings['xboxMcpxPath'] = $mcpx.FullName }
+    if ($flash) { $settings['xboxBiosPath'] = $flash.FullName }
+    if ($hdd) { $settings['xboxHddPath'] = $hdd.FullName }
+  }
+
   if ($ApplyUiSettings -and $SelectedProfile -ne 'auto' -and $ProfileMeta.ContainsKey($SelectedProfile)) {
     $settings['backgroundBlur'] = $ProfileMeta[$SelectedProfile].Blur
     $settings['animationIntensity'] = $ProfileMeta[$SelectedProfile].AnimationIntensity
@@ -301,17 +344,16 @@ function Invoke-Installation {
   $resolvedInstallDir = Split-Path -Path $installedExe -Parent
   & $ReportProgress 35 "Installed app at $resolvedInstallDir"
 
-  # Ensure standard roms/ and bios/ folders exist in the install directory
-  foreach ($sub in @('roms\ps2', 'roms\ps1', 'roms\gamecube', 'roms\atari', 'roms\xbox', 'bios\ps1', 'bios\ps2')) {
+  # Ensure standard roms/ and all 5 console bios/ folders exist in the install directory
+  foreach ($sub in @('roms\ps2', 'roms\ps1', 'roms\gamecube', 'roms\atari', 'roms\xbox', 'bios\atari', 'bios\ps1', 'bios\ps2', 'bios\gamecube', 'bios\xbox')) {
     New-Item -ItemType Directory -Path (Join-Path $resolvedInstallDir $sub) -Force | Out-Null
   }
 
   if ($Options.CopyRuntimes) {
-    $srcRuntimes = Join-Path $PayloadDir 'runtimes'
-    if ((Get-FolderStats $srcRuntimes).Exists) {
+    if ((Get-FolderStats $SourceRuntimesDir).Exists) {
       $dstRuntimes = Join-Path $UserDataDir 'runtimes'
       & $ReportProgress 50 "Copying pre-staged portable runtimes to $dstRuntimes..."
-      Copy-PayloadDirectory -Source $srcRuntimes -Destination $dstRuntimes
+      Copy-PayloadDirectory -Source $SourceRuntimesDir -Destination $dstRuntimes
       # Remove drive-specific xemu.toml so Reece's Player writes fresh target-PC paths on first boot
       $copiedXemuToml = Join-Path $dstRuntimes 'xemu\xemu.toml'
       if (Test-Path -LiteralPath $copiedXemuToml) {
@@ -321,20 +363,23 @@ function Invoke-Installation {
   }
 
   if ($Options.CopyBios) {
-    $srcBios = Join-Path $PayloadDir 'bios'
-    if ((Get-FolderStats $srcBios).Exists) {
+    if ((Get-FolderStats $SourceBiosDir).Exists) {
       $dstBios = Join-Path $resolvedInstallDir 'bios'
       & $ReportProgress 65 "Copying pre-staged BIOS files to $dstBios..."
-      Copy-PayloadDirectory -Source $srcBios -Destination $dstBios
+      Copy-PayloadDirectory -Source $SourceBiosDir -Destination $dstBios
+      # Also mirror Xbox system files into runtimes\xemu\bios so xemu detects them immediately
+      $xboxSrc = Join-Path $SourceBiosDir 'xbox'
+      if ((Get-FolderStats $xboxSrc).Exists) {
+        Copy-PayloadDirectory -Source $xboxSrc -Destination (Join-Path $UserDataDir 'runtimes\xemu\bios')
+      }
     }
   }
 
   if ($Options.CopyRoms) {
-    $srcRoms = Join-Path $PayloadDir 'roms'
-    if ((Get-FolderStats $srcRoms).Exists) {
+    if ((Get-FolderStats $SourceRomsDir).Exists) {
       $dstRoms = Join-Path $resolvedInstallDir 'roms'
       & $ReportProgress 78 "Copying pre-staged ROM library to $dstRoms (this may take a while)..."
-      Copy-PayloadDirectory -Source $srcRoms -Destination $dstRoms
+      Copy-PayloadDirectory -Source $SourceRomsDir -Destination $dstRoms
     }
   }
 
@@ -401,9 +446,9 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $installerPath = Find-InstallerExe
-$runtimesStats = Get-FolderStats (Join-Path $PayloadDir 'runtimes')
-$biosStats = Get-FolderStats (Join-Path $PayloadDir 'bios')
-$romsStats = Get-FolderStats (Join-Path $PayloadDir 'roms')
+$runtimesStats = Get-FolderStats $SourceRuntimesDir
+$biosStats = Get-FolderStats $SourceBiosDir
+$romsStats = Get-FolderStats $SourceRomsDir
 $hwSummary = Get-DetectedHardwareSummary
 
 $bgDark = [System.Drawing.Color]::FromArgb(14, 19, 32)
@@ -539,7 +584,7 @@ if ($runtimesStats.Exists) {
   $chkRuntimes.ForeColor = $textMain
   $chkRuntimes.Checked = (-not $SkipRuntimes)
 } else {
-  $chkRuntimes.Text = 'Portable Runtimes (not staged in payload\runtimes — download inside Engine Setup later)'
+  $chkRuntimes.Text = 'Portable Runtimes (not pre-staged — download inside Engine Setup later)'
   $chkRuntimes.ForeColor = $textMuted
   $chkRuntimes.Enabled = $false
 }
@@ -549,11 +594,11 @@ $chkBios = New-Object System.Windows.Forms.CheckBox
 $chkBios.Location = New-Object System.Drawing.Point(14, 52)
 $chkBios.Size = New-Object System.Drawing.Size(575, 24)
 if ($biosStats.Exists) {
-  $chkBios.Text = "Copy BIOS Files (payload\bios) — $($biosStats.FileCount) files, $($biosStats.SizeMB) MB"
+  $chkBios.Text = "Copy BIOS Files (atari, ps1, ps2, gamecube, xbox) — $($biosStats.FileCount) files, $($biosStats.SizeMB) MB"
   $chkBios.ForeColor = $textMain
   $chkBios.Checked = (-not $SkipBios)
 } else {
-  $chkBios.Text = 'BIOS Files (not staged in payload\bios)'
+  $chkBios.Text = 'BIOS Files (drop into bios\atari, ps1, ps2, gamecube, xbox if needed)'
   $chkBios.ForeColor = $textMuted
   $chkBios.Enabled = $false
 }
@@ -563,11 +608,11 @@ $chkRoms = New-Object System.Windows.Forms.CheckBox
 $chkRoms.Location = New-Object System.Drawing.Point(14, 80)
 $chkRoms.Size = New-Object System.Drawing.Size(575, 24)
 if ($romsStats.Exists) {
-  $chkRoms.Text = "Copy ROM Library (payload\roms) — $($romsStats.FileCount) files, $($romsStats.SizeMB) MB"
+  $chkRoms.Text = "Copy ROM Library — $($romsStats.FileCount) files, $($romsStats.SizeMB) MB"
   $chkRoms.ForeColor = $textMain
   $chkRoms.Checked = (-not $SkipRoms)
 } else {
-  $chkRoms.Text = 'ROM Library (not staged in payload\roms)'
+  $chkRoms.Text = 'ROM Library (not pre-staged — add inside roms\ or configure in Retro Vault)'
   $chkRoms.ForeColor = $textMuted
   $chkRoms.Enabled = $false
 }

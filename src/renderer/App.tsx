@@ -784,40 +784,52 @@ export default function App() {
     }, 180);
   }, [navigateToTab]);
 
-  const handleBackAction = useCallback(() => {
+  const handleBackAction = useCallback((): boolean => {
     if (oskState.open) {
       setOskState((prev) => ({ ...prev, open: false, target: null }));
-      return;
+      return true;
     }
     if (bootStage === 'profile-select' || profileSwitcherOpen) {
       if (profileBackHandlerRef.current?.()) {
-        return;
+        return true;
       }
       if (profileSwitcherOpen) {
         setProfileSwitcherOpen(false);
+        return true;
       }
-      return;
+      return false;
     }
     if (guideMenuOpen) {
       if (guideBackHandlerRef.current?.()) {
-        return;
+        return true;
       }
       setGuideMenuOpen(false);
-    } else if (quickMenuOpen) {
+      return true;
+    }
+    if (quickMenuOpen) {
       setQuickMenuOpen(false);
-    } else if (solarExplorerOpen) {
+      return true;
+    }
+    if (solarExplorerOpen) {
       setSolarExplorerOpen(false);
-    } else if (pageBackHandlerRef.current?.()) {
+      return true;
+    }
+    if (pageBackHandlerRef.current?.()) {
       // Consumed by active in-app overlay or sub-player fullscreen (never exits OS Fullscreen)
-    } else if (tabOriginRef.current && tabOriginRef.current !== activeTab) {
+      return true;
+    }
+    if (tabOriginRef.current && tabOriginRef.current !== activeTab && tabOriginRef.current !== 'home') {
       const origin = tabOriginRef.current;
       tabOriginRef.current = null;
       navigateToTab(origin);
-    } else if (activeTab === 'setup') {
-      navigateToTab('vault');
-    } else if (activeTab !== 'home') {
-      navigateToTab('home');
+      return true;
     }
+    if (activeTab === 'setup') {
+      navigateToTab('vault');
+      return true;
+    }
+    // No back target remains: B stays on the active app instead of auto-returning to Home
+    return false;
   }, [
     activeTab,
     bootStage,
@@ -1337,14 +1349,14 @@ export default function App() {
     );
   }, [settings.classicUiMode, settings.uiScale]);
 
-  // Auto-Hide System Mouse Cursor in Fullscreen after 2.5s of inactivity (when Virtual Cursor is off)
+  // Auto-Hide Desktop Mouse Cursor after 10 seconds of inactivity (when Virtual Cursor is off)
   const shouldAutoHideCursor =
-    isFullscreen &&
     settings.fullscreenSettings?.autoHideCursor !== false &&
     !gamepad.virtualCursorEnabled &&
     !guideMenuOpen &&
     !quickMenuOpen &&
     !profileSwitcherOpen &&
+    !oskState.open &&
     bootStage === 'ready';
 
   useEffect(() => {
@@ -1353,19 +1365,35 @@ export default function App() {
       return;
     }
 
-    let hideTimer = window.setTimeout(() => setCursorAutoHidden(true), 2500);
-    const handlePointerActivity = () => {
+    const DESKTOP_CURSOR_IDLE_MS = 10000;
+    let hideTimer = window.setTimeout(() => setCursorAutoHidden(true), DESKTOP_CURSOR_IDLE_MS);
+    const resetIdleTimer = () => {
       setCursorAutoHidden(false);
       window.clearTimeout(hideTimer);
-      hideTimer = window.setTimeout(() => setCursorAutoHidden(true), 2500);
+      hideTimer = window.setTimeout(() => setCursorAutoHidden(true), DESKTOP_CURSOR_IDLE_MS);
+    };
+    const handlePointerActivity = (e: PointerEvent) => {
+      if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+      resetIdleTimer();
     };
 
-    window.addEventListener('mousemove', handlePointerActivity, { passive: true });
-    window.addEventListener('mousedown', handlePointerActivity, { passive: true });
+    window.addEventListener('mousemove', resetIdleTimer, { passive: true });
+    window.addEventListener('mousedown', resetIdleTimer, { passive: true });
+    window.addEventListener('pointermove', handlePointerActivity, { passive: true });
+    window.addEventListener('pointerdown', handlePointerActivity, { passive: true });
+    window.addEventListener('wheel', resetIdleTimer, { passive: true });
+    const unsubMainMouse = window.electronAPI?.window.onPhysicalMouseActivity?.(() => {
+      resetIdleTimer();
+    });
+
     return () => {
       window.clearTimeout(hideTimer);
-      window.removeEventListener('mousemove', handlePointerActivity);
-      window.removeEventListener('mousedown', handlePointerActivity);
+      unsubMainMouse?.();
+      window.removeEventListener('mousemove', resetIdleTimer);
+      window.removeEventListener('mousedown', resetIdleTimer);
+      window.removeEventListener('pointermove', handlePointerActivity);
+      window.removeEventListener('pointerdown', handlePointerActivity);
+      window.removeEventListener('wheel', resetIdleTimer);
     };
   }, [shouldAutoHideCursor]);
 
@@ -1380,6 +1408,7 @@ export default function App() {
     gamepad.virtualCursorEnabled && bootStage === 'ready' && !profileSwitcherOpen;
   const virtualCursorVisuallyActive =
     osCursorSuppressed && !quickMenuOpen && !guideMenuOpen;
+  const effectiveDesktopCursorHidden = cursorAutoHidden && !osCursorSuppressed;
 
   useEffect(() => {
     document.documentElement.setAttribute(
@@ -1395,9 +1424,14 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute(
       'data-cursor-hidden',
-      cursorAutoHidden ? 'true' : 'false'
+      effectiveDesktopCursorHidden ? 'true' : 'false'
     );
-  }, [cursorAutoHidden]);
+    void window.electronAPI?.window.setCursorAutoHidden?.(effectiveDesktopCursorHidden);
+    return () => {
+      document.documentElement.setAttribute('data-cursor-hidden', 'false');
+      void window.electronAPI?.window.setCursorAutoHidden?.(false);
+    };
+  }, [effectiveDesktopCursorHidden]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-window-mode', windowMode);
@@ -1515,7 +1549,7 @@ export default function App() {
       data-minimal-ui={minimalUiMode ? 'true' : 'false'}
       data-minimal-theme={minimalUiTheme}
       className={`h-screen w-screen flex flex-col overflow-clip text-[#F1F5F9] console-canvas relative ${
-        cursorAutoHidden ? 'cursor-none' : ''
+        effectiveDesktopCursorHidden ? 'cursor-none' : ''
       }`}
     >
       <DynamicBackground

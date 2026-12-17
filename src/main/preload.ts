@@ -35,6 +35,8 @@ const api: ElectronAPI = {
     getCursorPosition: () => ipcRenderer.invoke('window:getCursorPosition'),
     setVirtualCursorActive: (active: boolean) =>
       ipcRenderer.invoke('window:setVirtualCursorActive', active),
+    setCursorAutoHidden: (hidden: boolean) =>
+      ipcRenderer.invoke('window:setCursorAutoHidden', hidden),
     onPhysicalMouseActivity: (cb) => {
       const listener = (_e: Electron.IpcRendererEvent, pos: { x: number; y: number }) => cb(pos);
       ipcRenderer.on('window:physicalMouseActivity', listener);

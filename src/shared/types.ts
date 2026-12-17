@@ -624,6 +624,7 @@ export interface ElectronAPI {
     consumeResumeState: () => Promise<{ activeTab?: NavTab; guideMenuOpen?: boolean } | null>;
     getCursorPosition: () => Promise<{ x: number; y: number; inside: boolean }>;
     setVirtualCursorActive: (active: boolean) => Promise<void>;
+    setCursorAutoHidden: (hidden: boolean) => Promise<void>;
     onPhysicalMouseActivity: (cb: (pos: { x: number; y: number }) => void) => () => void;
     onWindowModeChange: (cb: (mode: WindowMode) => void) => () => void;
     onMaximizedChange: (cb: (isMaximized: boolean) => void) => () => void;

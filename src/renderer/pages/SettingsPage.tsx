@@ -2851,8 +2851,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
                 <SectionPanel
                   settingId="fullscreen-cursor"
-                  title="Auto-Hide Mouse Cursor in Fullscreen"
-                  subtitle="Hides the Windows pointer after 2.5 seconds of inactivity in fullscreen."
+                  title="Auto-Hide Mouse Cursor After Inactivity"
+                  subtitle="Hides the Windows pointer after 10 seconds without mouse movement (reappears immediately on move)."
                   icon={<MousePointerClick className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
                   action={

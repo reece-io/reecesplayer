@@ -133,6 +133,11 @@ foreach ($d in @(
   $stageInstallerDir,
   $stageRuntimesDir,
   $stageBiosDir,
+  (Join-Path $stageBiosDir 'atari'),
+  (Join-Path $stageBiosDir 'ps1'),
+  (Join-Path $stageBiosDir 'ps2'),
+  (Join-Path $stageBiosDir 'gamecube'),
+  (Join-Path $stageBiosDir 'xbox'),
   (Join-Path $stageRomsDir 'ps2'),
   (Join-Path $stageRomsDir 'ps1'),
   (Join-Path $stageRomsDir 'gamecube'),
@@ -258,6 +263,29 @@ $manifestPath = Join-Path $OutputDir 'bundle-manifest.json'
 )
 
 $totalStats = Measure-BundleFiles $OutputDir
+
+# 5. Keep release/console setup/ synced with launcher & all 5 console BIOS folders
+$ConsoleSetupDir = Join-Path (Join-Path $ProjectRoot 'release') 'console setup'
+foreach ($dirPath in @(
+  $ConsoleSetupDir,
+  (Join-Path $ConsoleSetupDir 'bios\atari'),
+  (Join-Path $ConsoleSetupDir 'bios\ps1'),
+  (Join-Path $ConsoleSetupDir 'bios\ps2'),
+  (Join-Path $ConsoleSetupDir 'bios\gamecube'),
+  (Join-Path $ConsoleSetupDir 'bios\xbox'),
+  (Join-Path $ConsoleSetupDir 'roms\atari'),
+  (Join-Path $ConsoleSetupDir 'roms\ps1'),
+  (Join-Path $ConsoleSetupDir 'roms\ps2'),
+  (Join-Path $ConsoleSetupDir 'roms\gamecube'),
+  (Join-Path $ConsoleSetupDir 'roms\xbox'),
+  (Join-Path $ConsoleSetupDir 'runtimes')
+)) {
+  New-Item -ItemType Directory -Path $dirPath -Force | Out-Null
+}
+foreach ($fileName in @('Setup-Reeces-Player.bat', 'setup-wizard.ps1')) {
+  Copy-Item -LiteralPath (Join-Path $TemplateDir $fileName) -Destination (Join-Path $ConsoleSetupDir $fileName) -Force
+}
+
 Write-Host ''
 Write-Host "External drive bundle ready!" -ForegroundColor Green
 Write-Host "  Location : $OutputDir"

@@ -169,7 +169,8 @@ let currentWindowHasFrame = false;
 let currentWindowMode: WindowMode = 'fullscreen';
 let pendingResumeState: { activeTab?: NavTab; guideMenuOpen?: boolean } | null = null;
 let virtualCursorActive = false;
-let virtualCursorActivatedAt = 0;
+let cursorAutoHidden = false;
+let cursorSuppressedAt = 0;
 let physicalMouseMonitor: NodeJS.Timeout | null = null;
 let lastObservedScreenPt: { x: number; y: number } | null = null;
 const insertedWebviewCursorCss = new Map<number, string>();
@@ -529,7 +530,7 @@ async function syncWebviewCursorCss(wc: Electron.WebContents, hideCursor: boolea
     if (insertedWebviewCursorCss.has(id)) return;
     try {
       const key = await wc.insertCSS('html, body, *, *::before, *::after { cursor: none !important; }');
-      if (!wc.isDestroyed() && virtualCursorActive) {
+      if (!wc.isDestroyed() && (virtualCursorActive || cursorAutoHidden)) {
         insertedWebviewCursorCss.set(id, key);
       } else if (!wc.isDestroyed()) {
         await wc.removeInsertedCSS(key).catch(() => undefined);
@@ -549,18 +550,14 @@ async function syncWebviewCursorCss(wc: Electron.WebContents, hideCursor: boolea
   }
 }
 
-function setGlobalVirtualCursorActive(active: boolean): void {
-  const next = Boolean(active);
-  virtualCursorActive = next;
-  if (next) {
-    virtualCursorActivatedAt = Date.now();
-  }
+function syncOsCursorSuppression(): void {
+  const shouldHide = virtualCursorActive || cursorAutoHidden;
 
   // Inject host-level CSS directly into mainWindow in addition to webviews
   // so no element, scrollbar, drag region, or fullscreen frame leaks the Windows cursor.
   if (mainWindow && !mainWindow.isDestroyed()) {
     const wc = mainWindow.webContents;
-    if (next) {
+    if (shouldHide) {
       if (!insertedHostCursorCssKey) {
         void wc
           .insertCSS(
@@ -568,7 +565,7 @@ function setGlobalVirtualCursorActive(active: boolean): void {
             { cssOrigin: 'user' }
           )
           .then((key) => {
-            if (virtualCursorActive && mainWindow && !mainWindow.isDestroyed()) {
+            if ((virtualCursorActive || cursorAutoHidden) && mainWindow && !mainWindow.isDestroyed()) {
               insertedHostCursorCssKey = key;
             } else if (!wc.isDestroyed()) {
               void wc.removeInsertedCSS(key).catch(() => undefined);
@@ -585,24 +582,27 @@ function setGlobalVirtualCursorActive(active: boolean): void {
 
   for (const wc of webContents.getAllWebContents()) {
     if (wc.getType() === 'webview') {
-      void syncWebviewCursorCss(wc, next);
+      void syncWebviewCursorCss(wc, shouldHide);
     }
   }
 
-  if (next) {
+  if (shouldHide) {
     lastObservedScreenPt = screen.getCursorScreenPoint();
     if (!physicalMouseMonitor) {
       physicalMouseMonitor = setInterval(() => {
-        if (!virtualCursorActive || !mainWindow || mainWindow.isDestroyed()) return;
+        const suppressed = virtualCursorActive || cursorAutoHidden;
+        if (!suppressed || !mainWindow || mainWindow.isDestroyed()) return;
         if (!mainWindow.isFocused()) return;
         const pt = screen.getCursorScreenPoint();
-        if (Date.now() - virtualCursorActivatedAt < 350) {
+        const graceMs = virtualCursorActive ? 350 : 120;
+        if (Date.now() - cursorSuppressedAt < graceMs) {
           lastObservedScreenPt = pt;
           return;
         }
+        const moveThreshold = virtualCursorActive ? 7 : 2;
         if (lastObservedScreenPt) {
           const moved = Math.hypot(pt.x - lastObservedScreenPt.x, pt.y - lastObservedScreenPt.y);
-          if (moved >= 7) {
+          if (moved >= moveThreshold) {
             const cb = mainWindow.getContentBounds();
             const relX = pt.x - cb.x;
             const relY = pt.y - cb.y;
@@ -626,6 +626,25 @@ function setGlobalVirtualCursorActive(active: boolean): void {
       physicalMouseMonitor = null;
     }
   }
+}
+
+function setGlobalVirtualCursorActive(active: boolean): void {
+  const next = Boolean(active);
+  virtualCursorActive = next;
+  if (next) {
+    cursorSuppressedAt = Date.now();
+  }
+  syncOsCursorSuppression();
+}
+
+function setDesktopCursorAutoHidden(hidden: boolean): void {
+  const next = Boolean(hidden);
+  if (cursorAutoHidden === next) return;
+  cursorAutoHidden = next;
+  if (next) {
+    cursorSuppressedAt = Date.now();
+  }
+  syncOsCursorSuppression();
 }
 
 function buildMainWindow(mode: WindowMode, existingWindow?: BrowserWindow | null): BrowserWindow {
@@ -734,8 +753,11 @@ function buildMainWindow(mode: WindowMode, existingWindow?: BrowserWindow | null
     syncFullscreenPowerSave();
 
     if (existingWindow && !existingWindow.isDestroyed()) {
+      insertedHostCursorCssKey = null;
+      cursorAutoHidden = false;
       mainWindow = win;
       existingWindow.destroy();
+      syncOsCursorSuppression();
     }
     win.webContents.send('window:modeChanged', mode);
     win.webContents.send('window:fullscreen', mode === 'fullscreen' || win.isFullScreen());
@@ -912,6 +934,10 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('window:setVirtualCursorActive', (_event, active: boolean) => {
     setGlobalVirtualCursorActive(active);
+  });
+
+  ipcMain.handle('window:setCursorAutoHidden', (_event, hidden: boolean) => {
+    setDesktopCursorAutoHidden(hidden);
   });
 
   // System telemetry (adaptive polling only while visible/focused & subscribed)
@@ -1635,19 +1661,19 @@ app.on('web-contents-created', (_event, contents) => {
       }
     });
 
-    // Sync Virtual Cursor native-cursor suppression inside <webview> pages
+    // Sync OS cursor suppression inside <webview> pages
     contents.on('dom-ready', () => {
-      if (virtualCursorActive) {
+      if (virtualCursorActive || cursorAutoHidden) {
         void syncWebviewCursorCss(contents, true);
       }
     });
     contents.on('did-finish-load', () => {
-      if (virtualCursorActive) {
+      if (virtualCursorActive || cursorAutoHidden) {
         void syncWebviewCursorCss(contents, true);
       }
     });
     contents.on('did-navigate-in-page', () => {
-      if (virtualCursorActive) {
+      if (virtualCursorActive || cursorAutoHidden) {
         void syncWebviewCursorCss(contents, true);
       }
     });
@@ -1717,6 +1743,7 @@ app.on('will-quit', () => {
 });
 
 app.on('before-quit', () => {
+  cursorAutoHidden = false;
   setGlobalVirtualCursorActive(false);
   unregisterGameplayShortcuts();
   releaseDisplaySleepBlocker();

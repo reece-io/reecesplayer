@@ -1,16 +1,18 @@
 # Dependencies
 node_modules/
 
-# Build outputs
+# Build outputs (release/ & release/console setup/ are tracked; unpacked >100 MB binaries stay ignored)
 dist/
 dist-electron/
-release/
+release/win-unpacked/
+release/builder-debug.yml
+release/builder-effective-config.yaml
 
-# Emulators, Runtimes, BIOS & ROMs
-emulators/binaries/
-runtimes/
-roms/
-bios/
+# Emulators, Runtimes, BIOS & ROMs (root dev folders stay ignored; release/console setup/ folders are tracked)
+/emulators/binaries/
+/runtimes/
+/roms/
+/bios/
 
 # Environment & local logs
 .env

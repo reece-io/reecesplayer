@@ -25,7 +25,7 @@ interface UseGamepadOptions {
   suspended?: boolean;
   onPrevTab?: () => void;
   onNextTab?: () => void;
-  onBack?: () => void;
+  onBack?: () => boolean | void;
   onQuickAction?: () => void;
   onToggleFullscreen?: () => void;
   onVirtualMouseMove?: (x: number, y: number, held: { left: boolean; right: boolean }) => void;
@@ -1905,15 +1905,18 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
         // B (button 1): blocked during Strict Fullscreen Game Isolation;
         // inside Stream Portal browser mode, B triggers Browser Back cleanly without turning off Virtual Cursor
         if (!strictIsolation && justPressed(1)) {
-          uiAudio.playBack();
           if (editingFieldRef.current) {
+            uiAudio.playBack();
             exitTextEditing(true);
           } else if (optionsRef.current.keepVirtualCursorOnBack && !overlayIsOpen) {
-            optionsRef.current.onBack?.();
+            if (optionsRef.current.onBack?.() !== false) {
+              uiAudio.playBack();
+            }
           } else if (virtualCursorRef.current) {
+            uiAudio.playBack();
             applyVirtualCursorState(false, 'back');
-          } else {
-            optionsRef.current.onBack?.();
+          } else if (optionsRef.current.onBack?.() !== false) {
+            uiAudio.playBack();
           }
         }
 
@@ -2075,7 +2078,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
         e.clientY - lastPointerPosRef.current.y
       );
       lastRealOsMousePosRef.current = { x: e.clientX, y: e.clientY };
-      if (dist >= 3) {
+      if (dist >= 1 || e.movementX !== 0 || e.movementY !== 0) {
         handoverToPhysicalMouse(e.clientX, e.clientY);
       } else {
         setInputDevice('mouse');

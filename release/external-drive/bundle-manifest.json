@@ -1,0 +1,20 @@
+{
+    "product":  "Reece\u0027s Player",
+    "version":  "0.1.3",
+    "builtAt":  "2026-12-17T14:40:21.7050066Z",
+    "installer":  "Reece\u0027s Player Setup 0.1.3.exe",
+    "payload":  {
+                    "runtimes":  {
+                                     "files":  0,
+                                     "sizeMB":  0
+                                 },
+                    "bios":  {
+                                 "files":  0,
+                                 "sizeMB":  0
+                             },
+                    "roms":  {
+                                 "files":  0,
+                                 "sizeMB":  0
+                             }
+                }
+}

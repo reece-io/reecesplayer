@@ -19,7 +19,7 @@ interface ConsoleActionBarProps {
   onOpenControlCenter: () => void;
   onToggleVirtualCursor: () => void;
   onToggleFullscreen: () => void;
-  onBack: () => void;
+  onBack: () => boolean | void;
 }
 
 interface ContextHint {
@@ -64,9 +64,7 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
     ? 'Exit Cursor'
     : activeTab === 'setup'
     ? 'Retro Vault'
-    : activeTab === 'home'
-    ? 'Back'
-    : 'Home';
+    : 'Back';
 
   const handleContextAction = () => {
     if (contextHint.action === 'search') {
@@ -93,8 +91,9 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
           type="button"
           data-nav-item
           onClick={() => {
-            uiAudio.playBack();
-            onBack();
+            if (onBack() !== false) {
+              uiAudio.playBack();
+            }
           }}
           className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-100 font-semibold shrink-0 transition-[background-color,transform] duration-[165ms] [transition-timing-function:cubic-bezier(0.23,1,0.32,1)]"
         >

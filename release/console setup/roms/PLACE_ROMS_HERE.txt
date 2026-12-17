@@ -1,0 +1,6 @@
+Drop legally owned ROMs / disc images into the matching console subfolder before running Setup-Reeces-Player.bat:
+  - atari\     (.a26, .bin, .rom, .zip)
+  - ps1\       (.chd, .bin/.cue, .pbp, .iso)
+  - ps2\       (.iso, .chd, .cso, .bin)
+  - gamecube\  (.rvz, .iso, .gcm, .wbfs)
+  - xbox\      (.iso, .xiso.iso, .xiso, .cso, .cci)

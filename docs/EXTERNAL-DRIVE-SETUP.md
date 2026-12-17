@@ -60,7 +60,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/package-drive.ps
         └── xbox\
 ```
 
-> **Note:** Build artifacts (`dist\`, `dist-electron\`, `node_modules\`, `.git\`, `runtimes\_downloads\`) are never copied into the drive bundle. `release\` is gitignored so staged bundles never pollute git status, and `scripts/package-drive.ps1` always wipes `release\external-drive\` and purges stale `*Setup*.exe` versions so only the single latest installer remains.
+> **Note:** Build artifacts (`dist\`, `dist-electron\`, `node_modules\`, `.git\`, `runtimes\_downloads\`) are never copied into the drive bundle. Unpacked binaries (`release\win-unpacked\`) stay gitignored while `release\console setup\` and the NSIS installer kit in `release\` are tracked for easy PC-to-PC setup, and `scripts/package-drive.ps1` always refreshes `release\external-drive\` and `release\console setup\` cleanly while pruning older `*Setup*.exe` versions.
 
 ---
 

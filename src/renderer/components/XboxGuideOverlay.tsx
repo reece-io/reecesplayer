@@ -1892,11 +1892,11 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                         </div>
                         <div className="min-w-0">
                           <h3 className="text-base lg:text-lg font-extrabold text-[#F8FAFC]">
-                            Auto-Hide Mouse Cursor in Fullscreen
+                            Auto-Hide Mouse Cursor After Inactivity
                           </h3>
                           <p className="text-xs lg:text-sm text-slate-300/85 mt-0.5">
-                            Automatically hides the Windows mouse pointer after 2.5 seconds of
-                            inactivity while in fullscreen (reappears instantly when moved).
+                            Automatically hides the Windows mouse pointer after 10 seconds of
+                            inactivity (reappears instantly when moved).
                           </p>
                         </div>
                       </div>
