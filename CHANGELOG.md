@@ -6,10 +6,12 @@ All notable changes to **Reece's Player** are documented in this file.
 
 ## [0.1.3] — 2026-12-17
 
-### Unified Top Guide & Virtual Cursor Drawer, One-Time Onboarding & 7s Auto-Retract
-- **Unified Top Bar/Drawer (`VirtualCursorOverlay.tsx`, `App.tsx`, `ConsoleTopBar.tsx`):** Removed the separate floating Virtual Cursor info side panel and merged **Xbox Guide** with Virtual Cursor controls (**Fine 0.45x / Normal 1.0x / Rapid 1.6x** speed selector, **On-Screen Keyboard**, **Exit Cursor**, and compact monochrome `XboxButtonGlyph` shortcut cues) into one sleek, top-anchored console bar/drawer matching the top bar aesthetic.
-- **One-Time Xbox Onboarding & 7-Second Auto-Retract (`VirtualCursorOverlay.tsx`, `types.ts`, `defaults.ts`, `configStore.ts`, `index.css`):** Plays a single Xbox-style edge-shimmer and onboarding callout (`hasSeenCursorDrawerHint`) the first time Virtual Cursor activates, and smoothly retracts into a compact edge handle tab after 7 seconds of idle (revealing immediately when moving the virtual cursor over the top edge).
-- **Reliable OS Windows Cursor Suppression (`main.ts`, `useGamepadNavigation.ts`, `App.tsx`, `index.css`):** Added host-level `insertCSS` cursor hiding alongside `<webview>` guest syncing (`dom-ready`, `did-finish-load`, `did-navigate-in-page`), 350ms settle grace, and separate real OS pointer tracking so moving or clicking the Virtual Cursor never prematurely reverts to the Windows cursor.
+### Unified Bottom Virtual Cursor & Guide Bar, Inline Onboarding & Clean Portal Fullscreen
+- **Bottom-Docked Virtual Cursor & Xbox Guide Menu (`VirtualCursorOverlay.tsx`, `App.tsx`):** Moved the unified Xbox Guide + Virtual Cursor bar (`Xbox Guide`, `Fine 0.45x / Normal 1.0x / Rapid 1.6x`, `Keyboard`, `Exit Cursor`, and inline `XboxButtonGlyph` shortcut cues) cleanly to the bottom of the screen above the bottom action bar safe zone.
+- **No Persistent "Guide & Cursor" Handle Tab (`VirtualCursorOverlay.tsx`):** Removed the lingering `"Guide & Cursor"` handle tab so after 7 seconds of idle the bar retracts completely out of sight (and reveals smoothly when moving the virtual cursor near the bottom edge).
+- **Inline Menu Onboarding Helper (`VirtualCursorOverlay.tsx`):** Moved the one-time onboarding hint (`hasSeenCursorDrawerHint`) directly inside the menu panel itself instead of floating as a separate pill outside the bar.
+- **Stream Portal Fullscreen Top-Bar Cleanup (`StreamPortalPage.tsx`):** Removed the redundant floating fullscreen top bar (`<-`, Search, `Sites`, Reload, Keyboard, `Cursor`, `Xbox Guide`) so fullscreen streaming stays completely unobstructed.
+- **Unified Top Guide & Virtual Cursor Bar, One-Time Onboarding & 7s Auto-Retract:** Kept host/webview OS Windows cursor suppression (`cursor: none` across `<webview>` guests + 350ms settle grace + real mouse coordinate diffing) active for the entire Virtual Cursor session.
 
 ### Mobile Games Hub & Android PC Launcher Support
 - **Full Mobile Games Hub (`MobileGamesPage.tsx`, `mobileLauncher.ts`, `SettingsPage.tsx`, `HomePage.tsx`, `XboxOneHomeDashboard.tsx`, `TileArtwork.tsx`):**

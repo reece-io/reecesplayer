@@ -80,7 +80,7 @@ src/
       SolarSystemBackground.tsx      High-res 60 FPS moving space engine with 4 real astronomical solar systems (Sol, TRAPPIST-1, Alpha Centauri, Kepler-186)
       SolarSystemExplorer.tsx        Interactive 3D perspective orbital explorer + astronomical fact guide (Sol, TRAPPIST-1, Alpha Centauri, Kepler-186)
       DynamicBackground.tsx          8 GPU-scaled engines + 6 animated Cyber/Sci-Fi wallpapers + Custom Wallpaper (DPR capped at 1, auto-paused)
-      VirtualCursorOverlay.tsx       Zero-render GPU translate3d virtual cursor + unified top Xbox Guide/Cursor drawer with 7s auto-retract & one-time Xbox onboarding sweep
+      VirtualCursorOverlay.tsx       Zero-render GPU translate3d virtual cursor + bottom Xbox Guide/Cursor bar with 7s auto-hide, bottom-edge cursor reveal & inline first-time helper
       XboxSystemFilesCard.tsx        Shared Xbox system-file status/import/apply card
       ControllerProfileSyncButton.tsx Shared SDL GameControllerDB + emulator profile sync button
       TitleBar.tsx, TopStatusBar.tsx, SidebarDock.tsx (preserved for classicUiMode)

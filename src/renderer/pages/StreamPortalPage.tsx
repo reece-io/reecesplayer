@@ -248,7 +248,6 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   registerWebviewActions,
 }) => {
   const webviewRef = useRef<WebviewElement | null>(null);
-  const hudTimerRef = useRef<number | null>(null);
   const mountedInitialUrlRef = useRef<string | null>(initialUrl);
   const userNavigatedRef = useRef(false);
   const menuOriginRef = useRef<{
@@ -298,7 +297,6 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   const [webviewInitialSrc, setWebviewInitialSrc] = useState<string>(startingUrl);
   const [currentUrl, setCurrentUrl] = useState<string>(startingUrl);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [fsHudVisible, setFsHudVisible] = useState(true);
   const [drmNoticeDismissed, setDrmNoticeDismissed] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(DRM_DISMISS_KEY) === '1';
@@ -312,28 +310,11 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
     [bookmarks, currentUrl]
   );
 
-  const pingFsHud = useCallback(() => {
-    setFsHudVisible(true);
-    if (hudTimerRef.current) window.clearTimeout(hudTimerRef.current);
-    hudTimerRef.current = window.setTimeout(() => {
-      setFsHudVisible(false);
-    }, 3400);
-  }, []);
-
   useEffect(() => {
-    if (!isFullscreen) {
-      setFsHudVisible(true);
-      return;
+    if (isFullscreen) {
+      setMenuOpen(false);
     }
-    setMenuOpen(false);
-    pingFsHud();
-    const onMove = () => pingFsHud();
-    window.addEventListener('mousemove', onMove);
-    return () => {
-      window.removeEventListener('mousemove', onMove);
-      if (hudTimerRef.current) window.clearTimeout(hudTimerRef.current);
-    };
-  }, [isFullscreen, pingFsHud]);
+  }, [isFullscreen]);
 
   useEffect(() => {
     onOverlayChange?.(menuOpen);
@@ -650,99 +631,6 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
           className="w-full h-full"
         />
       </div>
-
-      {/* Floating Portal Controls & Virtual Cursor Pill when Stream Portal is Fullscreen */}
-      {isFullscreen && !menuOpen && (
-        <div
-          onMouseEnter={() => setFsHudVisible(true)}
-          className={`fixed top-3 right-4 z-50 transition-opacity duration-300 ${
-            fsHudVisible || virtualCursorEnabled ? 'opacity-100' : 'opacity-0 pointer-events-none'
-          }`}
-        >
-          <div className="glass-panel rounded-full px-3.5 py-2 flex items-center gap-2 border border-white/20 shadow-2xl">
-            <button
-              type="button"
-              data-nav-item
-              onClick={() => webviewRef.current?.canGoBack() && webviewRef.current.goBack()}
-              className="p-2 rounded-full hover:bg-white/15 text-slate-200"
-              title="Browser Back (B)"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              data-nav-item
-              onClick={() => void handleWebsiteSearch()}
-              className="p-2 rounded-full hover:bg-white/15 text-slate-200"
-              title="Search Site (Y)"
-            >
-              <Search className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              data-nav-item
-              onClick={(e) => {
-                uiAudio.playMenuOpen();
-                openMenuWithOrigin(e.currentTarget, 'right');
-              }}
-              className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-100 text-xs font-bold flex items-center gap-1.5"
-              title="Sites & Controls (Menu)"
-            >
-              <Menu className="h-3.5 w-3.5" />
-              <span>Sites</span>
-            </button>
-            <button
-              type="button"
-              data-nav-item
-              onClick={() => webviewRef.current?.reload()}
-              className="p-2 rounded-full hover:bg-white/15 text-slate-200"
-              title="Reload"
-            >
-              <RefreshCw className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              data-nav-item
-              onClick={() => {
-                uiAudio.playMenuOpen();
-                onOpenWebviewKeyboard?.(
-                  webviewRef.current,
-                  activeBookmark?.name || 'Stream Portal'
-                );
-              }}
-              className="p-2 rounded-full hover:bg-white/15 text-slate-200"
-              title="Open On-Screen Xbox Keyboard"
-            >
-              <Keyboard className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              data-nav-item
-              onClick={onToggleVirtualCursor}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
-                virtualCursorEnabled ? 'bg-[#F4F7FB] text-slate-950' : 'bg-white/10 text-slate-200'
-              }`}
-              title="Toggle Virtual Cursor (L3 + R3)"
-            >
-              <MousePointerClick className="h-3.5 w-3.5" />
-              <span>Cursor</span>
-            </button>
-            <button
-              type="button"
-              data-nav-item
-              onClick={() => {
-                uiAudio.playMenuOpen();
-                onOpenGuideMenu?.();
-              }}
-              title="Open Xbox Guide to Exit Fullscreen (Guide / Home / Shift+Tab)"
-              className="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-[#F8FAFC] text-xs font-bold flex items-center gap-1.5"
-            >
-              <XboxButtonGlyph button="GUIDE" size="xs" />
-              <span>Xbox Guide</span>
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Collapsible Stream Portal Menu Overlay (Sites + Controls, works Windowed & Fullscreen) */}
       <AnimatePresence>

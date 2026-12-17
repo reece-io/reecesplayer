@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Keyboard, MousePointerClick, X } from 'lucide-react';
+import { ChevronDown, Keyboard, MousePointerClick, Sparkles, X } from 'lucide-react';
 import {
   VirtualCursorGlow,
   VirtualCursorSettings,
@@ -19,7 +19,7 @@ interface VirtualCursorOverlayProps {
   showGuide?: boolean;
   classicUiMode?: boolean;
   reduceMotion?: boolean;
-  topBarVisible?: boolean;
+  actionBarVisible?: boolean;
   onSelectSpeed?: (mode: VirtualCursorSpeedMode) => void;
   onOpenGuideMenu?: () => void;
   onOpenKeyboard?: () => void;
@@ -27,20 +27,17 @@ interface VirtualCursorOverlayProps {
   onMarkDrawerHintSeen?: () => void;
 }
 
-const SPEED_BADGE: Record<VirtualCursorSpeedMode, { label: string; short: string; toneClass: string }> = {
+const SPEED_BADGE: Record<VirtualCursorSpeedMode, { label: string; toneClass: string }> = {
   precision: {
     label: 'Fine 0.45x',
-    short: '0.45x',
     toneClass: 'border-sky-300/45 bg-sky-400/15 text-sky-100',
   },
   normal: {
     label: 'Normal 1.0x',
-    short: '1.0x',
     toneClass: 'border-white/25 bg-white/10 text-slate-100',
   },
   rapid: {
     label: 'Rapid 1.6x',
-    short: '1.6x',
     toneClass: 'border-amber-300/45 bg-amber-400/15 text-amber-100',
   },
 };
@@ -190,7 +187,7 @@ export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = React.m
     showGuide = true,
     classicUiMode = false,
     reduceMotion = false,
-    topBarVisible = true,
+    actionBarVisible = true,
     onSelectSpeed,
     onOpenGuideMenu,
     onOpenKeyboard,
@@ -209,13 +206,14 @@ export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = React.m
     const onboardingTimerRef = useRef<number | null>(null);
     const onboardingFiredThisMountRef = useRef(false);
     const [drawerExpanded, setDrawerExpanded] = useState(true);
-    const [showOnboardingCallout, setShowOnboardingCallout] = useState(false);
+    const [showOnboardingBanner, setShowOnboardingBanner] = useState(false);
     const drawerExpandedRef = useRef(true);
     drawerExpandedRef.current = drawerExpanded;
 
-    const topAnchorPx = topBarVisible ? 74 : 0;
-    const topAnchorPxRef = useRef(topAnchorPx);
-    topAnchorPxRef.current = topAnchorPx;
+    // Clear the 56px bottom ConsoleActionBar safely when visible, otherwise nest near bottom safe zone
+    const bottomAnchorPx = actionBarVisible ? 68 : 14;
+    const actionBarVisibleRef = useRef(actionBarVisible);
+    actionBarVisibleRef.current = actionBarVisible;
 
     const sizePx = SIZE_PX[cursorSettings.size] ?? SIZE_PX.large;
     const glowCfg = GLOW_CONFIG[cursorSettings.glow] ?? GLOW_CONFIG.balanced;
@@ -238,7 +236,7 @@ export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = React.m
       scheduleIdleRetract();
     }, [scheduleIdleRetract]);
 
-    // Expand drawer on Virtual Cursor activation and trigger one-time Xbox-style onboarding callout
+    // Expand bottom menu on Virtual Cursor activation and show one-time inline helper on the panel
     useEffect(() => {
       if (!visible) {
         if (idleTimerRef.current !== null) {
@@ -249,7 +247,7 @@ export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = React.m
           window.clearTimeout(onboardingTimerRef.current);
           onboardingTimerRef.current = null;
         }
-        setShowOnboardingCallout(false);
+        setShowOnboardingBanner(false);
         return;
       }
 
@@ -262,12 +260,12 @@ export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = React.m
         !classicUiMode
       ) {
         onboardingFiredThisMountRef.current = true;
-        setShowOnboardingCallout(true);
+        setShowOnboardingBanner(true);
         onMarkDrawerHintSeen?.();
         onboardingTimerRef.current = window.setTimeout(() => {
           onboardingTimerRef.current = null;
-          setShowOnboardingCallout(false);
-        }, 4200);
+          setShowOnboardingBanner(false);
+        }, 4600);
       }
 
       return () => {
@@ -339,23 +337,25 @@ export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = React.m
 
         const now = performance.now();
         const drawerRect = drawerElRef.current?.getBoundingClientRect();
-        const anchorY = topAnchorPxRef.current;
-        const inTopEdgeHotZone =
-          y >= anchorY &&
-          y <= anchorY + 42 &&
-          Math.abs(x - window.innerWidth / 2) <= 240;
+        const revealMargin = actionBarVisibleRef.current ? 116 : 64;
+        const inBottomRevealZone =
+          y >= window.innerHeight - revealMargin &&
+          Math.abs(x - window.innerWidth / 2) <= Math.min(460, window.innerWidth * 0.42);
         const inDrawerRect = Boolean(
           drawerRect &&
             x >= drawerRect.left - 16 &&
             x <= drawerRect.right + 16 &&
-            y >= drawerRect.top - 10 &&
+            y >= drawerRect.top - 12 &&
             y <= drawerRect.bottom + 14
         );
 
-        if (!drawerExpandedRef.current && (inTopEdgeHotZone || inDrawerRect)) {
+        if (!drawerExpandedRef.current && inBottomRevealZone) {
           lastDrawerResetAtRef.current = now;
           expandAndResetIdle();
-        } else if (drawerExpandedRef.current && now - lastDrawerResetAtRef.current > 180) {
+        } else if (
+          drawerExpandedRef.current &&
+          (inDrawerRect || now - lastDrawerResetAtRef.current > 180)
+        ) {
           lastDrawerResetAtRef.current = now;
           scheduleIdleRetract();
         }
@@ -390,211 +390,223 @@ export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = React.m
 
     const bubblePx = Math.max(18, Math.round(sizePx * 0.84));
     const speedMeta = SPEED_BADGE[speedMode] ?? SPEED_BADGE.normal;
-    const renderUnifiedDrawer =
+    const renderBottomBar =
       !classicUiMode && showGuide && cursorSettings.showShortcutGuide !== false;
 
     return (
       <>
-        {renderUnifiedDrawer && (
-          <div
-            className="pointer-events-none fixed inset-x-0 z-[52] flex flex-col items-center px-3"
-            style={{ top: `${topAnchorPx}px` }}
-          >
-            {/* Unified Top Xbox Guide + Virtual Cursor Drawer */}
-            <div
-              ref={drawerElRef}
-              role="region"
-              aria-label="Virtual Cursor and Xbox Guide Bar"
-              onMouseEnter={expandAndResetIdle}
-              onPointerMove={scheduleIdleRetract}
-              className="pointer-events-auto flex flex-col items-center max-w-[min(96vw,64rem)]"
-              style={{
-                transform: drawerExpanded
-                  ? 'translate3d(0, 0, 0)'
-                  : 'translate3d(0, calc(-100% + 26px), 0)',
-                opacity: drawerExpanded ? 1 : 0.92,
-                transition: reduceMotion
-                  ? 'opacity 140ms ease-out'
-                  : 'transform 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1)',
-                willChange: 'transform, opacity',
-              }}
-            >
-              {/* Main Unified Console Bar */}
-              <div className="console-vc-guide glass-panel rounded-b-2xl rounded-t-none border-t-0 border border-white/20 px-4 py-2.5 shadow-[0_18px_42px_-12px_rgba(0,0,0,0.85)] space-y-2 relative overflow-hidden">
-                {showOnboardingCallout && !reduceMotion && (
-                  <div
-                    aria-hidden="true"
-                    className="cursor-drawer-edge-shimmer pointer-events-none absolute inset-x-0 top-0 h-[2px]"
-                    style={{
-                      background:
-                        'linear-gradient(90deg, transparent 0%, var(--accent-primary) 50%, transparent 100%)',
-                    }}
-                  />
-                )}
+        {renderBottomBar && (
+          <>
+            {/* Invisible bottom-edge mouse/cursor trigger strip when menu is retracted */}
+            {!drawerExpanded && (
+              <div
+                aria-hidden="true"
+                onMouseEnter={expandAndResetIdle}
+                className="pointer-events-auto fixed bottom-0 inset-x-0 z-[51]"
+                style={{ height: actionBarVisible ? '72px' : '28px' }}
+              />
+            )}
 
-                <div className="flex flex-wrap items-center justify-center gap-2.5">
-                  {/* Unified Xbox Guide Trigger */}
-                  {onOpenGuideMenu && (
+            <div
+              className="pointer-events-none fixed inset-x-0 z-[52] flex flex-col items-center px-4 sm:px-6"
+              style={{ bottom: `${bottomAnchorPx}px` }}
+            >
+              {/* Bottom-Anchored Unified Xbox Guide + Virtual Cursor Menu (no external handle tab) */}
+              <div
+                ref={drawerElRef}
+                role="region"
+                aria-label="Virtual Cursor and Xbox Guide Menu"
+                aria-hidden={!drawerExpanded}
+                onMouseEnter={expandAndResetIdle}
+                onPointerMove={scheduleIdleRetract}
+                className={`max-w-[min(94vw,62rem)] ${
+                  drawerExpanded ? 'pointer-events-auto' : 'pointer-events-none'
+                }`}
+                style={{
+                  transform: drawerExpanded
+                    ? 'translate3d(0, 0, 0) scale(1)'
+                    : 'translate3d(0, calc(100% + 36px), 0) scale(0.97)',
+                  opacity: drawerExpanded ? 1 : 0,
+                  transition: reduceMotion
+                    ? 'opacity 140ms ease-out'
+                    : 'transform 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms cubic-bezier(0.23, 1, 0.32, 1)',
+                  willChange: 'transform, opacity',
+                }}
+              >
+                <div className="console-vc-guide glass-panel rounded-2xl border border-white/22 px-4 py-2.5 shadow-[0_20px_48px_-12px_rgba(0,0,0,0.88)] space-y-2 relative overflow-hidden">
+                  {showOnboardingBanner && !reduceMotion && (
+                    <div
+                      aria-hidden="true"
+                      className="cursor-drawer-edge-shimmer pointer-events-none absolute inset-x-0 top-0 h-[2px]"
+                      style={{
+                        background:
+                          'linear-gradient(90deg, transparent 0%, var(--accent-primary) 50%, transparent 100%)',
+                      }}
+                    />
+                  )}
+
+                  {/* First-Time Onboarding Helper Rendered Directly Inside the Menu Panel */}
+                  {showOnboardingBanner && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="rounded-xl bg-white/[0.08] border border-white/18 px-3 py-1.5 flex items-center justify-between gap-2.5 text-xs font-bold text-[#F8FAFC]"
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <Sparkles className="h-3.5 w-3.5 text-sky-300 shrink-0" />
+                        <span className="truncate sm:whitespace-normal">
+                          Cursor &amp; Xbox Guide controls live in this bottom bar — move cursor to the bottom edge anytime after it hides.
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => setShowOnboardingBanner(false)}
+                        className="console-btn px-2 py-1 rounded-lg bg-white/12 hover:bg-white/20 text-[10px] font-extrabold uppercase tracking-wider text-slate-100 shrink-0"
+                      >
+                        Got it
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    {/* Unified Xbox Guide Trigger */}
+                    {onOpenGuideMenu && (
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playMenuOpen();
+                          onOpenGuideMenu();
+                        }}
+                        className="console-btn px-3.5 py-2 rounded-xl bg-white/[0.12] hover:bg-white/[0.2] border border-white/22 text-xs font-extrabold text-[#F8FAFC] flex items-center gap-2 min-h-[38px]"
+                        title="Open Xbox Guide & Settings (Guide / Home / Shift+Tab)"
+                      >
+                        <XboxButtonGlyph button="GUIDE" size="xs" />
+                        <span>Xbox Guide</span>
+                      </button>
+                    )}
+
+                    {/* Speed Mode Selector */}
+                    <div className="flex items-center gap-1.5 rounded-xl bg-black/30 border border-white/12 p-1">
+                      <span className="inline-flex items-center gap-1.5 px-2 text-xs font-bold text-[#F8FAFC]">
+                        <MousePointerClick className="h-3.5 w-3.5 text-slate-200 shrink-0" />
+                        <span className="hidden sm:inline">Cursor</span>
+                      </span>
+                      {onSelectSpeed ? (
+                        (
+                          [
+                            { id: 'precision', label: 'Fine 0.45x' },
+                            { id: 'normal', label: 'Normal 1.0x' },
+                            { id: 'rapid', label: 'Rapid 1.6x' },
+                          ] as Array<{ id: VirtualCursorSpeedMode; label: string }>
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playNavHorizontal();
+                              onSelectSpeed(opt.id);
+                              expandAndResetIdle();
+                            }}
+                            className={`console-btn px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border min-h-[32px] ${
+                              speedMode === opt.id
+                                ? 'bg-[#F8FAFC] border-white text-slate-950'
+                                : 'bg-transparent border-transparent text-slate-200 hover:bg-white/10'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))
+                      ) : (
+                        <span
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-mono uppercase ${speedMeta.toneClass}`}
+                        >
+                          {speedMeta.label}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Universal On-Screen Keyboard Trigger */}
+                    {onOpenKeyboard && (
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playMenuOpen();
+                          onOpenKeyboard();
+                        }}
+                        className="console-btn glass-pill px-3.5 py-2 rounded-xl text-xs font-bold text-[#F8FAFC] border border-white/18 hover:border-white/35 flex items-center gap-1.5 min-h-[38px]"
+                        title="Open On-Screen Xbox Keyboard (Y)"
+                      >
+                        <Keyboard className="h-3.5 w-3.5" />
+                        <span>Keyboard</span>
+                        <XboxButtonGlyph button="Y" size="xs" />
+                      </button>
+                    )}
+
+                    {/* Exit Virtual Cursor Action */}
+                    {onExitCursor && (
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playBack();
+                          onExitCursor();
+                        }}
+                        className="console-btn px-3.5 py-2 rounded-xl bg-rose-500/18 hover:bg-rose-500/32 border border-rose-300/30 text-xs font-bold text-rose-100 flex items-center gap-1.5 min-h-[38px]"
+                        title="Exit Virtual Cursor (L3 + R3)"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        <span>Exit Cursor</span>
+                        <XboxGlyphCombo buttons={['L3', 'R3']} size="xs" />
+                      </button>
+                    )}
+
+                    {/* Collapse Menu Completely */}
                     <button
                       type="button"
                       data-nav-item
                       onClick={() => {
-                        uiAudio.playMenuOpen();
-                        onOpenGuideMenu();
+                        uiAudio.playNavVertical();
+                        setDrawerExpanded(false);
                       }}
-                      className="console-btn px-3.5 py-2 rounded-xl bg-white/[0.12] hover:bg-white/[0.2] border border-white/22 text-xs font-extrabold text-[#F8FAFC] flex items-center gap-2 min-h-[38px]"
-                      title="Open Xbox Guide & Settings (Guide / Home / Shift+Tab)"
+                      aria-label="Hide Virtual Cursor Bar"
+                      title="Hide bar (move cursor to bottom edge to reveal)"
+                      className="console-btn glass-pill px-2.5 py-2 rounded-xl text-slate-300 hover:text-white border border-white/15 min-h-[38px] flex items-center justify-center"
                     >
-                      <XboxButtonGlyph button="GUIDE" size="xs" />
-                      <span>Xbox Guide</span>
+                      <ChevronDown className="h-4 w-4" />
                     </button>
-                  )}
-
-                  {/* Active Virtual Cursor Indicator & Speed Presets */}
-                  <div className="flex items-center gap-1.5 rounded-xl bg-black/30 border border-white/12 p-1">
-                    <span className="inline-flex items-center gap-1.5 px-2 text-xs font-bold text-[#F8FAFC]">
-                      <MousePointerClick className="h-3.5 w-3.5 text-slate-200 shrink-0" />
-                      <span className="hidden sm:inline">Cursor</span>
-                    </span>
-                    {onSelectSpeed ? (
-                      (
-                        [
-                          { id: 'precision', label: 'Fine 0.45x' },
-                          { id: 'normal', label: 'Normal 1.0x' },
-                          { id: 'rapid', label: 'Rapid 1.6x' },
-                        ] as Array<{ id: VirtualCursorSpeedMode; label: string }>
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          data-nav-item
-                          onClick={() => {
-                            uiAudio.playNavHorizontal();
-                            onSelectSpeed(opt.id);
-                            expandAndResetIdle();
-                          }}
-                          className={`console-btn px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border min-h-[32px] ${
-                            speedMode === opt.id
-                              ? 'bg-[#F8FAFC] border-white text-slate-950'
-                              : 'bg-transparent border-transparent text-slate-200 hover:bg-white/10'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))
-                    ) : (
-                      <span
-                        className={`px-2 py-0.5 rounded-md border text-[10px] font-mono uppercase ${speedMeta.toneClass}`}
-                      >
-                        {speedMeta.label}
-                      </span>
-                    )}
                   </div>
 
-                  {/* Universal On-Screen Keyboard Trigger */}
-                  {onOpenKeyboard && (
-                    <button
-                      type="button"
-                      data-nav-item
-                      onClick={() => {
-                        uiAudio.playMenuOpen();
-                        onOpenKeyboard();
-                      }}
-                      className="console-btn glass-pill px-3.5 py-2 rounded-xl text-xs font-bold text-[#F8FAFC] border border-white/18 hover:border-white/35 flex items-center gap-1.5 min-h-[38px]"
-                      title="Open On-Screen Xbox Keyboard (Y)"
-                    >
-                      <Keyboard className="h-3.5 w-3.5" />
-                      <span>Keyboard</span>
-                      <XboxButtonGlyph button="Y" size="xs" />
-                    </button>
-                  )}
-
-                  {/* Exit Virtual Cursor Action */}
-                  {onExitCursor && (
-                    <button
-                      type="button"
-                      data-nav-item
-                      onClick={() => {
-                        uiAudio.playBack();
-                        onExitCursor();
-                      }}
-                      className="console-btn px-3.5 py-2 rounded-xl bg-rose-500/18 hover:bg-rose-500/32 border border-rose-300/30 text-xs font-bold text-rose-100 flex items-center gap-1.5 min-h-[38px]"
-                      title="Exit Virtual Cursor (L3 + R3)"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      <span>Exit Cursor</span>
-                      <XboxGlyphCombo buttons={['L3', 'R3']} size="xs" />
-                    </button>
-                  )}
-                </div>
-
-                {/* Compact Inline Shortcut Cues */}
-                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-300 pt-1 border-t border-white/10">
-                  <span className="inline-flex items-center gap-1">
-                    <XboxButtonGlyph button="L3" size="xs" />
-                    <span>Move</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <XboxButtonGlyph button="R3" size="xs" />
-                    <span>Scroll</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <XboxButtonGlyph button="A" size="xs" />
-                    <span>Click / Drag</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <XboxButtonGlyph button="X" size="xs" />
-                    <span>Right-Click</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <XboxGlyphCombo buttons={['LB', 'RB']} size="xs" />
-                    <span>Speed</span>
-                  </span>
+                  {/* Compact Inline Shortcut Cues */}
+                  <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-300 pt-1 border-t border-white/10">
+                    <span className="inline-flex items-center gap-1">
+                      <XboxButtonGlyph button="L3" size="xs" />
+                      <span>Move</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <XboxButtonGlyph button="R3" size="xs" />
+                      <span>Scroll</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <XboxButtonGlyph button="A" size="xs" />
+                      <span>Click / Drag</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <XboxButtonGlyph button="X" size="xs" />
+                      <span>Right-Click</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <XboxGlyphCombo buttons={['LB', 'RB']} size="xs" />
+                      <span>Speed</span>
+                    </span>
+                  </div>
                 </div>
               </div>
-
-              {/* Minimal Top-Center Drawer Notch / Handle (remains visible when retracted) */}
-              <button
-                type="button"
-                data-nav-item
-                onClick={() => {
-                  uiAudio.playNavVertical();
-                  if (drawerExpanded) {
-                    setDrawerExpanded(false);
-                  } else {
-                    expandAndResetIdle();
-                  }
-                }}
-                aria-label={
-                  drawerExpanded
-                    ? 'Retract Cursor & Xbox Guide Drawer'
-                    : 'Reveal Cursor & Xbox Guide Drawer'
-                }
-                className="console-vc-guide glass-pill -mt-[1px] h-[26px] px-4 rounded-b-xl rounded-t-none border border-t-0 border-white/22 flex items-center gap-2 text-[11px] font-bold text-[#F8FAFC] hover:bg-white/12 shadow-xl"
-              >
-                <MousePointerClick className="h-3 w-3 text-slate-200" />
-                <span>Guide &amp; Cursor</span>
-                <span className="text-[10px] font-mono text-slate-300">{speedMeta.short}</span>
-                {drawerExpanded ? (
-                  <ChevronUp className="h-3 w-3 text-slate-300" />
-                ) : (
-                  <ChevronDown className="h-3 w-3 text-slate-200" />
-                )}
-              </button>
             </div>
-
-            {/* One-Time Xbox-Style Onboarding Callout */}
-            {showOnboardingCallout && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="cursor-drawer-onboarding-pill mt-2 glass-pill rounded-full px-4 py-1.5 border border-white/30 shadow-2xl flex items-center gap-2 text-xs font-bold text-[#F8FAFC]"
-              >
-                <ChevronUp className="h-3.5 w-3.5 text-sky-300" />
-                <span>Cursor &amp; Guide live here — move cursor to top edge to reveal</span>
-              </div>
-            )}
-          </div>
+          </>
         )}
 
         {!reduceMotion && (

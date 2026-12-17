@@ -2115,7 +2115,7 @@ export default function App() {
         showGuide={!oskState.open && settings.virtualCursor.showShortcutGuide !== false}
         classicUiMode={settings.classicUiMode}
         reduceMotion={reduceMotion}
-        topBarVisible={!hideTopBarChrome}
+        actionBarVisible={!hideBottomBarChrome && !settings.classicUiMode}
         onSelectSpeed={gamepad.setVirtualCursorSpeed}
         onOpenGuideMenu={() => {
           setQuickMenuOpen(false);
