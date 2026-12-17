@@ -5,6 +5,7 @@ import {
   HardwareTierId,
   SystemTelemetry,
 } from '../shared/types';
+import { DEFAULT_HARDWARE_TIER } from '../shared/defaults';
 
 function detectGpuVendor(vendorRaw: string, modelRaw: string): 'nvidia' | 'amd' | 'intel' | 'unknown' {
   const combined = `${vendorRaw} ${modelRaw}`.toLowerCase();
@@ -170,9 +171,20 @@ export class SystemMonitor {
   private cachedCpuModel = os.cpus()[0]?.model?.trim() || 'x64 Processor';
   private cachedReport: DetectedHardwareReport | null = null;
   private initializedStatic = false;
+  private lastTelemetry: SystemTelemetry | null = null;
+  private lastTelemetryAt = 0;
+  private inFlightTelemetry: Promise<SystemTelemetry> | null = null;
+  private static readonly TELEMETRY_CACHE_TTL_MS = 1800;
 
   getHardwareReport(): DetectedHardwareReport | null {
     return this.cachedReport;
+  }
+
+  getRecommendedTelemetryIntervalMs(tier?: HardwareTierId): number {
+    const resolvedTier = tier ?? this.cachedReport?.recommendedTier ?? DEFAULT_HARDWARE_TIER;
+    if (resolvedTier === 'low-spec') return 4500;
+    if (resolvedTier === 'balanced-1030') return 3000;
+    return 2000;
   }
 
   async initStaticInfo(): Promise<void> {
@@ -237,39 +249,60 @@ export class SystemMonitor {
     });
   }
 
-  async getTelemetry(): Promise<SystemTelemetry> {
+  async getTelemetry(forceFresh = false): Promise<SystemTelemetry> {
     if (!this.initializedStatic) {
       await this.initStaticInfo();
     }
 
-    let cpuUsage = 0;
-    try {
-      const load = await si.currentLoad();
-      cpuUsage = Math.round(load.currentLoad * 10) / 10;
-    } catch {
-      cpuUsage = 0;
+    const now = Date.now();
+    if (!forceFresh && this.lastTelemetry && now - this.lastTelemetryAt < SystemMonitor.TELEMETRY_CACHE_TTL_MS) {
+      return {
+        ...this.lastTelemetry,
+        uptimeSeconds: Math.floor(os.uptime()),
+      };
     }
 
-    const totalBytes = os.totalmem();
-    const freeBytes = os.freemem();
-    const usedBytes = totalBytes - freeBytes;
+    if (this.inFlightTelemetry) {
+      return this.inFlightTelemetry;
+    }
 
-    const ramTotalGB = Math.round((totalBytes / 1024 ** 3) * 10) / 10;
-    const ramUsedGB = Math.round((usedBytes / 1024 ** 3) * 10) / 10;
-    const ramPercent = Math.round((usedBytes / totalBytes) * 1000) / 10;
+    this.inFlightTelemetry = (async () => {
+      let cpuUsage = 0;
+      try {
+        const load = await si.currentLoad();
+        cpuUsage = Math.round(load.currentLoad * 10) / 10;
+      } catch {
+        cpuUsage = 0;
+      }
 
-    return {
-      cpuUsage,
-      cpuModel: this.cachedCpuModel,
-      cpuCores: os.cpus().length,
-      ramUsedGB,
-      ramTotalGB,
-      ramPercent,
-      gpuName: this.cachedGpu,
-      osName: this.cachedOs,
-      hostname: os.hostname(),
-      uptimeSeconds: Math.floor(os.uptime()),
-      hardwareReport: this.cachedReport ?? undefined,
-    };
+      const totalBytes = os.totalmem();
+      const freeBytes = os.freemem();
+      const usedBytes = totalBytes - freeBytes;
+
+      const ramTotalGB = Math.round((totalBytes / 1024 ** 3) * 10) / 10;
+      const ramUsedGB = Math.round((usedBytes / 1024 ** 3) * 10) / 10;
+      const ramPercent = Math.round((usedBytes / totalBytes) * 1000) / 10;
+
+      const snapshot: SystemTelemetry = {
+        cpuUsage,
+        cpuModel: this.cachedCpuModel,
+        cpuCores: os.cpus().length,
+        ramUsedGB,
+        ramTotalGB,
+        ramPercent,
+        gpuName: this.cachedGpu,
+        osName: this.cachedOs,
+        hostname: os.hostname(),
+        uptimeSeconds: Math.floor(os.uptime()),
+        hardwareReport: this.cachedReport ?? undefined,
+      };
+      this.lastTelemetry = snapshot;
+      this.lastTelemetryAt = Date.now();
+      return snapshot;
+    })().finally(() => {
+      this.inFlightTelemetry = null;
+    });
+
+    return this.inFlightTelemetry;
   }
 }

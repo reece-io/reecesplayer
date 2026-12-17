@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import http from 'http';
 import crypto from 'crypto';
@@ -24,6 +25,20 @@ type HwVideoEncoder = 'h264_nvenc' | 'h264_amf' | 'h264_qsv';
 type VideoEncoderMode = 'copy' | 'libx264' | HwVideoEncoder;
 
 const HW_H264_CANDIDATES: readonly HwVideoEncoder[] = ['h264_nvenc', 'h264_amf', 'h264_qsv'];
+const MAX_PROBE_CACHE_ENTRIES = 64;
+const MAX_THUMBNAIL_CACHE_ENTRIES = 64;
+
+function setBoundedCacheEntry<T>(cache: Map<string, T>, key: string, value: T, maxEntries: number): void {
+  if (cache.has(key)) {
+    cache.delete(key);
+  }
+  cache.set(key, value);
+  while (cache.size > maxEntries) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey === undefined) break;
+    cache.delete(oldestKey);
+  }
+}
 
 export class MediaEngine {
   private server: http.Server | null = null;
@@ -34,6 +49,10 @@ export class MediaEngine {
   private verifiedHwEncoders: HwVideoEncoder[] = [];
   private failedHwEncoders = new Set<HwVideoEncoder>();
   private hwProbePromise: Promise<HwVideoEncoder[]> | null = null;
+  private probeCache = new Map<string, MediaProbeInfo>();
+  private inFlightProbes = new Map<string, Promise<MediaProbeInfo>>();
+  private thumbnailCache = new Map<string, string>();
+  private inFlightThumbnails = new Map<string, Promise<string | null>>();
 
   constructor(
     private emulatorManager: EmulatorManager,
@@ -494,101 +513,132 @@ export class MediaEngine {
     }
 
     const safeFilePath = auth.filePath;
+    const tierId = this.getActiveHardwareProfile().id;
+    let fileSignature = '0:0';
     try {
-      const { stdout } = await execFileAsync(ffprobe, [
-        '-v',
-        'quiet',
-        '-print_format',
-        'json',
-        '-show_format',
-        '-show_streams',
-        safeFilePath,
-      ]);
-
-      const parsed = JSON.parse(stdout) as {
-        format?: { duration?: string };
-        streams?: Array<{
-          index: number;
-          codec_type: string;
-          codec_name?: string;
-          width?: number;
-          height?: number;
-          channels?: number;
-          tags?: { language?: string; title?: string };
-        }>;
-      };
-
-      const streams = parsed.streams || [];
-      const videoStream = streams.find((s) => s.codec_type === 'video');
-      const videoCodec = (videoStream?.codec_name || 'unknown').toLowerCase();
-
-      const audioTracks: MediaAudioTrack[] = streams
-        .filter((s) => s.codec_type === 'audio')
-        .map((s, idx) => ({
-          index: idx,
-          streamIndex: s.index,
-          codec: (s.codec_name || 'unknown').toLowerCase(),
-          language: s.tags?.language || 'und',
-          title:
-            s.tags?.title ||
-            `Track ${idx + 1} (${(s.codec_name || 'audio').toUpperCase()}${
-              s.tags?.language ? ` · ${s.tags.language.toUpperCase()}` : ''
-            })`,
-          channels: s.channels || 2,
-        }));
-
-      const subtitleTracks: MediaSubtitleTrack[] = streams
-        .filter((s) => s.codec_type === 'subtitle')
-        .filter((s) => !['hdmv_pgs_subtitle', 'dvd_subtitle'].includes((s.codec_name || '').toLowerCase()))
-        .map((s, idx) => ({
-          index: idx,
-          streamIndex: s.index,
-          codec: (s.codec_name || 'sub').toLowerCase(),
-          language: s.tags?.language || 'und',
-          title:
-            s.tags?.title ||
-            `Sub ${idx + 1}${s.tags?.language ? ` (${s.tags.language.toUpperCase()})` : ''}`,
-        }));
-
-      const primaryAudioCodec = audioTracks[0]?.codec || 'aac';
-      const needsTranscode =
-        !BROWSER_SAFE_EXTS.has(ext) ||
-        !BROWSER_SAFE_VIDEO_CODECS.has(videoCodec) ||
-        !BROWSER_SAFE_AUDIO_CODECS.has(primaryAudioCodec);
-      const hwVideoEncoder =
-        ffmpeg && needsTranscode && !BROWSER_SAFE_VIDEO_CODECS.has(videoCodec)
-          ? await this.getActiveHardwareEncoder(ffmpeg)
-          : null;
-
-      return {
-        filePath,
-        durationSeconds: Math.floor(parseFloat(parsed.format?.duration || '0') || 0),
-        width: videoStream?.width || 0,
-        height: videoStream?.height || 0,
-        videoCodec,
-        needsTranscode,
-        hasFfmpeg,
-        hasMpv,
-        hwVideoEncoder,
-        streamServerPort: port,
-        audioTracks,
-        subtitleTracks,
-      };
+      const stat = fs.statSync(safeFilePath);
+      fileSignature = `${stat.size}:${Math.floor(stat.mtimeMs)}`;
     } catch {
-      return {
-        filePath,
-        durationSeconds: 0,
-        width: 0,
-        height: 0,
-        videoCodec: 'unknown',
-        needsTranscode: !BROWSER_SAFE_EXTS.has(ext),
-        hasFfmpeg,
-        hasMpv,
-        streamServerPort: port,
-        audioTracks: [],
-        subtitleTracks: [],
-      };
+      // Keep fallback signature if stat fails
     }
+    const cacheKey = `${safeFilePath}::${fileSignature}::${ffmpeg || ''}|${ffprobe}|${
+      mpv || ''
+    }::${tierId}`;
+    const cached = this.probeCache.get(cacheKey);
+    if (cached) {
+      // Refresh LRU position & latest port
+      const entry = { ...cached, streamServerPort: port };
+      setBoundedCacheEntry(this.probeCache, cacheKey, entry, MAX_PROBE_CACHE_ENTRIES);
+      return entry;
+    }
+
+    const pending = this.inFlightProbes.get(cacheKey);
+    if (pending) {
+      return pending;
+    }
+
+    const task = (async (): Promise<MediaProbeInfo> => {
+      try {
+        const { stdout } = await execFileAsync(
+          ffprobe,
+          ['-v', 'quiet', '-print_format', 'json', '-show_format', '-show_streams', safeFilePath],
+          { windowsHide: true, timeout: 12000 }
+        );
+
+        const parsed = JSON.parse(stdout) as {
+          format?: { duration?: string };
+          streams?: Array<{
+            index: number;
+            codec_type: string;
+            codec_name?: string;
+            width?: number;
+            height?: number;
+            channels?: number;
+            tags?: { language?: string; title?: string };
+          }>;
+        };
+
+        const streams = parsed.streams || [];
+        const videoStream = streams.find((s) => s.codec_type === 'video');
+        const videoCodec = (videoStream?.codec_name || 'unknown').toLowerCase();
+
+        const audioTracks: MediaAudioTrack[] = streams
+          .filter((s) => s.codec_type === 'audio')
+          .map((s, idx) => ({
+            index: idx,
+            streamIndex: s.index,
+            codec: (s.codec_name || 'unknown').toLowerCase(),
+            language: s.tags?.language || 'und',
+            title:
+              s.tags?.title ||
+              `Track ${idx + 1} (${(s.codec_name || 'audio').toUpperCase()}${
+                s.tags?.language ? ` · ${s.tags.language.toUpperCase()}` : ''
+              })`,
+            channels: s.channels || 2,
+          }));
+
+        const subtitleTracks: MediaSubtitleTrack[] = streams
+          .filter((s) => s.codec_type === 'subtitle')
+          .filter(
+            (s) => !['hdmv_pgs_subtitle', 'dvd_subtitle'].includes((s.codec_name || '').toLowerCase())
+          )
+          .map((s, idx) => ({
+            index: idx,
+            streamIndex: s.index,
+            codec: (s.codec_name || 'sub').toLowerCase(),
+            language: s.tags?.language || 'und',
+            title:
+              s.tags?.title ||
+              `Sub ${idx + 1}${s.tags?.language ? ` (${s.tags.language.toUpperCase()})` : ''}`,
+          }));
+
+        const primaryAudioCodec = audioTracks[0]?.codec || 'aac';
+        const needsTranscode =
+          !BROWSER_SAFE_EXTS.has(ext) ||
+          !BROWSER_SAFE_VIDEO_CODECS.has(videoCodec) ||
+          !BROWSER_SAFE_AUDIO_CODECS.has(primaryAudioCodec);
+        const hwVideoEncoder =
+          ffmpeg && needsTranscode && !BROWSER_SAFE_VIDEO_CODECS.has(videoCodec)
+            ? await this.getActiveHardwareEncoder(ffmpeg)
+            : null;
+
+        const info: MediaProbeInfo = {
+          filePath,
+          durationSeconds: Math.floor(parseFloat(parsed.format?.duration || '0') || 0),
+          width: videoStream?.width || 0,
+          height: videoStream?.height || 0,
+          videoCodec,
+          needsTranscode,
+          hasFfmpeg,
+          hasMpv,
+          hwVideoEncoder,
+          streamServerPort: port,
+          audioTracks,
+          subtitleTracks,
+        };
+        setBoundedCacheEntry(this.probeCache, cacheKey, info, MAX_PROBE_CACHE_ENTRIES);
+        return info;
+      } catch {
+        return {
+          filePath,
+          durationSeconds: 0,
+          width: 0,
+          height: 0,
+          videoCodec: 'unknown',
+          needsTranscode: !BROWSER_SAFE_EXTS.has(ext),
+          hasFfmpeg,
+          hasMpv,
+          streamServerPort: port,
+          audioTracks: [],
+          subtitleTracks: [],
+        };
+      }
+    })().finally(() => {
+      this.inFlightProbes.delete(cacheKey);
+    });
+
+    this.inFlightProbes.set(cacheKey, task);
+    return task;
   }
 
   async getStreamUrl(
@@ -643,42 +693,69 @@ export class MediaEngine {
     const auth = resolveAuthorizedMediaPath(filePath, this.configStore, 'video');
     if (!ffmpeg || !auth.ok) return null;
 
-    return new Promise((resolve) => {
+    const isLowSpec = this.getActiveHardwareProfile().id === 'low-spec';
+    const bucketStep = isLowSpec ? 5 : 2;
+    const seekSecond = Math.max(0, Math.floor(seconds / bucketStep) * bucketStep);
+    const cacheKey = `${auth.filePath}::${seekSecond}`;
+    const cached = this.thumbnailCache.get(cacheKey);
+    if (cached) {
+      setBoundedCacheEntry(this.thumbnailCache, cacheKey, cached, MAX_THUMBNAIL_CACHE_ENTRIES);
+      return cached;
+    }
+
+    const pending = this.inFlightThumbnails.get(cacheKey);
+    if (pending) {
+      return pending;
+    }
+
+    const task = new Promise<string | null>((resolve) => {
       const chunks: Buffer[] = [];
-      const proc = spawn(
-        ffmpeg,
-        [
-          '-hide_banner',
-          '-loglevel',
-          'error',
-          '-ss',
-          String(Math.max(0, Math.floor(seconds))),
-          '-i',
-          auth.filePath,
-          '-frames:v',
-          '1',
-          '-vf',
-          'scale=220:-1',
-          '-f',
-          'image2pipe',
-          '-vcodec',
-          'mjpeg',
-          'pipe:1',
-        ],
-        { windowsHide: true }
-      );
+      const args = [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-ss',
+        String(seekSecond),
+        '-i',
+        auth.filePath,
+        ...(isLowSpec ? ['-threads', '2'] : []),
+        '-frames:v',
+        '1',
+        '-vf',
+        'scale=220:-1',
+        '-q:v',
+        '6',
+        '-f',
+        'image2pipe',
+        '-vcodec',
+        'mjpeg',
+        'pipe:1',
+      ];
+
+      const proc = spawn(ffmpeg, args, { windowsHide: true });
 
       proc.stdout.on('data', (c: Buffer) => chunks.push(c));
       proc.on('exit', (code) => {
         if (code === 0 && chunks.length > 0) {
-          const b64 = Buffer.concat(chunks).toString('base64');
-          resolve(`data:image/jpeg;base64,${b64}`);
+          const dataUrl = `data:image/jpeg;base64,${Buffer.concat(chunks).toString('base64')}`;
+          setBoundedCacheEntry(
+            this.thumbnailCache,
+            cacheKey,
+            dataUrl,
+            MAX_THUMBNAIL_CACHE_ENTRIES
+          );
+          resolve(dataUrl);
         } else {
           resolve(null);
         }
       });
       proc.on('error', () => resolve(null));
+    }).finally(() => {
+      this.inFlightThumbnails.delete(cacheKey);
     });
+
+    this.inFlightThumbnails.set(cacheKey, task);
+    return task;
   }
 
   launchMpvExternal(

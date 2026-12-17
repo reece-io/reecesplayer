@@ -39,14 +39,34 @@ export function useStaticHardwareStats(): SystemTelemetry {
 }
 
 /**
- * Live 2-second CPU/RAM telemetry subscription.
- * Mount only inside isolated leaf components or open overlays (Guide, Control Center, Settings).
+ * Live CPU/RAM telemetry subscription.
+ * Automatically pauses IPC subscription when hidden/unfocused or when caller marks inactive.
  */
 export function useSystemStats(active = true): SystemTelemetry {
   const [stats, setStats] = useState<SystemTelemetry>(FALLBACK_TELEMETRY);
+  const [windowVisible, setWindowVisible] = useState<boolean>(() =>
+    typeof document === 'undefined' ? true : !document.hidden
+  );
 
   useEffect(() => {
-    if (!active) return;
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const syncVisibility = () => {
+      setWindowVisible(!document.hidden);
+    };
+    const onBlur = () => setWindowVisible(false);
+    const onFocus = () => setWindowVisible(!document.hidden);
+    document.addEventListener('visibilitychange', syncVisibility);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!active || !windowVisible) return;
     let mounted = true;
     window.electronAPI?.system
       .getTelemetry()
@@ -63,7 +83,7 @@ export function useSystemStats(active = true): SystemTelemetry {
       mounted = false;
       unsub?.();
     };
-  }, [active]);
+  }, [active, windowVisible]);
 
   return stats;
 }

@@ -5,14 +5,18 @@ import {
   CoverUpdateProgress,
   ElectronAPI,
   EmulatorInstallProgress,
+  GitUpdateProgress,
   MediaRuntimeId,
   ProfileAvatarId,
   RomDownloadProgress,
   RunningGameSession,
   StreamBookmark,
   SystemTelemetry,
+  WindowMode,
   XboxSystemFileKind,
 } from '../shared/types';
+
+let telemetrySubscriberCount = 0;
 
 const api: ElectronAPI = {
   window: {
@@ -23,6 +27,23 @@ const api: ElectronAPI = {
     isFullscreen: () => ipcRenderer.invoke('window:isFullscreen'),
     setFullscreen: (flag: boolean) => ipcRenderer.invoke('window:setFullscreen', flag),
     toggleFullscreen: () => ipcRenderer.invoke('window:toggleFullscreen'),
+    getWindowMode: () => ipcRenderer.invoke('window:getWindowMode'),
+    setWindowMode: (mode: WindowMode, resumeContext) =>
+      ipcRenderer.invoke('window:setWindowMode', mode, resumeContext),
+    consumeResumeState: () => ipcRenderer.invoke('window:consumeResumeState'),
+    getCursorPosition: () => ipcRenderer.invoke('window:getCursorPosition'),
+    setVirtualCursorActive: (active: boolean) =>
+      ipcRenderer.invoke('window:setVirtualCursorActive', active),
+    onPhysicalMouseActivity: (cb) => {
+      const listener = (_e: Electron.IpcRendererEvent, pos: { x: number; y: number }) => cb(pos);
+      ipcRenderer.on('window:physicalMouseActivity', listener);
+      return () => ipcRenderer.removeListener('window:physicalMouseActivity', listener);
+    },
+    onWindowModeChange: (cb) => {
+      const listener = (_e: Electron.IpcRendererEvent, mode: WindowMode) => cb(mode);
+      ipcRenderer.on('window:modeChanged', listener);
+      return () => ipcRenderer.removeListener('window:modeChanged', listener);
+    },
     onMaximizedChange: (cb) => {
       const listener = (_e: Electron.IpcRendererEvent, val: boolean) => cb(val);
       ipcRenderer.on('window:maximized', listener);
@@ -42,9 +63,18 @@ const api: ElectronAPI = {
   system: {
     getTelemetry: () => ipcRenderer.invoke('system:getTelemetry'),
     subscribeTelemetry: (cb) => {
+      let subscribed = true;
       const listener = (_e: Electron.IpcRendererEvent, data: SystemTelemetry) => cb(data);
       ipcRenderer.on('system:telemetry', listener);
-      return () => ipcRenderer.removeListener('system:telemetry', listener);
+      telemetrySubscriberCount += 1;
+      ipcRenderer.send('system:setTelemetrySubscribers', telemetrySubscriberCount);
+      return () => {
+        ipcRenderer.removeListener('system:telemetry', listener);
+        if (!subscribed) return;
+        subscribed = false;
+        telemetrySubscriberCount = Math.max(0, telemetrySubscriberCount - 1);
+        ipcRenderer.send('system:setTelemetrySubscribers', telemetrySubscriberCount);
+      };
     },
   },
   emulators: {
@@ -161,6 +191,20 @@ const api: ElectronAPI = {
     ) => ipcRenderer.invoke('profiles:update', profileId, patch),
     delete: (profileId: string) => ipcRenderer.invoke('profiles:delete', profileId),
     pickAvatar: (profileId: string) => ipcRenderer.invoke('profiles:pickAvatar', profileId),
+  },
+  gitUpdate: {
+    getStatus: (repoPath?: string) => ipcRenderer.invoke('gitUpdate:getStatus', repoPath),
+    checkForUpdates: (repoPath?: string) => ipcRenderer.invoke('gitUpdate:checkForUpdates', repoPath),
+    pullAndBuild: (
+      repoPath?: string,
+      options?: { installDeps?: boolean; rebuild?: boolean; relaunch?: boolean }
+    ) => ipcRenderer.invoke('gitUpdate:pullAndBuild', repoPath, options),
+    selectRepoFolder: () => ipcRenderer.invoke('gitUpdate:selectRepoFolder'),
+    onProgress: (cb) => {
+      const listener = (_e: Electron.IpcRendererEvent, progress: GitUpdateProgress) => cb(progress);
+      ipcRenderer.on('gitUpdate:progress', listener);
+      return () => ipcRenderer.removeListener('gitUpdate:progress', listener);
+    },
   },
 };
 

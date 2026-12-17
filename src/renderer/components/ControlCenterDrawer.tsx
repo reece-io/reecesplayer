@@ -44,6 +44,7 @@ interface ControlCenterDrawerProps {
   onNavigate: (tab: NavTab) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => Promise<void>;
   onToggleFullscreen: () => Promise<void> | void;
+  onOpenGuideMenu: () => void;
   onToggleVirtualCursor: () => void;
 }
 
@@ -80,6 +81,7 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
   onNavigate,
   onUpdateSettings,
   onToggleFullscreen,
+  onOpenGuideMenu,
   onToggleVirtualCursor,
 }) => {
   const telemetry = useSystemStats(open);
@@ -106,6 +108,7 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
       {open && (
         <motion.div
           data-nav-overlay="true"
+          data-nav-menu-key="control-center"
           initial={reduceMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={reduceMotion ? undefined : { opacity: 0 }}
@@ -138,6 +141,7 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
                 <button
                   type="button"
                   data-nav-item
+                  data-nav-close="true"
                   onClick={handleClose}
                   className="p-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 text-slate-200 transition-colors"
                   aria-label="Close Control Center"
@@ -302,7 +306,7 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
               </div>
 
               {/* Navigation & Display Shortcuts */}
-              <div className="space-y-2">
+              <div data-nav-menu-body="true" className="space-y-2">
                 <div className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400">
                   Quick Actions
                 </div>
@@ -346,7 +350,11 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
                     onClick={() => {
                       uiAudio.playConfirm();
                       onClose();
-                      void onToggleFullscreen();
+                      if (isFullscreen) {
+                        onOpenGuideMenu();
+                      } else {
+                        void onToggleFullscreen();
+                      }
                     }}
                     className="px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/10 hover:bg-white/[0.12] text-[#F4F7FB] font-semibold text-xs flex items-center gap-2 text-left transition-colors"
                   >
@@ -356,7 +364,7 @@ export const ControlCenterDrawer: React.FC<ControlCenterDrawerProps> = ({
                       <Maximize2 className="h-4 w-4 text-slate-300 shrink-0" />
                     )}
                     <span className="truncate">
-                      {isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+                      {isFullscreen ? 'Guide (Exit FS)' : 'Fullscreen'}
                     </span>
                   </button>
 

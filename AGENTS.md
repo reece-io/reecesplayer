@@ -8,7 +8,7 @@ Reece's Player is a Windows 10/11 10-foot living-room console OS and 4K multimed
 
 Supported retro consoles: PlayStation 2 (PCSX2), PlayStation 1 (DuckStation), GameCube/Wii (Dolphin), Atari 2600 (Stella), and Original Xbox (xemu).
 
-- **Version:** 0.1.1
+- **Version:** 0.1.2
 - **Stack:** Electron 33, React 18, TypeScript 5, Vite 7, Tailwind CSS 3, Framer Motion 11, Lucide React, hls.js, systeminformation, 7zip-bin
 - **Main process:** Node/CommonJS, compiled by `tsc -p tsconfig.node.json` to `dist-electron/`
 - **Renderer:** React/ES modules, built by Vite to `dist/`
@@ -43,9 +43,10 @@ src/
     configStore.ts       JSON persistence, default settings, per-profile storage switch, fullscreenSettings, musicLibrary, surfaceMaterial, solarSystemId, xboxOneUiMode
     emulatorManager.ts   Downloads, extracts, launches emulators; VC++, BIOS, controller profiles, dynamic hardware tier
     libraryManager.ts    ROM/media scanning, flushMissingRoms, clearMediaLibrary, emulator launch
-    mediaEngine.ts       FFmpeg stream server (loopback-hardened, NVENC/AMF/QSV + SW fallback), probe, subtitles, mpv
+    mediaEngine.ts       FFmpeg stream server (loopback-hardened, NVENC/AMF/QSV + SW fallback), probe & thumbnail LRU caches, subtitles, mpv
     pathSecurity.ts      Authorized local media/audio/stream path validation & traversal protection
-    systemMonitor.ts     Live CPU/RAM/GPU/VRAM/OS telemetry & dynamic hardware auto-optimization scoring + expectations
+    systemMonitor.ts     Live CPU/RAM/GPU/VRAM/OS telemetry (coalesced + tier-scaled cadence) & dynamic hardware scoring
+    gitUpdater.ts        Safe local Git updater (dirty-tree guard, git fetch/pull, live logs, deps/build & relaunch)
   shared/
     types.ts             All shared types (NavTab, 11 ThemeAccent palettes, SurfaceMaterial, SolarSystemId, CyberWallpaperId, FullscreenSettings, MusicLibrarySettings, UserProfile)
     defaults.ts          Consolidated createBaseAppSettings(), DEFAULT_FULLSCREEN_SETTINGS, DEFAULT_MUSIC_LIBRARY_SETTINGS, HARDWARE_PROFILES
@@ -64,6 +65,11 @@ src/
       ConsoleAppChrome.tsx           Standalone full-screen app chrome with consistent Home (B) exit
       ConsoleActionBar.tsx           Spacious 10-foot context-aware bottom action bar using XboxButtonGlyph (L3 + R3 Cursor)
       ConsoleSlider.tsx              Custom 10-foot range slider with live accent fill track, mouse/keyboard/D-Pad support
+      HoldConfirmButton.tsx          Hold-to-confirm button with smooth animated drain for delete/reset actions
+      CrossfadeIcon.tsx              Opacity + soft-blur icon crossfade helper (opacity-only under reduceMotion)
+      MonkeyEmblem.tsx               Slowly rotating HD vector monkey top-corner crest
+      OnScreenKeyboard.tsx           Universal Xbox-style keyboard supporting shell inputs and embedded webviews ("Follow UI Default")
+      EmulatorLaunchOverlay.tsx      Full-screen loading overlay shown while launching emulators & BIOS
       TileArtwork.tsx                Minimalist high-res dark studio console cover art & iconic brand emblems (supports bannerMode for HeroStage)
       ControlCenterDrawer.tsx        PS5-style Start slide-over drawer (telemetry, audio, profile, exit)
       AnimatedHeading.tsx            Reusable GPU-composited heading reveal (hero/app/section)
@@ -191,25 +197,28 @@ Follow the principles in `.agents/skills/` (`UI-UX Pro Max`, `Animate by Emile K
 - Launch: `xemu.exe -config_path <toml> -full-screen -dvd_path <game>`. The launcher rewrites the TOML first and returns to the Retro Vault when xemu exits.
 - `xemu.toml` uses `[sys.files]`, `[display]` (`renderer = 'OPENGL'`), `[display.quality] surface_scale` (driven by resolved hardware tier), `[display.window] fullscreen_on_startup`, and `[input]` / `[input.bindings]`.
 
-## Release & Version-Bumping Checklist
+## Mandatory Release, Versioning & Git Push Checklist (Enforced Every Update)
 
-Whenever Reece's Player bumps to a new version (e.g. `0.1.1` -> `0.1.2`), **always update all of the following together in the same change** before packaging or committing:
+**STRICT RULE FOR EVERY UPDATE BEFORE PUSHING TO GIT:** Whenever Reece's Player changes meaningfully or bumps to a new version (e.g. `0.1.2` -> `0.1.3`), you **MUST** complete every item below together before pushing to Git:
 
-1. `package.json` — `"version"`
-2. `package-lock.json` — root `"version"` AND `"packages": { "": { "version": ... } }`
-3. Main/Renderer version strings & User-Agents:
+1. `package.json` — bump `"version"`
+2. `package-lock.json` — bump BOTH root `"version"` AND `"packages": { "": { "version": ... } }`
+3. Main & Renderer version strings & User-Agents:
    - `src/main/emulatorManager.ts` (`ReecesPlayer-Hub/<version>`)
-   - Visible UI version badges/labels (`src/renderer/App.tsx`, `src/renderer/pages/SettingsPage.tsx`, `src/renderer/components/SplashScreen.tsx`, `src/renderer/components/ControlCenterDrawer.tsx`, `src/renderer/components/XboxGuideOverlay.tsx`, `src/renderer/components/TitleBar.tsx`, etc. — verify via regex scan for the previous version)
-4. Installer template headers:
+   - `src/main/libraryManager.ts` (`DOWNLOAD_USER_AGENT`)
+   - Visible UI version strings & comments (`src/renderer/App.tsx`, `src/renderer/pages/HomePage.tsx`, etc. — verify via repository scan for the previous version string)
+4. Installer template headers & titles:
    - `scripts/installer-template/setup-wizard.ps1`
    - `scripts/installer-template/README.txt`
-5. Documentation:
-   - `CHANGELOG.md` (add new top version entry)
-   - `README.md` (keep current version references accurate)
-   - `docs/EXTERNAL-DRIVE-SETUP.md` (update version header and installer `.exe` filename)
-   - `AGENTS.md` (update `- **Version:**` and any structural changes)
-6. Packaging hygiene:
-   - Run `npm.cmd run package:drive` (or `package:drive:full`) so `scripts/package-drive.ps1` automatically purges older `*Setup*.exe` / `.blockmap` files in `release/` and stages only the single latest Setup `.exe` in `release/external-drive/installer/`.
+5. User-facing Documentation & Changelog (keep in sync with every change):
+   - `CHANGELOG.md` — add a clear new top version section summarizing all changes
+   - `README.md` — update version and plain-language feature/install documentation for everyday users
+   - `docs/EXTERNAL-DRIVE-SETUP.md` — update version header and Setup `.exe` filename
+   - `AGENTS.md` — update `- **Version:**` and any architectural/component changes
+6. Verification & Packaging hygiene:
+   - Run `npx.cmd tsc --noEmit` and `npx.cmd tsc -p tsconfig.node.json --noEmit` (0 errors) and verify `data-nav-item` coverage.
+   - Check `git status` so no build artifacts (`dist/`, `dist-electron/`, `release/`) or stray temp files are left staged/unintended.
+   - When packaging installers, run `npm.cmd run package:drive` (or `package:drive:full`) so `scripts/package-drive.ps1` purges older `*Setup*.exe` / `.blockmap` files cleanly.
 
 ## Coding rules
 

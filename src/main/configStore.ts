@@ -13,6 +13,9 @@ import {
   HardwareProfileId,
   HardwareTierId,
   MediaFile,
+  OnScreenKeyboardLayout,
+  OnScreenKeyboardSize,
+  OnScreenKeyboardStyleMode,
   ShadowDepthIntensity,
   SolarSystemId,
   StreamBookmark,
@@ -23,6 +26,7 @@ import {
   TileDensity,
   TileTitlesMode,
   TopBarStyle,
+  WindowMode,
 } from '../shared/types';
 import {
   createBaseAppSettings,
@@ -476,14 +480,67 @@ export class ConfigStore {
             },
             controllerMapping: mergedControllerMapping,
             virtualCursor: mergedVirtualCursor,
+            onScreenKeyboard: (() => {
+              const rawOsk = parsed.settings?.onScreenKeyboard;
+              const validStyleModes: OnScreenKeyboardStyleMode[] = [
+                'ui-default',
+                'xbox-dark',
+                'crystal-glass',
+                'oled-black',
+                'high-contrast',
+              ];
+              const validOskSizes: OnScreenKeyboardSize[] = ['compact', 'standard', 'large'];
+              const validOskLayouts: OnScreenKeyboardLayout[] = ['qwerty-console', 'compact-grid'];
+              const rawOpacity = rawOsk?.opacity;
+              return {
+                enabled:
+                  rawOsk?.enabled !== undefined
+                    ? Boolean(rawOsk.enabled)
+                    : defaultSettings.onScreenKeyboard.enabled,
+                autoOpenOnControllerInput:
+                  rawOsk?.autoOpenOnControllerInput !== undefined
+                    ? Boolean(rawOsk.autoOpenOnControllerInput)
+                    : defaultSettings.onScreenKeyboard.autoOpenOnControllerInput,
+                styleMode:
+                  rawOsk?.styleMode && validStyleModes.includes(rawOsk.styleMode)
+                    ? rawOsk.styleMode
+                    : defaultSettings.onScreenKeyboard.styleMode,
+                size:
+                  rawOsk?.size && validOskSizes.includes(rawOsk.size)
+                    ? rawOsk.size
+                    : defaultSettings.onScreenKeyboard.size,
+                layout:
+                  rawOsk?.layout && validOskLayouts.includes(rawOsk.layout)
+                    ? rawOsk.layout
+                    : defaultSettings.onScreenKeyboard.layout,
+                opacity:
+                  typeof rawOpacity === 'number' && Number.isFinite(rawOpacity)
+                    ? Math.max(50, Math.min(98, Math.round(rawOpacity)))
+                    : defaultSettings.onScreenKeyboard.opacity,
+                showQuickHints:
+                  rawOsk?.showQuickHints !== undefined
+                    ? Boolean(rawOsk.showQuickHints)
+                    : defaultSettings.onScreenKeyboard.showQuickHints,
+              };
+            })(),
             mediaWebSite: {
               ...defaultSettings.mediaWebSite,
               ...(parsed.settings?.mediaWebSite ?? {}),
             },
-            fullscreenSettings: {
-              ...defaultSettings.fullscreenSettings,
-              ...(parsed.settings?.fullscreenSettings ?? {}),
-            },
+            fullscreenSettings: (() => {
+              const rawFs = parsed.settings?.fullscreenSettings;
+              const validModes: WindowMode[] = ['fullscreen', 'borderless', 'windowed'];
+              const resolvedMode: WindowMode =
+                rawFs?.windowMode && validModes.includes(rawFs.windowMode)
+                  ? rawFs.windowMode
+                  : 'fullscreen';
+              return {
+                ...defaultSettings.fullscreenSettings,
+                ...(rawFs ?? {}),
+                windowMode: resolvedMode,
+                launchInFullscreen: resolvedMode === 'fullscreen',
+              };
+            })(),
             musicLibrary: {
               ...defaultSettings.musicLibrary,
               ...(parsed.settings?.musicLibrary ?? {}),
@@ -496,6 +553,10 @@ export class ConfigStore {
               Number.isFinite(parsed.settings.musicFadeDurationSec)
                 ? Math.max(1.0, Math.min(6.0, Math.round(parsed.settings.musicFadeDurationSec * 10) / 10))
                 : defaultSettings.musicFadeDurationSec,
+            gitRepoPath:
+              typeof parsed.settings?.gitRepoPath === 'string'
+                ? parsed.settings.gitRepoPath
+                : defaultSettings.gitRepoPath,
           },
           games: Array.isArray(parsed.games) ? parsed.games : [],
           media: Array.isArray(parsed.media) ? parsed.media : [],
@@ -586,14 +647,34 @@ export class ConfigStore {
         ...current.virtualCursor,
         ...(partial.virtualCursor ?? {}),
       },
+      onScreenKeyboard: {
+        ...current.onScreenKeyboard,
+        ...(partial.onScreenKeyboard ?? {}),
+        opacity:
+          partial.onScreenKeyboard?.opacity !== undefined
+            ? Math.max(50, Math.min(98, Math.round(partial.onScreenKeyboard.opacity)))
+            : current.onScreenKeyboard.opacity,
+      },
       mediaWebSite: {
         ...current.mediaWebSite,
         ...(partial.mediaWebSite ?? {}),
       },
-      fullscreenSettings: {
-        ...current.fullscreenSettings,
-        ...(partial.fullscreenSettings ?? {}),
-      },
+      fullscreenSettings: (() => {
+        const mergedFs = {
+          ...current.fullscreenSettings,
+          ...(partial.fullscreenSettings ?? {}),
+        };
+        if (partial.fullscreenSettings?.windowMode !== undefined) {
+          mergedFs.launchInFullscreen = partial.fullscreenSettings.windowMode === 'fullscreen';
+        } else if (partial.fullscreenSettings?.launchInFullscreen !== undefined) {
+          mergedFs.windowMode = partial.fullscreenSettings.launchInFullscreen
+            ? 'fullscreen'
+            : current.fullscreenSettings.windowMode === 'windowed'
+            ? 'windowed'
+            : 'borderless';
+        }
+        return mergedFs;
+      })(),
       musicLibrary: {
         ...current.musicLibrary,
         ...(partial.musicLibrary ?? {}),

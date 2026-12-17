@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Check,
@@ -17,12 +18,14 @@ import {
   Gamepad2,
   Gauge,
   Gem,
+  GitBranch,
   Globe,
   HardDrive,
   Headphones,
   Home,
   Image,
   Info,
+  Keyboard,
   Layers,
   LayoutGrid,
   Loader2,
@@ -38,6 +41,7 @@ import {
   Play,
   Plus,
   Power,
+  RefreshCw,
   Repeat,
   RotateCcw,
   Settings,
@@ -50,6 +54,7 @@ import {
   Sparkles,
   Square,
   Sun,
+  Terminal,
   Trash2,
   Tv,
   Volume2,
@@ -72,11 +77,16 @@ import {
   FocusScalePop,
   FullscreenSettings,
   GameRom,
+  GitUpdateProgress,
+  GitUpdateStatus,
   GlassReflectionStyle,
   HardwareProfileId,
   HardwareTierId,
   MusicLibrarySettings,
   NavTab,
+  OnScreenKeyboardLayout,
+  OnScreenKeyboardSize,
+  OnScreenKeyboardStyleMode,
   ShadowDepthIntensity,
   StreamBookmark,
   SurfaceMaterial,
@@ -90,16 +100,19 @@ import {
   VirtualCursorGlow,
   VirtualCursorSize,
   VirtualCursorStyle,
+  WindowMode,
   XboxSystemStatus,
 } from '@shared/types';
 import {
   DEFAULT_APPEARANCE_SETTINGS,
   DEFAULT_MUSIC_LIBRARY_SETTINGS,
+  DEFAULT_ON_SCREEN_KEYBOARD_SETTINGS,
   HARDWARE_PROFILES,
   HARDWARE_TIER_ORDER,
   UI_PROFILE_PRESETS,
 } from '@shared/defaults';
 import {
+  focusFirstNavItemInContainer,
   GamepadLiveState,
   getConnectedControllerIds,
 } from '../hooks/useGamepadNavigation';
@@ -109,6 +122,8 @@ import { CYBER_WALLPAPERS } from '../utils/cyberWallpapers';
 import { SOLAR_SYSTEM_CATALOG } from '../components/SolarSystemBackground';
 import { AnimatedHeading } from '../components/AnimatedHeading';
 import { ConsoleSlider } from '../components/ConsoleSlider';
+import { CrossfadeIcon } from '../components/CrossfadeIcon';
+import { HoldConfirmButton } from '../components/HoldConfirmButton';
 import { XboxButtonGlyph, XboxGlyphCombo, XboxGlyphType } from '../components/XboxButtonGlyph';
 import { XboxSystemFilesCard } from '../components/XboxSystemFilesCard';
 import { ControllerProfileSyncButton } from '../components/ControllerProfileSyncButton';
@@ -146,6 +161,7 @@ export type SettingsTargetId =
   | 'ui-scale'
   | 'animation-intensity'
   | 'topbar-widgets'
+  | 'reset-appearance'
   | 'quick-setup-wizard'
   | 'fullscreen-mode'
   | 'fullscreen-launch'
@@ -164,6 +180,7 @@ export type SettingsTargetId =
   | 'synth-mood-preview'
   | 'foley-audition'
   | 'virtual-cursor'
+  | 'on-screen-keyboard'
   | 'stick-deadzone'
   | 'controller-profiles'
   | 'button-reference'
@@ -178,6 +195,7 @@ export type SettingsTargetId =
   | 'external-mpv'
   | 'weather-location'
   | 'about-app'
+  | 'git-update'
   | 'power-window';
 
 interface SettingsPageProps {
@@ -193,6 +211,7 @@ interface SettingsPageProps {
   scanningRoms?: boolean;
   indexedGamesCount: number;
   isFullscreen?: boolean;
+  windowMode?: WindowMode;
   appVersion: string;
   reduceMotion?: boolean;
   initialSection?: SettingsSectionId | null;
@@ -204,6 +223,8 @@ interface SettingsPageProps {
   onSaveBookmarks: (bookmarks: StreamBookmark[]) => Promise<void>;
   onToggleAdBlock: (enabled: boolean) => Promise<void>;
   onToggleFullscreen?: () => Promise<void> | void;
+  onSetWindowMode?: (mode: WindowMode) => Promise<void> | void;
+  onOpenTestKeyboard?: () => void;
   onFlushMissingRoms: () => Promise<FlushMissingRomsResult>;
   onScanRoms?: (platform?: ConsolePlatform) => Promise<void> | void;
   onRefreshStatuses: () => Promise<void>;
@@ -629,6 +650,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   scanningRoms = false,
   indexedGamesCount,
   isFullscreen = false,
+  windowMode = 'fullscreen',
   appVersion,
   reduceMotion = false,
   initialSection,
@@ -640,6 +662,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onSaveBookmarks,
   onToggleAdBlock,
   onToggleFullscreen,
+  onSetWindowMode,
+  onOpenTestKeyboard,
   onFlushMissingRoms,
   onScanRoms,
   onRefreshStatuses,
@@ -723,6 +747,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       unsubBuiltIn();
     };
   }, []);
+
+  const oskSettings = {
+    ...DEFAULT_ON_SCREEN_KEYBOARD_SETTINGS,
+    ...(settings.onScreenKeyboard ?? {}),
+  };
+  const updateOskSettings = (patch: Partial<typeof oskSettings>) => {
+    void onUpdateSettings({
+      onScreenKeyboard: {
+        ...oskSettings,
+        ...patch,
+      },
+    });
+  };
 
   const musicLib: MusicLibrarySettings = {
     ...DEFAULT_MUSIC_LIBRARY_SETTINGS,
@@ -811,8 +848,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [editSiteCategory, setEditSiteCategory] = useState<StreamBookmark['category']>('Custom');
   const [editSiteAccent, setEditSiteAccent] = useState('#38bdf8');
 
-  // Flush Missing ROMs confirmation & feedback state
-  const [confirmFlush, setConfirmFlush] = useState(false);
+  // Flush Missing ROMs feedback state
   const [flushingRoms, setFlushingRoms] = useState(false);
   const [flushResultMsg, setFlushResultMsg] = useState<string | null>(null);
 
@@ -820,6 +856,103 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [quickConsole, setQuickConsole] = useState<ConsolePlatform>('ps2');
   const [quickBusy, setQuickBusy] = useState<'install' | 'controller' | 'scan' | null>(null);
   const [quickNotice, setQuickNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Update from Git state (System & About)
+  const [gitStatus, setGitStatus] = useState<GitUpdateStatus | null>(null);
+  const [gitChecking, setGitChecking] = useState(false);
+  const [gitUpdating, setGitUpdating] = useState(false);
+  const [gitProgress, setGitProgress] = useState<GitUpdateProgress | null>(null);
+  const [gitLogs, setGitLogs] = useState<string[]>([]);
+  const [gitShowLogs, setGitShowLogs] = useState(false);
+  const [gitInstallDeps, setGitInstallDeps] = useState(true);
+  const [gitRelaunch, setGitRelaunch] = useState(false);
+  const [gitForceUpdate, setGitForceUpdate] = useState(false);
+  const [gitSuccessPulse, setGitSuccessPulse] = useState(false);
+
+  useEffect(() => {
+    const api = window.electronAPI?.gitUpdate;
+    if (!api) return;
+    const unsub = api.onProgress((prog) => {
+      setGitProgress(prog);
+      if (prog.logLine) {
+        setGitLogs((prev) => [...prev.slice(-160), prog.logLine!]);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (activeSection !== 'system') return;
+    const api = window.electronAPI?.gitUpdate;
+    if (!api) return;
+    api.getStatus().then(setGitStatus).catch(() => undefined);
+  }, [activeSection]);
+
+  const handleBrowseGitRepo = async () => {
+    const api = window.electronAPI?.gitUpdate;
+    if (!api) return;
+    uiAudio.playConfirm();
+    const chosen = await api.selectRepoFolder();
+    if (!chosen) return;
+    await onUpdateSettings({ gitRepoPath: chosen });
+    const nextStatus = await api.getStatus(chosen);
+    setGitStatus(nextStatus);
+    onShowToast?.('info', `Repository path set to ${chosen}`);
+  };
+
+  const handleCheckGitUpdates = async () => {
+    const api = window.electronAPI?.gitUpdate;
+    if (!api || gitChecking || gitUpdating) return;
+    uiAudio.playConfirm();
+    setGitChecking(true);
+    setGitSuccessPulse(false);
+    setGitLogs([]);
+    try {
+      const nextStatus = await api.checkForUpdates();
+      setGitStatus(nextStatus);
+      if (nextStatus.error) {
+        onShowToast?.('error', nextStatus.error);
+      } else {
+        uiAudio.playSuccess();
+        onShowToast?.(
+          'info',
+          nextStatus.behindCount > 0
+            ? `${nextStatus.behindCount} update${nextStatus.behindCount === 1 ? '' : 's'} available on ${nextStatus.branch || 'upstream'}.`
+            : `Already up to date (${nextStatus.currentCommit || 'HEAD'}).`
+        );
+      }
+    } finally {
+      setGitChecking(false);
+    }
+  };
+
+  const handlePullAndBuildGit = async () => {
+    const api = window.electronAPI?.gitUpdate;
+    if (!api || gitUpdating || gitChecking) return;
+    uiAudio.playConfirm();
+    setGitUpdating(true);
+    setGitSuccessPulse(false);
+    setGitLogs([]);
+    setGitShowLogs(true);
+    try {
+      const res = await api.pullAndBuild(undefined, {
+        installDeps: gitInstallDeps,
+        rebuild: true,
+        relaunch: gitRelaunch,
+      });
+      setGitStatus(res.status);
+      if (res.success) {
+        uiAudio.playSuccess();
+        setGitSuccessPulse(true);
+        onShowToast?.('info', res.message);
+        window.setTimeout(() => setGitSuccessPulse(false), 1800);
+      } else {
+        onShowToast?.('error', res.message);
+      }
+    } finally {
+      setGitUpdating(false);
+    }
+  };
 
   // Console-native B navigation: if inside right sub-page pane, B steps cleanly back to category list
   useEffect(() => {
@@ -849,11 +982,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const activeMaterialLabel =
     SURFACE_MATERIALS.find((m) => m.id === activeMaterial)?.label ?? 'Smoked Studio Glass';
   const fsSettings: FullscreenSettings = settings.fullscreenSettings ?? {
-    launchInFullscreen: false,
+    windowMode: 'fullscreen',
+    launchInFullscreen: true,
     autoHideCursor: true,
     hideBarsInFullscreen: false,
     keepScreenAwake: true,
   };
+  const activeWindowMode: WindowMode =
+    windowMode ?? fsSettings.windowMode ?? (isFullscreen ? 'fullscreen' : 'borderless');
   const updateFullscreenSetting = <K extends keyof FullscreenSettings>(
     key: K,
     value: FullscreenSettings[K]
@@ -903,7 +1039,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     {
       id: 'fullscreen',
       label: 'Fullscreen & Window',
-      subtitle: `${isFullscreen ? 'Fullscreen Active' : 'Windowed'} · ${fsSettings.keepScreenAwake ? 'Keep Awake ON' : 'Sleep Default'}`,
+      subtitle: `${
+        activeWindowMode === 'fullscreen'
+          ? 'Fullscreen (Default)'
+          : activeWindowMode === 'borderless'
+          ? 'Borderless Window'
+          : 'Windowed Frame'
+      } · ${fsSettings.keepScreenAwake ? 'Keep Awake ON' : 'Sleep Default'}`,
       icon: Maximize2,
     },
     {
@@ -1001,8 +1143,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   const handleResetAppearance = async () => {
-    uiAudio.playConfirm();
-    await onUpdateSettings({ ...DEFAULT_APPEARANCE_SETTINGS, xboxOneUiMode: false });
+    uiAudio.playSuccess();
+    await onUpdateSettings({
+      ...DEFAULT_APPEARANCE_SETTINGS,
+      onScreenKeyboard: { ...DEFAULT_ON_SCREEN_KEYBOARD_SETTINGS },
+      xboxOneUiMode: false,
+    });
     onShowToast?.('info', 'Appearance settings restored to console defaults.');
     setAppearanceNotice('Appearance settings restored to console defaults.');
     window.setTimeout(() => setAppearanceNotice(null), 4000);
@@ -1010,12 +1156,51 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const isUiProfileMatched = (preset: UiProfilePreset): boolean => {
     const entries = Object.entries(preset.settings) as Array<[keyof AppSettings, unknown]>;
-    return entries.every(([k, expected]) => settings[k] === expected);
+    return entries.every(([k, expected]) => {
+      if (k === 'animationIntensity' && reduceMotion && settings.animationIntensity === 'reduced') {
+        return true;
+      }
+      if (k === 'onScreenKeyboard' && expected && typeof expected === 'object') {
+        const expOsk = expected as AppSettings['onScreenKeyboard'];
+        const curOsk = oskSettings;
+        return (
+          curOsk.styleMode === expOsk.styleMode &&
+          curOsk.size === expOsk.size &&
+          curOsk.layout === expOsk.layout &&
+          curOsk.opacity === expOsk.opacity &&
+          curOsk.showQuickHints === expOsk.showQuickHints
+        );
+      }
+      if (k === 'fullscreenSettings' && expected && typeof expected === 'object') {
+        const expFs = expected as AppSettings['fullscreenSettings'];
+        const curFs = fsSettings;
+        return (
+          curFs.autoHideCursor === expFs.autoHideCursor &&
+          curFs.hideBarsInFullscreen === expFs.hideBarsInFullscreen &&
+          curFs.keepScreenAwake === expFs.keepScreenAwake
+        );
+      }
+      return settings[k] === expected;
+    });
   };
 
   const handleApplyUiProfile = async (preset: UiProfilePreset) => {
-    uiAudio.playConfirm();
-    await onUpdateSettings(preset.settings);
+    uiAudio.playSuccess();
+    const curWinMode = fsSettings.windowMode ?? (isFullscreen ? 'fullscreen' : 'borderless');
+    const nextPatch: Partial<AppSettings> = {
+      ...preset.settings,
+      ...(preset.settings.fullscreenSettings
+        ? {
+            fullscreenSettings: {
+              ...preset.settings.fullscreenSettings,
+              windowMode: curWinMode,
+              launchInFullscreen: curWinMode === 'fullscreen',
+            },
+          }
+        : {}),
+      ...(settings.animationIntensity === 'reduced' ? { animationIntensity: 'reduced' } : {}),
+    };
+    await onUpdateSettings(nextPatch);
     onShowToast?.('info', `${preset.name} profile applied.`);
     setAppearanceNotice(`${preset.name} UI Profile applied.`);
     window.setTimeout(() => setAppearanceNotice(null), 4000);
@@ -1111,7 +1296,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       );
     } finally {
       setFlushingRoms(false);
-      setConfirmFlush(false);
     }
   };
 
@@ -1162,6 +1346,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 onClick={() => {
                   uiAudio.playNavVertical();
                   setActiveSection(cat.id);
+                  focusFirstNavItemInContainer(contentPaneRef.current);
                 }}
                 className={`console-btn relative w-full text-left px-4 py-3.5 rounded-2xl border flex items-center gap-3.5 ${
                   isActive
@@ -1209,6 +1394,47 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {/* Right Dedicated Sub-Page Pane — Every Heading Isolated in Its Own Glass Panel */}
       <div ref={contentPaneRef} data-nav-sequential="true" className="flex-1 min-w-0">
+        {!embeddedSection && (
+          <div className="console-sticky-bar rounded-2xl px-4 py-2.5 mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="h-2 w-2 rounded-full bg-white/80 shrink-0" />
+              <span className="text-xs lg:text-sm font-extrabold uppercase tracking-[0.12em] text-[#F8FAFC] truncate">
+                {categories.find((c) => c.id === activeSection)?.label ?? 'Settings'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                data-nav-item
+                onClick={() => {
+                  uiAudio.playNavHorizontal();
+                  const catBtn = categoryListRef.current?.querySelector<HTMLElement>(
+                    `[data-settings-cat="${activeSection}"]`
+                  );
+                  catBtn?.focus({ preventScroll: false });
+                  catBtn?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+                }}
+                className="console-btn glass-pill px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-100 hover:border-white/30 flex items-center gap-1.5 min-h-[38px]"
+              >
+                <span>Categories</span>
+              </button>
+              <button
+                type="button"
+                data-nav-item
+                onClick={() => {
+                  uiAudio.playNavVertical();
+                  contentPaneRef.current?.scrollIntoView({
+                    block: 'start',
+                    behavior: reduceMotion ? 'auto' : 'smooth',
+                  });
+                }}
+                className="console-btn glass-pill px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-200 hover:border-white/30 flex items-center gap-1.5 min-h-[38px]"
+              >
+                <span>Top</span>
+              </button>
+            </div>
+          </div>
+        )}
         <AnimatePresence mode="wait">
           <motion.div
             key={activeSection}
@@ -1223,7 +1449,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             className="space-y-6"
           >
             {/* ============================================================
-                SUB-PAGE 1: APPEARANCE & DISPLAY
+                SUB-PAGE 1: APPEARANCE & DISPLAY (Strictly Sorted by Importance)
                ============================================================ */}
             {activeSection === 'appearance' && (
               <>
@@ -1233,32 +1459,93 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     size="app"
                     title="Appearance & Display"
                     icon={<Palette className="h-6 w-6 text-slate-200" />}
-                    subtitle="Choose your console material finish, shadow depth, color palette, wallpapers, and TV scale."
+                    subtitle="Sorted by importance: Window Mode, UI Profiles, Themes & Surface Materials, Background Worlds, Readability, and Fine-Tuning."
                     reduceMotion={reduceMotion}
                   />
-                  <button
-                    type="button"
-                    data-nav-item
-                    onClick={handleResetAppearance}
-                    className="console-btn glass-pill px-4 py-2.5 rounded-2xl text-xs lg:text-sm font-bold text-slate-100 hover:border-white/30 flex items-center gap-2 shrink-0"
-                  >
-                    <RotateCcw className="h-4 w-4 text-slate-300" />
-                    <span>Reset Appearance</span>
-                  </button>
                 </div>
 
                 {appearanceNotice && (
-                  <div className="rounded-2xl px-4 py-3 bg-emerald-500/12 border border-emerald-400/35 text-sm text-emerald-100 flex items-center gap-2">
+                  <div className="console-success-pulse rounded-2xl px-4 py-3 bg-emerald-500/12 border border-emerald-400/35 text-sm text-emerald-100 flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                     <span>{appearanceNotice}</span>
                   </div>
                 )}
 
-                {/* 00. One-Click UI Profiles */}
+                {/* 1. Window & Display Mode (Most Impactful Display Setting) */}
+                <SectionPanel
+                  settingId="fullscreen-mode"
+                  title="Window & Display Mode"
+                  subtitle="Launches in complete Fullscreen by default. Switch to non-exclusive Borderless (frameless) or a standard resizable Windowed frame anytime."
+                  icon={<Monitor className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {(
+                      [
+                        {
+                          id: 'fullscreen',
+                          label: 'Fullscreen',
+                          badge: 'Default',
+                          hint: 'Complete OS-level fullscreen for TV & living-room immersion',
+                        },
+                        {
+                          id: 'borderless',
+                          label: 'Borderless',
+                          badge: 'Frameless',
+                          hint: 'Removes window title-bar chrome without exclusive fullscreen',
+                        },
+                        {
+                          id: 'windowed',
+                          label: 'Windowed',
+                          badge: 'Resizable',
+                          hint: 'Standard resizable desktop window with native title-bar frame',
+                        },
+                      ] as Array<{ id: WindowMode; label: string; badge: string; hint: string }>
+                    ).map((opt) => {
+                      const active = activeWindowMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playConfirm();
+                            if (onSetWindowMode) {
+                              void onSetWindowMode(opt.id);
+                            } else {
+                              updateFullscreenSetting('windowMode', opt.id);
+                            }
+                          }}
+                          className={`console-btn text-left px-4 py-3.5 rounded-2xl border ${
+                            active
+                              ? 'bg-[#F8FAFC] border-white text-slate-950'
+                              : 'bg-[#07090e]/55 border-white/12 text-[#F8FAFC] hover:border-white/30'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm lg:text-base font-extrabold">{opt.label}</span>
+                            <span
+                              className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded-md ${
+                                active
+                                  ? 'bg-slate-900/15 text-slate-950 font-bold'
+                                  : 'bg-white/10 text-slate-300'
+                              }`}
+                            >
+                              {opt.badge}
+                            </span>
+                          </div>
+                          <div className="text-xs opacity-80 mt-1 leading-relaxed">{opt.hint}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </SectionPanel>
+
+                {/* 2. One-Click UI Profiles */}
                 <SectionPanel
                   settingId="ui-profiles"
                   title="One-Click UI Profiles"
-                  subtitle="Apply a curated living-room look in one press, then tweak any individual slider or finish afterward."
+                  subtitle="Apply a curated living-room look in one press, then tweak any individual finish or slider afterward."
                   icon={<Layers className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
                 >
@@ -1294,13 +1581,30 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="p-3.5 space-y-1">
+                          <div className="p-3.5 space-y-2">
                             <div className="text-sm font-extrabold text-[#F8FAFC] whitespace-normal break-words">
                               {preset.name}
                             </div>
                             <p className="text-xs text-slate-400 leading-relaxed whitespace-normal break-words">
                               {preset.description}
                             </p>
+                            <div className="flex flex-wrap gap-1 pt-0.5 text-[10px] font-mono text-slate-300">
+                              {preset.settings.topBarStyle && (
+                                <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10">
+                                  Bar: {preset.settings.topBarStyle}
+                                </span>
+                              )}
+                              {preset.settings.uiScale && (
+                                <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10">
+                                  Scale: {preset.settings.uiScale}
+                                </span>
+                              )}
+                              {preset.settings.onScreenKeyboard && (
+                                <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10">
+                                  OSK: {preset.settings.onScreenKeyboard.styleMode}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </button>
                       );
@@ -1308,46 +1612,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 0. 1-to-1 Xbox One UI Mode */}
-                <SectionPanel
-                  settingId="xbox-one-ui"
-                  title="Xbox One UI Mode"
-                  subtitle="Switch to an authentic 1-to-1 Xbox One Dashboard with sharp 2px corners, active Hero + 2x2 quick tile grid, emerald/accent focus rims, and Xbox One Guide."
-                  icon={<LayoutGrid className="h-5 w-5" />}
-                  highlightedId={highlightedSettingId}
-                  action={
-                    <button
-                      type="button"
-                      data-nav-item
-                      onClick={() => {
-                        const next = !settings.xboxOneUiMode;
-                        if (next) uiAudio.playConfirm();
-                        else uiAudio.playBack();
-                        void onUpdateSettings({
-                          xboxOneUiMode: next,
-                          ...(next ? { classicUiMode: false } : {}),
-                        });
-                      }}
-                      className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
-                        settings.xboxOneUiMode && !settings.classicUiMode
-                          ? 'bg-[#F8FAFC] border-white text-slate-950'
-                          : 'glass-pill text-[#F8FAFC] hover:border-white/30'
-                      }`}
-                    >
-                      {settings.xboxOneUiMode && !settings.classicUiMode
-                        ? 'Xbox One UI ON'
-                        : 'Enable Xbox One UI'}
-                    </button>
-                  }
-                >
-                  <div className="text-xs lg:text-sm text-slate-300">
-                    {settings.xboxOneUiMode && !settings.classicUiMode
-                      ? '1-to-1 Xbox One Dashboard, flat Metro header, sharp 2px tiles, and tabbed Xbox One Guide are active. You can switch back anytime.'
-                      : 'Currently using the modern PS5 / Studio Console interface. Enable to transform every screen into an Xbox One experience.'}
-                  </div>
-                </SectionPanel>
-
-                {/* 1. Accent & Dynamic Themes */}
+                {/* 3. Accent & Dynamic Themes */}
                 <SectionPanel
                   settingId="accent-theme"
                   title="Color & Dynamic Themes"
@@ -1431,7 +1696,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 2. Console Surface Material (Non-Glass & Glass Finishes) */}
+                {/* 4. Console Surface Material */}
                 <SectionPanel
                   settingId="surface-material"
                   title="Console Surface Material"
@@ -1485,138 +1750,138 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 2a. Fine-Grained Panel Transparency & Glass Reflection Sheen */}
+                {/* 5. 1-to-1 Xbox One UI Mode */}
                 <SectionPanel
-                  settingId="panel-opacity"
-                  title="Panel Transparency &amp; Glass Reflection"
-                  subtitle="Dial in exact see-through panel opacity (25%–95%) and control top-edge bevel + diagonal glass sheen strength."
-                  icon={<SlidersHorizontal className="h-5 w-5" />}
+                  settingId="xbox-one-ui"
+                  title="Xbox One UI Mode"
+                  subtitle="Switch to an authentic 1-to-1 Xbox One Dashboard with sharp 2px corners, active Hero + 2x2 quick tile grid, emerald/accent focus rims, and Xbox One Guide."
+                  icon={<LayoutGrid className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
-                >
-                  <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-[#07090e]/55 border border-white/12">
-                      <div>
-                        <div className="text-sm font-bold text-[#F8FAFC]">
-                          Panel Transparency / Opacity
-                        </div>
-                        <div className="text-xs text-slate-400">
-                          Lower values let solar systems &amp; wallpapers shine right through panels
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <ConsoleSlider
-                          ariaLabel="Panel Transparency Opacity"
-                          min={25}
-                          max={95}
-                          step={1}
-                          value={settings.panelOpacity ?? 62}
-                          onChange={(val) => void onUpdateSettings({ panelOpacity: val })}
-                          className="w-48 sm:w-56"
-                        />
-                        <span className="glass-pill px-3 py-1 rounded-xl text-sm font-mono font-extrabold text-[#F8FAFC] w-16 text-center">
-                          {settings.panelOpacity ?? 62}%
-                        </span>
-                      </div>
-                    </div>
-
-                    <div
-                      data-setting-id="glass-reflection"
-                      className="space-y-2"
+                  action={
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        const next = !settings.xboxOneUiMode;
+                        if (next) uiAudio.playConfirm();
+                        else uiAudio.playBack();
+                        void onUpdateSettings({
+                          xboxOneUiMode: next,
+                          ...(next ? { classicUiMode: false } : {}),
+                        });
+                      }}
+                      className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
+                        settings.xboxOneUiMode && !settings.classicUiMode
+                          ? 'bg-[#F8FAFC] border-white text-slate-950'
+                          : 'glass-pill text-[#F8FAFC] hover:border-white/30'
+                      }`}
                     >
-                      <div className="text-xs font-mono uppercase tracking-[0.12em] text-slate-400">
-                        Glass Reflection Sheen
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        {GLASS_REFLECTION_OPTIONS.map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            data-nav-item
-                            onClick={() => {
-                              uiAudio.playNavHorizontal();
-                              void onUpdateSettings({ glassReflection: opt.id });
-                            }}
-                            className={`console-btn text-left px-4 py-3 rounded-2xl border ${
-                              (settings.glassReflection || 'subtle') === opt.id
-                                ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
-                                : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
-                            }`}
-                          >
-                            <div className="text-sm font-bold">{opt.label}</div>
-                            <div className="text-xs text-slate-400">{opt.hint}</div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </SectionPanel>
-
-                {/* 2b. Depth, Shadows & Borders */}
-                <SectionPanel
-                  settingId="surface-depth"
-                  title="Depth, Shadows & Tile Borders"
-                  subtitle="Dial in how boldly panels and tiles float off the background."
-                  icon={<Layers className="h-5 w-5" />}
-                  highlightedId={highlightedSettingId}
+                      {settings.xboxOneUiMode && !settings.classicUiMode
+                        ? 'Xbox One UI ON'
+                        : 'Enable Xbox One UI'}
+                    </button>
+                  }
                 >
-                  <div className="space-y-4">
-                    <div className="space-y-2">
-                      <div className="text-xs font-mono uppercase tracking-[0.12em] text-slate-400">
-                        Shadow &amp; Depth Intensity
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        {SHADOW_DEPTH_OPTIONS.map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            data-nav-item
-                            onClick={() => {
-                              uiAudio.playNavHorizontal();
-                              void onUpdateSettings({ shadowDepth: opt.id });
-                            }}
-                            className={`console-btn text-left px-4 py-3 rounded-2xl border ${
-                              (settings.shadowDepth || 'console') === opt.id
-                                ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
-                                : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
-                            }`}
-                          >
-                            <div className="text-sm font-bold">{opt.label}</div>
-                            <div className="text-xs text-slate-400">{opt.hint}</div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <div className="text-xs font-mono uppercase tracking-[0.12em] text-slate-400">
-                        Tile Border Style
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        {TILE_BORDER_OPTIONS.map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            data-nav-item
-                            onClick={() => {
-                              uiAudio.playNavHorizontal();
-                              void onUpdateSettings({ tileBorderStyle: opt.id });
-                            }}
-                            className={`console-btn text-left px-4 py-3 rounded-2xl border ${
-                              (settings.tileBorderStyle || 'beveled') === opt.id
-                                ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
-                                : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
-                            }`}
-                          >
-                            <div className="text-sm font-bold">{opt.label}</div>
-                            <div className="text-xs text-slate-400">{opt.hint}</div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                  <div className="text-xs lg:text-sm text-slate-300">
+                    {settings.xboxOneUiMode && !settings.classicUiMode
+                      ? '1-to-1 Xbox One Dashboard, flat Metro header, sharp 2px tiles, and tabbed Xbox One Guide are active. You can switch back anytime.'
+                      : 'Currently using the modern PS5 / Studio Console interface. Enable to transform every screen into an Xbox One experience.'}
                   </div>
                 </SectionPanel>
 
-                {/* 2a. Real Astronomical Solar Systems (4 Living Space Worlds) */}
+                {/* 6. Animated Background Engine */}
+                <SectionPanel
+                  settingId="background-engine"
+                  title="Animated Background Engine"
+                  subtitle={`Choose your living-room backdrop. Detail automatically scales to your PC (${Math.round(effectivePreset.particleBudget * 100)}% budget).`}
+                  icon={<Sparkles className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                  action={
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playConfirm();
+                        void handlePickWallpaper();
+                      }}
+                      className="console-btn glass-pill px-4 py-2 rounded-xl text-xs lg:text-sm font-bold text-[#F8FAFC] flex items-center gap-2"
+                    >
+                      <Image className="h-4 w-4 text-slate-200" />
+                      <span>Custom Image / Video</span>
+                    </button>
+                  }
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                    {BG_PRESETS.map((bg) => {
+                      const active = settings.backgroundPreset === bg.id;
+                      return (
+                        <button
+                          key={bg.id}
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playConfirm();
+                            void onUpdateSettings({ backgroundPreset: bg.id });
+                          }}
+                          className={`console-tile text-left rounded-2xl overflow-hidden border ${
+                            active
+                              ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                              : 'bg-[#07090e]/55 border-white/10 text-slate-300 hover:border-white/28'
+                          }`}
+                        >
+                          <div
+                            className="h-16 w-full relative border-b border-white/10"
+                            style={{ background: bg.preview }}
+                          >
+                            {active && (
+                              <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-[#F8FAFC] text-slate-950 text-[10px] font-extrabold uppercase">
+                                Active
+                              </span>
+                            )}
+                          </div>
+                          <div className="p-3">
+                            <div className="text-sm font-bold text-[#F8FAFC] truncate">
+                              {bg.label}
+                            </div>
+                            <div className="text-[11px] text-slate-400 mt-0.5 whitespace-normal break-words">
+                              {bg.desc}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+
+                    {settings.customWallpaperPath && (
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playConfirm();
+                          void onUpdateSettings({ backgroundPreset: 'custom' });
+                        }}
+                        className={`console-tile text-left rounded-2xl overflow-hidden border ${
+                          settings.backgroundPreset === 'custom'
+                            ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                            : 'bg-[#07090e]/55 border-white/10 text-slate-300 hover:border-white/28'
+                        }`}
+                      >
+                        <div className="h-16 w-full bg-gradient-to-br from-slate-800 to-slate-950 flex items-center justify-center border-b border-white/10">
+                          <Image className="h-6 w-6 text-slate-300" />
+                        </div>
+                        <div className="p-3">
+                          <div className="text-sm font-bold text-[#F8FAFC] truncate">
+                            Custom ({settings.customWallpaperType})
+                          </div>
+                          <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                            {settings.customWallpaperPath}
+                          </div>
+                        </div>
+                      </button>
+                    )}
+                  </div>
+                </SectionPanel>
+
+                {/* 7. Real Astronomical Solar Systems */}
                 <SectionPanel
                   settingId="solar-systems"
                   title="Real Solar Systems — Deep Space Worlds"
@@ -1712,7 +1977,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 2b. Free Cyber & Sci-Fi Wallpapers (4K Crisp Offline Scenes) */}
+                {/* 8. Cyber & Sci-Fi Wallpapers */}
                 <SectionPanel
                   settingId="cyber-wallpapers"
                   title="Cyber & Sci-Fi Wallpapers"
@@ -1771,137 +2036,69 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 3. Animated Background Engine */}
+                {/* 9. UI Scale & Readability */}
                 <SectionPanel
-                  settingId="background-engine"
-                  title="Animated Background Engine"
-                  subtitle={`Choose your living-room backdrop. Detail automatically scales to your PC (${Math.round(effectivePreset.particleBudget * 100)}% budget).`}
-                  icon={<Sparkles className="h-5 w-5" />}
+                  settingId="ui-scale"
+                  title="Text & TV Viewing Scale"
+                  subtitle="Scale buttons and text to fit a desk monitor or a living-room 4K TV across the room."
+                  icon={<Maximize2 className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
-                  action={
-                    <button
-                      type="button"
-                      data-nav-item
-                      onClick={() => {
-                        uiAudio.playConfirm();
-                        void handlePickWallpaper();
-                      }}
-                      className="console-btn glass-pill px-4 py-2 rounded-xl text-xs lg:text-sm font-bold text-[#F8FAFC] flex items-center gap-2"
-                    >
-                      <Image className="h-4 w-4 text-slate-200" />
-                      <span>Custom Image / Video</span>
-                    </button>
-                  }
                 >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                    {BG_PRESETS.map((bg) => {
-                      const active = settings.backgroundPreset === bg.id;
-                      return (
-                        <button
-                          key={bg.id}
-                          type="button"
-                          data-nav-item
-                          onClick={() => {
-                            uiAudio.playConfirm();
-                            void onUpdateSettings({ backgroundPreset: bg.id });
-                          }}
-                          className={`console-tile text-left rounded-2xl overflow-hidden border ${
-                            active
-                              ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
-                              : 'bg-[#07090e]/55 border-white/10 text-slate-300 hover:border-white/28'
-                          }`}
-                        >
-                          <div
-                            className="h-16 w-full relative border-b border-white/10"
-                            style={{ background: bg.preview }}
-                          >
-                            {active && (
-                              <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-[#F8FAFC] text-slate-950 text-[10px] font-extrabold uppercase">
-                                Active
-                              </span>
-                            )}
-                          </div>
-                          <div className="p-3">
-                            <div className="text-sm font-bold text-[#F8FAFC] truncate">
-                              {bg.label}
-                            </div>
-                            <div className="text-[11px] text-slate-400 mt-0.5 whitespace-normal break-words">
-                              {bg.desc}
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-
-                    {settings.customWallpaperPath && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {UI_SCALE_OPTIONS.map((opt) => (
                       <button
+                        key={opt.id}
                         type="button"
                         data-nav-item
                         onClick={() => {
-                          uiAudio.playConfirm();
-                          void onUpdateSettings({ backgroundPreset: 'custom' });
+                          uiAudio.playNavHorizontal();
+                          void onUpdateSettings({ uiScale: opt.id });
                         }}
-                        className={`console-tile text-left rounded-2xl overflow-hidden border ${
-                          settings.backgroundPreset === 'custom'
+                        className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                          settings.uiScale === opt.id
                             ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
-                            : 'bg-[#07090e]/55 border-white/10 text-slate-300 hover:border-white/28'
+                            : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
                         }`}
                       >
-                        <div className="h-16 w-full bg-gradient-to-br from-slate-800 to-slate-950 flex items-center justify-center border-b border-white/10">
-                          <Image className="h-6 w-6 text-slate-300" />
-                        </div>
-                        <div className="p-3">
-                          <div className="text-sm font-bold text-[#F8FAFC] truncate">
-                            Custom ({settings.customWallpaperType})
-                          </div>
-                          <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                            {settings.customWallpaperPath}
-                          </div>
-                        </div>
+                        <div className="text-sm font-bold">{opt.label}</div>
+                        <div className="text-xs text-slate-400">{opt.hint}</div>
                       </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 pt-1">
-                    <div className="flex flex-wrap items-center justify-between gap-3 text-xs lg:text-sm text-slate-200 bg-black/25 rounded-2xl px-4 py-3.5 border border-white/[0.08]">
-                      <span className="font-semibold">Background Soft Blur</span>
-                      <div className="flex items-center gap-3">
-                        <ConsoleSlider
-                          ariaLabel="Background Soft Blur"
-                          min={0}
-                          max={40}
-                          step={2}
-                          value={settings.backgroundBlur}
-                          onChange={(val) => void onUpdateSettings({ backgroundBlur: val })}
-                          className="w-36 sm:w-44"
-                        />
-                        <span className="font-mono font-bold text-[#F8FAFC] w-11 text-right">
-                          {settings.backgroundBlur}px
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-3 text-xs lg:text-sm text-slate-200 bg-black/25 rounded-2xl px-4 py-3.5 border border-white/[0.08]">
-                      <span className="font-semibold">Background Brightness</span>
-                      <div className="flex items-center gap-3">
-                        <ConsoleSlider
-                          ariaLabel="Background Brightness"
-                          min={10}
-                          max={100}
-                          step={5}
-                          value={settings.backgroundGlow}
-                          onChange={(val) => void onUpdateSettings({ backgroundGlow: val })}
-                          className="w-36 sm:w-44"
-                        />
-                        <span className="font-mono font-bold text-[#F8FAFC] w-11 text-right">
-                          {settings.backgroundGlow}%
-                        </span>
-                      </div>
-                    </div>
+                    ))}
                   </div>
                 </SectionPanel>
 
-                {/* 4. Focus Glow Intensity + Fine-Grained Strength Slider */}
+                {/* 10. Animation Speed & Motion */}
+                <SectionPanel
+                  settingId="animation-intensity"
+                  title="Animation Speed & Motion"
+                  subtitle="Choose full 60 FPS console motion, gentle fades, or instant zero-delay transitions."
+                  icon={<Zap className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {ANIMATION_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playNavHorizontal();
+                          void onUpdateSettings({ animationIntensity: opt.id });
+                        }}
+                        className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                          settings.animationIntensity === opt.id
+                            ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                            : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="text-sm font-bold">{opt.label}</div>
+                        <div className="text-xs text-slate-400">{opt.hint}</div>
+                      </button>
+                    ))}
+                  </div>
+                </SectionPanel>
+
+                {/* 11. Focus & Layout Behavior */}
                 <SectionPanel
                   settingId="focus-glow"
                   title="Focus Glow Intensity"
@@ -1909,96 +2106,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   icon={<Sun className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
                 >
-                  <div className="space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      {FOCUS_GLOW_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          data-nav-item
-                          onClick={() => {
-                            uiAudio.playNavHorizontal();
-                            void onUpdateSettings({
-                              focusGlow: opt.id,
-                              focusGlowStrength: opt.strength,
-                            });
-                          }}
-                          className={`console-btn text-left px-4 py-3 rounded-2xl border ${
-                            settings.focusGlow === opt.id
-                              ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
-                              : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
-                          }`}
-                        >
-                          <div className="text-sm font-bold">{opt.label}</div>
-                          <div className="text-xs text-slate-400">{opt.hint}</div>
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-[#07090e]/55 border border-white/12">
-                      <div>
-                        <div className="text-sm font-bold text-[#F8FAFC]">
-                          Focus Glow Strength
-                        </div>
-                        <div className="text-xs text-slate-400">
-                          Fine-tune exact outer glow spread &amp; halo intensity
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <ConsoleSlider
-                          ariaLabel="Focus Glow Strength"
-                          min={0}
-                          max={100}
-                          step={5}
-                          value={
-                            typeof settings.focusGlowStrength === 'number'
-                              ? settings.focusGlowStrength
-                              : settings.focusGlow === 'subtle'
-                              ? 25
-                              : settings.focusGlow === 'vivid'
-                              ? 100
-                              : 60
-                          }
-                          onChange={(val) =>
-                            void onUpdateSettings({ focusGlowStrength: val })
-                          }
-                          className="w-48 sm:w-56"
-                        />
-                        <span className="glass-pill px-3 py-1 rounded-xl text-sm font-mono font-extrabold text-[#F8FAFC] w-16 text-center">
-                          {typeof settings.focusGlowStrength === 'number'
-                            ? settings.focusGlowStrength
-                            : settings.focusGlow === 'subtle'
-                            ? 25
-                            : settings.focusGlow === 'vivid'
-                            ? 100
-                            : 60}
-                          %
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </SectionPanel>
-
-                {/* 5. Extra UI Layout & Focus Options */}
-                <SectionPanel
-                  settingId="tile-density"
-                  title="Tile Density & Spacing"
-                  subtitle="Choose how tightly or spaciously game covers and media tiles sit inside horizontal Home shelves."
-                  icon={<LayoutGrid className="h-5 w-5" />}
-                  highlightedId={highlightedSettingId}
-                >
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {TILE_DENSITY_OPTIONS.map((opt) => (
+                    {FOCUS_GLOW_OPTIONS.map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
                         data-nav-item
                         onClick={() => {
                           uiAudio.playNavHorizontal();
-                          void onUpdateSettings({ tileDensity: opt.id });
+                          void onUpdateSettings({
+                            focusGlow: opt.id,
+                            focusGlowStrength: opt.strength,
+                          });
                         }}
                         className={`console-btn text-left px-4 py-3 rounded-2xl border ${
-                          (settings.tileDensity || 'balanced') === opt.id
+                          settings.focusGlow === opt.id
                             ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
                             : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
                         }`}
@@ -2029,6 +2151,36 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         }}
                         className={`console-btn text-left px-4 py-3 rounded-2xl border ${
                           (settings.focusScalePop || 'console') === opt.id
+                            ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                            : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="text-sm font-bold">{opt.label}</div>
+                        <div className="text-xs text-slate-400">{opt.hint}</div>
+                      </button>
+                    ))}
+                  </div>
+                </SectionPanel>
+
+                <SectionPanel
+                  settingId="tile-density"
+                  title="Tile Density & Spacing"
+                  subtitle="Choose how tightly or spaciously game covers and media tiles sit inside horizontal Home shelves."
+                  icon={<LayoutGrid className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {TILE_DENSITY_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playNavHorizontal();
+                          void onUpdateSettings({ tileDensity: opt.id });
+                        }}
+                        className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                          (settings.tileDensity || 'balanced') === opt.id
                             ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
                             : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
                         }`}
@@ -2100,7 +2252,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 6. Corner Roundness */}
                 <SectionPanel
                   settingId="tile-corners"
                   title="Corner Roundness"
@@ -2147,69 +2298,218 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 7. Text & TV Viewing Scale */}
+                {/* 12. Secondary Fine-Tuning Sliders & Surface Details */}
                 <SectionPanel
-                  settingId="ui-scale"
-                  title="Text & TV Viewing Scale"
-                  subtitle="Scale buttons and text to fit a desk monitor or a living-room 4K TV across the room."
-                  icon={<Maximize2 className="h-5 w-5" />}
+                  settingId="panel-opacity"
+                  title="Visual Fine-Tuning Sliders & Glass Sheen"
+                  subtitle="Dial in exact panel opacity, focus halo strength, background blur/brightness, and diagonal glass reflections."
+                  icon={<SlidersHorizontal className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
                 >
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {UI_SCALE_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-nav-item
-                        onClick={() => {
-                          uiAudio.playNavHorizontal();
-                          void onUpdateSettings({ uiScale: opt.id });
-                        }}
-                        className={`console-btn text-left px-4 py-3 rounded-2xl border ${
-                          settings.uiScale === opt.id
-                            ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
-                            : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
-                        }`}
-                      >
-                        <div className="text-sm font-bold">{opt.label}</div>
-                        <div className="text-xs text-slate-400">{opt.hint}</div>
-                      </button>
-                    ))}
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-[#07090e]/55 border border-white/12">
+                        <div>
+                          <div className="text-sm font-bold text-[#F8FAFC]">
+                            Panel Transparency / Opacity
+                          </div>
+                          <div className="text-xs text-slate-400">
+                            Let wallpapers &amp; stars shine through panels
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <ConsoleSlider
+                            ariaLabel="Panel Transparency Opacity"
+                            min={25}
+                            max={95}
+                            step={1}
+                            value={settings.panelOpacity ?? 62}
+                            onChange={(val) => void onUpdateSettings({ panelOpacity: val })}
+                            className="w-36 sm:w-44"
+                          />
+                          <span className="glass-pill px-2.5 py-1 rounded-xl text-xs font-mono font-extrabold text-[#F8FAFC] w-14 text-center">
+                            {settings.panelOpacity ?? 62}%
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-[#07090e]/55 border border-white/12">
+                        <div>
+                          <div className="text-sm font-bold text-[#F8FAFC]">
+                            Focus Glow Strength
+                          </div>
+                          <div className="text-xs text-slate-400">
+                            Fine-tune outer halo spread &amp; brightness
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <ConsoleSlider
+                            ariaLabel="Focus Glow Strength"
+                            min={0}
+                            max={100}
+                            step={5}
+                            value={
+                              typeof settings.focusGlowStrength === 'number'
+                                ? settings.focusGlowStrength
+                                : settings.focusGlow === 'subtle'
+                                ? 25
+                                : settings.focusGlow === 'vivid'
+                                ? 100
+                                : 60
+                            }
+                            onChange={(val) =>
+                              void onUpdateSettings({ focusGlowStrength: val })
+                            }
+                            className="w-36 sm:w-44"
+                          />
+                          <span className="glass-pill px-2.5 py-1 rounded-xl text-xs font-mono font-extrabold text-[#F8FAFC] w-14 text-center">
+                            {typeof settings.focusGlowStrength === 'number'
+                              ? settings.focusGlowStrength
+                              : settings.focusGlow === 'subtle'
+                              ? 25
+                              : settings.focusGlow === 'vivid'
+                              ? 100
+                              : 60}
+                            %
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-[#07090e]/55 border border-white/12">
+                        <span className="text-sm font-bold text-[#F8FAFC]">Background Soft Blur</span>
+                        <div className="flex items-center gap-3">
+                          <ConsoleSlider
+                            ariaLabel="Background Soft Blur"
+                            min={0}
+                            max={40}
+                            step={2}
+                            value={settings.backgroundBlur}
+                            onChange={(val) => void onUpdateSettings({ backgroundBlur: val })}
+                            className="w-36 sm:w-44"
+                          />
+                          <span className="glass-pill px-2.5 py-1 rounded-xl text-xs font-mono font-extrabold text-[#F8FAFC] w-14 text-center">
+                            {settings.backgroundBlur}px
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-[#07090e]/55 border border-white/12">
+                        <span className="text-sm font-bold text-[#F8FAFC]">Background Brightness</span>
+                        <div className="flex items-center gap-3">
+                          <ConsoleSlider
+                            ariaLabel="Background Brightness"
+                            min={10}
+                            max={100}
+                            step={5}
+                            value={settings.backgroundGlow}
+                            onChange={(val) => void onUpdateSettings({ backgroundGlow: val })}
+                            className="w-36 sm:w-44"
+                          />
+                          <span className="glass-pill px-2.5 py-1 rounded-xl text-xs font-mono font-extrabold text-[#F8FAFC] w-14 text-center">
+                            {settings.backgroundGlow}%
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div
+                      data-setting-id="glass-reflection"
+                      className="space-y-2"
+                    >
+                      <div className="text-xs font-mono uppercase tracking-[0.12em] text-slate-400">
+                        Glass Reflection Sheen
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {GLASS_REFLECTION_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playNavHorizontal();
+                              void onUpdateSettings({ glassReflection: opt.id });
+                            }}
+                            className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                              (settings.glassReflection || 'subtle') === opt.id
+                                ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                                : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                            }`}
+                          >
+                            <div className="text-sm font-bold">{opt.label}</div>
+                            <div className="text-xs text-slate-400">{opt.hint}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </SectionPanel>
 
-                {/* 8. Animation Speed & Motion */}
+                {/* 13. Depth, Shadows & Borders */}
                 <SectionPanel
-                  settingId="animation-intensity"
-                  title="Animation Speed & Motion"
-                  subtitle="Choose full 60 FPS console motion, gentle fades, or instant zero-delay transitions."
-                  icon={<Zap className="h-5 w-5" />}
+                  settingId="surface-depth"
+                  title="Depth, Shadows & Tile Borders"
+                  subtitle="Dial in how boldly panels and tiles float off the background."
+                  icon={<Layers className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
                 >
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    {ANIMATION_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-nav-item
-                        onClick={() => {
-                          uiAudio.playNavHorizontal();
-                          void onUpdateSettings({ animationIntensity: opt.id });
-                        }}
-                        className={`console-btn text-left px-4 py-3 rounded-2xl border ${
-                          settings.animationIntensity === opt.id
-                            ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
-                            : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
-                        }`}
-                      >
-                        <div className="text-sm font-bold">{opt.label}</div>
-                        <div className="text-xs text-slate-400">{opt.hint}</div>
-                      </button>
-                    ))}
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <div className="text-xs font-mono uppercase tracking-[0.12em] text-slate-400">
+                        Shadow &amp; Depth Intensity
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {SHADOW_DEPTH_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playNavHorizontal();
+                              void onUpdateSettings({ shadowDepth: opt.id });
+                            }}
+                            className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                              (settings.shadowDepth || 'console') === opt.id
+                                ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                                : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                            }`}
+                          >
+                            <div className="text-sm font-bold">{opt.label}</div>
+                            <div className="text-xs text-slate-400">{opt.hint}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="text-xs font-mono uppercase tracking-[0.12em] text-slate-400">
+                        Tile Border Style
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {TILE_BORDER_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playNavHorizontal();
+                              void onUpdateSettings({ tileBorderStyle: opt.id });
+                            }}
+                            className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                              (settings.tileBorderStyle || 'beveled') === opt.id
+                                ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                                : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                            }`}
+                          >
+                            <div className="text-sm font-bold">{opt.label}</div>
+                            <div className="text-xs text-slate-400">{opt.hint}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </SectionPanel>
 
-                {/* 9. Top Bar & Startup Screen */}
+                {/* 14. Top Bar Widgets & Startup Screen */}
                 <SectionPanel
                   settingId="topbar-widgets"
                   title="Top Bar Widgets & Startup Screen"
@@ -2278,6 +2578,29 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     </div>
                   </div>
                 </SectionPanel>
+
+                {/* Bottom Reset Appearance Panel */}
+                <SectionPanel
+                  settingId="reset-appearance"
+                  title="Reset Appearance"
+                  subtitle="Restore default themes, surface material, background preset, focus glow, scaling, and On-Screen Keyboard look without touching games, media, or profiles."
+                  icon={<RotateCcw className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                  action={
+                    <HoldConfirmButton
+                      label="Reset Appearance"
+                      holdLabel="Hold to Reset Appearance"
+                      variant="amber"
+                      reduceMotion={reduceMotion}
+                      icon={<RotateCcw className="h-4 w-4 text-amber-200" />}
+                      onConfirm={handleResetAppearance}
+                    />
+                  }
+                >
+                  <p className="text-xs text-slate-400">
+                    Your installed games, ROM directories, bookmarks, saves, and hardware tier remain untouched.
+                  </p>
+                </SectionPanel>
               </>
             )}
 
@@ -2292,7 +2615,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     size="app"
                     title="Fullscreen & Window"
                     icon={<Maximize2 className="h-6 w-6 text-slate-200" />}
-                    subtitle="True OS-level fullscreen, display sleep protection, cursor auto-hide, and borderless bar visibility."
+                    subtitle="Choose Fullscreen (Default), Borderless, or Windowed mode, plus display sleep protection and cursor auto-hide."
                     reduceMotion={reduceMotion}
                   />
                   {onToggleFullscreen && (
@@ -2321,31 +2644,53 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
                 <SectionPanel
                   settingId="fullscreen-launch"
-                  title="Launch in Fullscreen Automatically"
-                  subtitle="Enter true OS-level fullscreen automatically whenever Reece's Player starts."
+                  title="Window & Startup Display Mode"
+                  subtitle="Reece's Player launches in complete Fullscreen by default. Switch to non-exclusive Borderless or standard resizable Windowed anytime."
                   icon={<Monitor className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
-                  action={
-                    <button
-                      type="button"
-                      data-nav-item
-                      onClick={() =>
-                        updateFullscreenSetting('launchInFullscreen', !fsSettings.launchInFullscreen)
-                      }
-                      className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
-                        fsSettings.launchInFullscreen
-                          ? 'bg-[#F8FAFC] border-white text-slate-950'
-                          : 'glass-pill text-[#F8FAFC] hover:border-white/30'
-                      }`}
-                    >
-                      {fsSettings.launchInFullscreen ? 'Auto-Launch ON' : 'Auto-Launch OFF'}
-                    </button>
-                  }
                 >
-                  <div className="text-xs lg:text-sm text-slate-300">
-                    {fsSettings.launchInFullscreen
-                      ? 'Reece’s Player will launch straight into full-screen TV mode.'
-                      : 'Starts in a resizable borderless desktop window (press F11 anytime for fullscreen).'}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {(
+                      [
+                        {
+                          id: 'fullscreen',
+                          label: 'Fullscreen (Default)',
+                          hint: 'Complete OS-level fullscreen on launch',
+                        },
+                        {
+                          id: 'borderless',
+                          label: 'Borderless',
+                          hint: 'Frameless borderless display, non-exclusive',
+                        },
+                        {
+                          id: 'windowed',
+                          label: 'Windowed',
+                          hint: 'Standard resizable desktop window frame',
+                        },
+                      ] as Array<{ id: WindowMode; label: string; hint: string }>
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playConfirm();
+                          if (onSetWindowMode) {
+                            void onSetWindowMode(opt.id);
+                          } else {
+                            updateFullscreenSetting('windowMode', opt.id);
+                          }
+                        }}
+                        className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                          activeWindowMode === opt.id
+                            ? 'bg-[#F8FAFC] border-white text-slate-950'
+                            : 'bg-[#07090e]/55 border-white/12 text-[#F8FAFC] hover:border-white/30'
+                        }`}
+                      >
+                        <div className="text-sm font-extrabold">{opt.label}</div>
+                        <div className="text-xs opacity-80 mt-0.5">{opt.hint}</div>
+                      </button>
+                    ))}
                   </div>
                 </SectionPanel>
 
@@ -2362,7 +2707,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       onClick={() =>
                         updateFullscreenSetting('autoHideCursor', !fsSettings.autoHideCursor)
                       }
-                      className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
+                      className={`console-btn console-toggle-squash px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
                         fsSettings.autoHideCursor
                           ? 'bg-[#F8FAFC] border-white text-slate-950'
                           : 'glass-pill text-[#F8FAFC] hover:border-white/30'
@@ -2393,7 +2738,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           !fsSettings.hideBarsInFullscreen
                         )
                       }
-                      className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
+                      className={`console-btn console-toggle-squash px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
                         fsSettings.hideBarsInFullscreen
                           ? 'bg-[#F8FAFC] border-white text-slate-950'
                           : 'glass-pill text-[#F8FAFC] hover:border-white/30'
@@ -2421,7 +2766,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       onClick={() =>
                         updateFullscreenSetting('keepScreenAwake', !fsSettings.keepScreenAwake)
                       }
-                      className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
+                      className={`console-btn console-toggle-squash px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
                         fsSettings.keepScreenAwake
                           ? 'bg-[#F8FAFC] border-white text-slate-950'
                           : 'glass-pill text-[#F8FAFC] hover:border-white/30'
@@ -3020,23 +3365,22 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           </button>
                         </div>
 
-                        <button
-                          type="button"
-                          data-nav-item
-                          onClick={() => {
-                            uiAudio.playBack();
-                            void updateMusicLibrary({
+                        <HoldConfirmButton
+                          label="Clear Library"
+                          holdLabel="Hold to Clear Music"
+                          variant="danger"
+                          compact
+                          reduceMotion={reduceMotion}
+                          icon={<Trash2 className="h-3.5 w-3.5" />}
+                          onConfirm={() =>
+                            updateMusicLibrary({
                               sourceMode: 'built-in',
                               folderPath: null,
                               tracks: [],
                               activeCustomTrackId: null,
-                            });
-                          }}
-                          className="console-btn px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/30 hover:bg-rose-500/25 text-rose-200 text-xs font-bold flex items-center gap-1.5"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          <span>Clear Library</span>
-                        </button>
+                            })
+                          }
+                        />
                       </div>
 
                       {/* Selectable Track List */}
@@ -3780,7 +4124,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   highlightedId={highlightedSettingId}
                   action={
                     <span className="glass-pill px-3 py-1.5 rounded-xl inline-flex items-center gap-2 text-xs text-slate-200">
-                      <XboxGlyphCombo buttons={['L3', 'R3']} size="xs" />
+                      <XboxGlyphCombo buttons={['L3', 'R3']} size="xs" forceGamepad />
                       <span>Toggle Cursor</span>
                     </span>
                   }
@@ -3918,7 +4262,253 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 2. Analog Stick Deadzone */}
+                {/* 2. On-Screen Xbox Keyboard Customization */}
+                <SectionPanel
+                  settingId="on-screen-keyboard"
+                  title="On-Screen Xbox Keyboard"
+                  subtitle="Full console keyboard for all textboxes and embedded websites in Stream Portal, Browser Games, and Web Media."
+                  icon={<Keyboard className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                  action={
+                    onOpenTestKeyboard && (
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playMenuOpen();
+                          onOpenTestKeyboard();
+                        }}
+                        className="console-btn glass-pill px-4 py-2 rounded-xl text-xs lg:text-sm font-bold text-[#F8FAFC] hover:border-white/35 flex items-center gap-2"
+                      >
+                        <Keyboard className="h-4 w-4 text-slate-200" />
+                        <span>Preview Keyboard</span>
+                      </button>
+                    )
+                  }
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playConfirm();
+                        updateOskSettings({ enabled: !oskSettings.enabled });
+                      }}
+                      className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                        oskSettings.enabled
+                          ? 'bg-[#F8FAFC] border-white text-slate-950'
+                          : 'bg-[#07090e]/55 border-white/12 text-slate-300'
+                      }`}
+                    >
+                      <div className="text-sm font-extrabold">
+                        {oskSettings.enabled ? 'Keyboard Enabled' : 'Keyboard Disabled'}
+                      </div>
+                      <div className="text-xs opacity-80 mt-0.5">
+                        Allow on-screen typing overlay
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playConfirm();
+                        updateOskSettings({
+                          autoOpenOnControllerInput: !oskSettings.autoOpenOnControllerInput,
+                        });
+                      }}
+                      className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                        oskSettings.autoOpenOnControllerInput
+                          ? 'bg-white/[0.16] border-white/40 text-[#F8FAFC]'
+                          : 'bg-[#07090e]/55 border-white/12 text-slate-300'
+                      }`}
+                    >
+                      <div className="text-sm font-extrabold">
+                        {oskSettings.autoOpenOnControllerInput
+                          ? 'Auto-Open on Pad Input ON'
+                          : 'Auto-Open on Pad Input OFF'}
+                      </div>
+                      <div className="text-xs opacity-80 mt-0.5">
+                        Popup when selecting textboxes with controller
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playConfirm();
+                        updateOskSettings({ showQuickHints: !oskSettings.showQuickHints });
+                      }}
+                      className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                        oskSettings.showQuickHints
+                          ? 'bg-white/[0.16] border-white/40 text-[#F8FAFC]'
+                          : 'bg-[#07090e]/55 border-white/12 text-slate-300'
+                      }`}
+                    >
+                      <div className="text-sm font-extrabold">
+                        {oskSettings.showQuickHints ? 'Shortcut Bar ON' : 'Shortcut Bar OFF'}
+                      </div>
+                      <div className="text-xs opacity-80 mt-0.5">
+                        Show X/Y/LB/RB/RT typing hints
+                      </div>
+                    </button>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="text-xs font-mono uppercase tracking-[0.12em] text-slate-400">
+                      Keyboard Theme &amp; Material Style
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2.5">
+                      {(
+                        [
+                          {
+                            id: 'ui-default',
+                            label: 'Follow UI Default',
+                            hint: 'Matches app theme & glass',
+                          },
+                          {
+                            id: 'xbox-dark',
+                            label: 'Xbox Dark',
+                            hint: 'Matte console slate',
+                          },
+                          {
+                            id: 'crystal-glass',
+                            label: 'Crystal Glass',
+                            hint: 'PS3-style frost sheen',
+                          },
+                          {
+                            id: 'oled-black',
+                            label: 'OLED Black',
+                            hint: 'Pure pitch black',
+                          },
+                          {
+                            id: 'high-contrast',
+                            label: 'High Contrast',
+                            hint: 'Maximum 4K TV clarity',
+                          },
+                        ] as Array<{
+                          id: OnScreenKeyboardStyleMode;
+                          label: string;
+                          hint: string;
+                        }>
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playNavHorizontal();
+                            updateOskSettings({ styleMode: opt.id });
+                          }}
+                          className={`console-btn text-left px-3.5 py-2.5 rounded-2xl border ${
+                            oskSettings.styleMode === opt.id
+                              ? 'bg-[#F8FAFC] border-white text-slate-950'
+                              : 'bg-[#07090e]/50 border-white/10 text-slate-200 hover:border-white/25'
+                          }`}
+                        >
+                          <div className="text-xs font-extrabold">{opt.label}</div>
+                          <div className="text-[11px] opacity-80 mt-0.5">{opt.hint}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <div className="text-xs font-mono uppercase tracking-[0.12em] text-slate-400">
+                        Keyboard Size
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            { id: 'compact', label: 'Compact', hint: 'Smaller overlay' },
+                            { id: 'standard', label: 'Standard', hint: 'Balanced 10-ft' },
+                            { id: 'large', label: 'Large', hint: 'Big 4K TV keys' },
+                          ] as Array<{ id: OnScreenKeyboardSize; label: string; hint: string }>
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playNavHorizontal();
+                              updateOskSettings({ size: opt.id });
+                            }}
+                            className={`console-btn text-left px-3 py-2.5 rounded-2xl border ${
+                              oskSettings.size === opt.id
+                                ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                                : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                            }`}
+                          >
+                            <div className="text-xs font-bold">{opt.label}</div>
+                            <div className="text-[11px] text-slate-400">{opt.hint}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="text-xs font-mono uppercase tracking-[0.12em] text-slate-400">
+                        Key Layout
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {(
+                          [
+                            {
+                              id: 'qwerty-console',
+                              label: 'QWERTY + Numbers',
+                              hint: 'Full 4-row Xbox pad',
+                            },
+                            {
+                              id: 'compact-grid',
+                              label: 'Compact 3-Row',
+                              hint: 'Fast thumbstick reach',
+                            },
+                          ] as Array<{ id: OnScreenKeyboardLayout; label: string; hint: string }>
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playNavHorizontal();
+                              updateOskSettings({ layout: opt.id });
+                            }}
+                            className={`console-btn text-left px-3 py-2.5 rounded-2xl border ${
+                              oskSettings.layout === opt.id
+                                ? 'bg-white/[0.15] border-white/40 text-[#F8FAFC]'
+                                : 'bg-[#07090e]/50 border-white/10 text-slate-300 hover:border-white/25'
+                            }`}
+                          >
+                            <div className="text-xs font-bold">{opt.label}</div>
+                            <div className="text-[11px] text-slate-400">{opt.hint}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-[#07090e]/55 border border-white/12">
+                    <span className="text-sm font-bold text-[#F8FAFC]">Keyboard Panel Opacity</span>
+                    <div className="flex items-center gap-4">
+                      <ConsoleSlider
+                        ariaLabel="On-Screen Keyboard Opacity"
+                        min={50}
+                        max={98}
+                        step={2}
+                        value={oskSettings.opacity}
+                        onChange={(val) => updateOskSettings({ opacity: val })}
+                        className="w-48 sm:w-56"
+                      />
+                      <span className="glass-pill px-3 py-1 rounded-xl text-sm font-mono font-extrabold text-[#F8FAFC] w-16 text-center">
+                        {oskSettings.opacity}%
+                      </span>
+                    </div>
+                  </div>
+                </SectionPanel>
+
+                {/* 3. Analog Stick Deadzone */}
                 <SectionPanel
                   settingId="stick-deadzone"
                   title="Analog Stick Deadzone"
@@ -4030,7 +4620,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           sep: '+' as const,
                         },
                         { label: 'Page Scroll (R-Stick)', glyphs: ['R3'] as XboxGlyphType[] },
-                        { label: 'Fullscreen', glyphs: ['VIEW'] as XboxGlyphType[] },
+                        { label: 'Exit Fullscreen (Guide Only)', glyphs: ['GUIDE'] as XboxGlyphType[] },
                       ]
                     ).map((item) => (
                       <div
@@ -4042,6 +4632,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           buttons={item.glyphs}
                           size="xs"
                           separator={item.sep ?? '+'}
+                          forceGamepad
                         />
                       </div>
                     ))}
@@ -4207,15 +4798,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         <span className="text-xs lg:text-sm font-mono text-slate-200 truncate">
                           {dir}
                         </span>
-                        <button
-                          type="button"
-                          data-nav-item
-                          onClick={() => void handleRemoveMediaDir(dir)}
-                          aria-label={`Remove media directory ${dir}`}
-                          className="p-2 rounded-lg text-slate-400 hover:text-rose-400"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        <HoldConfirmButton
+                          label="Remove"
+                          holdLabel={`Hold to remove ${dir}`}
+                          ariaLabel={`Remove media directory ${dir}`}
+                          variant="danger"
+                          compact
+                          reduceMotion={reduceMotion}
+                          icon={<Trash2 className="h-3.5 w-3.5" />}
+                          onConfirm={() => handleRemoveMediaDir(dir)}
+                        />
                       </div>
                     ))}
                   </div>
@@ -4229,57 +4821,25 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   icon={<FolderOpen className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
                   action={
-                    confirmFlush ? (
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          data-nav-item
-                          disabled={flushingRoms}
-                          onClick={() => {
-                            uiAudio.playConfirm();
-                            void handleConfirmFlushRoms();
-                          }}
-                          className="console-btn px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs lg:text-sm font-extrabold flex items-center gap-1.5 disabled:opacity-60"
-                        >
-                          {flushingRoms ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-4 w-4" />
-                          )}
-                          <span>Confirm Flush</span>
-                        </button>
-                        <button
-                          type="button"
-                          data-nav-item
-                          disabled={flushingRoms}
-                          onClick={() => {
-                            uiAudio.playBack();
-                            setConfirmFlush(false);
-                          }}
-                          className="console-btn glass-pill px-4 py-2 rounded-xl text-xs lg:text-sm font-bold text-slate-200"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        data-nav-item
-                        disabled={flushingRoms}
-                        onClick={() => {
-                          uiAudio.playConfirm();
-                          setConfirmFlush(true);
-                        }}
-                        className="console-btn glass-pill px-4 py-2 rounded-xl text-xs lg:text-sm font-bold text-[#F8FAFC] hover:border-white/30 flex items-center gap-2 shrink-0"
-                      >
-                        <Trash2 className="h-4 w-4 text-amber-300" />
-                        <span>Flush Missing ROMs</span>
-                      </button>
-                    )
+                    <HoldConfirmButton
+                      label={flushingRoms ? 'Flushing…' : 'Flush Missing ROMs'}
+                      holdLabel="Hold to Flush Missing ROMs"
+                      variant="amber"
+                      disabled={flushingRoms}
+                      reduceMotion={reduceMotion}
+                      icon={
+                        flushingRoms ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4 text-amber-300" />
+                        )
+                      }
+                      onConfirm={handleConfirmFlushRoms}
+                    />
                   }
                 >
                   {flushResultMsg && (
-                    <div className="rounded-2xl px-4 py-3 bg-white/[0.06] border border-white/16 text-sm text-slate-100 flex items-center gap-2">
+                    <div className="console-success-pulse rounded-2xl px-4 py-3 bg-white/[0.06] border border-white/16 text-sm text-slate-100 flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                       <span>{flushResultMsg}</span>
                     </div>
@@ -4769,18 +5329,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                 >
                                   <Pencil className="h-3.5 w-3.5" />
                                 </button>
-                                <button
-                                  type="button"
-                                  data-nav-item
-                                  aria-label={`Remove ${bm.name}`}
-                                  onClick={() => {
-                                    uiAudio.playBack();
-                                    void handleRemoveSite(bm.id);
-                                  }}
-                                  className="glass-pill h-9 w-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-rose-400"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
+                                <HoldConfirmButton
+                                  label="Remove"
+                                  holdLabel={`Hold to remove ${bm.name}`}
+                                  ariaLabel={`Remove ${bm.name}`}
+                                  variant="danger"
+                                  compact
+                                  reduceMotion={reduceMotion}
+                                  icon={<Trash2 className="h-3.5 w-3.5" />}
+                                  onConfirm={() => handleRemoveSite(bm.id)}
+                                />
                               </div>
                             </div>
                           )}
@@ -4935,15 +5493,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   icon={<Info className="h-5 w-5" />}
                   highlightedId={highlightedSettingId}
                   action={
-                    <button
-                      type="button"
-                      data-nav-item
-                      onClick={handleResetAppearance}
-                      className="console-btn glass-pill px-5 py-2.5 rounded-2xl text-sm font-bold text-[#F8FAFC] hover:border-white/30 flex items-center gap-2"
-                    >
-                      <RotateCcw className="h-4 w-4 text-slate-300" />
-                      <span>Reset Appearance</span>
-                    </button>
+                    <HoldConfirmButton
+                      label="Reset Appearance"
+                      holdLabel="Hold to Reset Appearance"
+                      variant="amber"
+                      reduceMotion={reduceMotion}
+                      icon={<RotateCcw className="h-4 w-4 text-amber-200" />}
+                      onConfirm={handleResetAppearance}
+                    />
                   }
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -4956,7 +5513,306 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 5. Power & Window Controls */}
+                {/* 5. Update from Git */}
+                <SectionPanel
+                  settingId="git-update"
+                  title="Update from Git"
+                  subtitle="Inspect your local Git repository, fetch upstream commits, pull fast-forward updates, and rebuild Reece's Player cleanly."
+                  icon={<GitBranch className="h-5 w-5" />}
+                  highlightedId={highlightedSettingId}
+                  action={
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        data-nav-item
+                        disabled={gitUpdating || gitChecking}
+                        onClick={() => void handleBrowseGitRepo()}
+                        className="console-btn glass-pill px-4 py-2 rounded-xl text-xs lg:text-sm font-bold text-slate-100 hover:border-white/30 flex items-center gap-2 disabled:opacity-50"
+                      >
+                        <FolderOpen className="h-4 w-4 text-slate-300" />
+                        <span>Browse Repo</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-nav-item
+                        disabled={gitChecking || gitUpdating}
+                        onClick={() => void handleCheckGitUpdates()}
+                        className="console-btn glass-pill px-4 py-2 rounded-xl text-xs lg:text-sm font-bold text-[#F8FAFC] hover:border-white/35 flex items-center gap-2 disabled:opacity-55"
+                      >
+                        <CrossfadeIcon iconKey={gitChecking ? 'checking' : 'idle'} reduceMotion={reduceMotion}>
+                          {gitChecking ? (
+                            <Loader2 className="h-4 w-4 animate-spin text-sky-300" />
+                          ) : (
+                            <RefreshCw className="h-4 w-4 text-slate-200" />
+                          )}
+                        </CrossfadeIcon>
+                        <span>{gitChecking ? 'Checking…' : 'Check for Updates'}</span>
+                      </button>
+                    </div>
+                  }
+                >
+                  {/* Repository Status Summary Grid */}
+                  <div className="rounded-2xl bg-[#07090e]/60 border border-white/12 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-mono font-bold ${
+                            !gitStatus?.gitAvailable
+                              ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
+                              : !gitStatus?.isGitRepo
+                              ? 'bg-amber-500/15 border-amber-400/35 text-amber-200'
+                              : gitStatus.hasLocalChanges
+                              ? 'bg-amber-500/18 border-amber-400/40 text-amber-100'
+                              : gitStatus.behindCount > 0
+                              ? 'bg-sky-500/20 border-sky-400/45 text-sky-100'
+                              : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                          }`}
+                        >
+                          {!gitStatus?.gitAvailable
+                            ? 'Git Unavailable'
+                            : !gitStatus?.isGitRepo
+                            ? 'Not a Git Repo'
+                            : gitStatus.hasLocalChanges
+                            ? 'Local Changes Detected'
+                            : gitStatus.behindCount > 0
+                            ? `${gitStatus.behindCount} Commit${gitStatus.behindCount === 1 ? '' : 's'} Behind`
+                            : 'Up to Date'}
+                        </span>
+
+                        {gitStatus?.branch && (
+                          <span className="px-2.5 py-1 rounded-full bg-white/[0.08] border border-white/14 text-[11px] font-mono text-slate-200">
+                            Branch: {gitStatus.branch}
+                          </span>
+                        )}
+
+                        {gitStatus?.currentCommit && (
+                          <span className="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/12 text-[11px] font-mono text-slate-300">
+                            Commit: {gitStatus.currentCommit}
+                          </span>
+                        )}
+
+                        {gitStatus && gitStatus.aheadCount > 0 && (
+                          <span className="px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/12 text-[11px] font-mono text-slate-300">
+                            +{gitStatus.aheadCount} ahead
+                          </span>
+                        )}
+                      </div>
+
+                      {gitStatus?.lastCheckedAt && (
+                        <span className="text-[11px] font-mono text-slate-400">
+                          Checked: {new Date(gitStatus.lastCheckedAt).toLocaleTimeString()}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="space-y-1 text-xs">
+                      <div className="flex flex-wrap items-baseline gap-2 text-slate-300">
+                        <span className="font-mono uppercase text-[10px] tracking-wider text-slate-500">
+                          Repo
+                        </span>
+                        <span className="font-mono text-slate-200 break-all">
+                          {gitStatus?.repoPath || settings.gitRepoPath || 'No local repository found'}
+                        </span>
+                      </div>
+
+                      {gitStatus?.currentCommitMessage && (
+                        <div className="flex flex-wrap items-baseline gap-2 text-slate-300">
+                          <span className="font-mono uppercase text-[10px] tracking-wider text-slate-500">
+                            HEAD
+                          </span>
+                          <span className="text-slate-200 break-words">
+                            {gitStatus.currentCommitMessage}
+                          </span>
+                        </div>
+                      )}
+
+                      {gitStatus?.remoteUrl && (
+                        <div className="flex flex-wrap items-baseline gap-2 text-slate-400">
+                          <span className="font-mono uppercase text-[10px] tracking-wider text-slate-500">
+                            Remote
+                          </span>
+                          <span className="font-mono break-all">{gitStatus.remoteUrl}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {gitStatus?.hasLocalChanges && (
+                      <div className="rounded-xl px-3.5 py-2.5 bg-amber-500/12 border border-amber-400/35 text-xs text-amber-100 flex items-center gap-2">
+                        <AlertTriangle className="h-4 w-4 text-amber-300 shrink-0" />
+                        <span>
+                          Working tree has uncommitted local changes. Commit or stash them before pulling updates.
+                        </span>
+                      </div>
+                    )}
+
+                    {gitStatus?.error && (
+                      <div className="rounded-xl px-3.5 py-2.5 bg-rose-500/12 border border-rose-400/35 text-xs text-rose-100 flex items-center gap-2">
+                        <AlertCircle className="h-4 w-4 text-rose-300 shrink-0" />
+                        <span>{gitStatus.error}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Update Options Toggles */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playNavHorizontal();
+                        setGitInstallDeps((v) => !v);
+                      }}
+                      className={`console-btn console-toggle-squash px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${
+                        gitInstallDeps
+                          ? 'bg-white/[0.14] border-white/35 text-[#F8FAFC]'
+                          : 'bg-[#07090e]/55 border-white/12 text-slate-300'
+                      }`}
+                    >
+                      <span>Auto-install deps if changed</span>
+                      <span className="font-mono text-[11px]">{gitInstallDeps ? 'ON' : 'OFF'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playNavHorizontal();
+                        setGitRelaunch((v) => !v);
+                      }}
+                      className={`console-btn console-toggle-squash px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${
+                        gitRelaunch
+                          ? 'bg-white/[0.14] border-white/35 text-[#F8FAFC]'
+                          : 'bg-[#07090e]/55 border-white/12 text-slate-300'
+                      }`}
+                    >
+                      <span>Relaunch after build</span>
+                      <span className="font-mono text-[11px]">{gitRelaunch ? 'ON' : 'OFF'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playNavHorizontal();
+                        setGitForceUpdate((v) => !v);
+                      }}
+                      className={`console-btn console-toggle-squash px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 ${
+                        gitForceUpdate
+                          ? 'bg-white/[0.14] border-white/35 text-[#F8FAFC]'
+                          : 'bg-[#07090e]/55 border-white/12 text-slate-300'
+                      }`}
+                    >
+                      <span>Allow rebuild if up to date</span>
+                      <span className="font-mono text-[11px]">{gitForceUpdate ? 'ON' : 'OFF'}</span>
+                    </button>
+                  </div>
+
+                  {/* Primary Action Row + Collapsible Live Log Drawer */}
+                  {(() => {
+                    const canPullUpdate =
+                      Boolean(gitStatus?.gitAvailable) &&
+                      Boolean(gitStatus?.isGitRepo) &&
+                      !gitStatus?.hasLocalChanges &&
+                      !gitUpdating &&
+                      !gitChecking &&
+                      ((gitStatus?.behindCount ?? 0) > 0 || gitForceUpdate);
+                    const disabledReason = !gitStatus?.gitAvailable
+                      ? 'Git CLI not installed'
+                      : !gitStatus?.isGitRepo
+                      ? 'Select a Git repository folder first'
+                      : gitStatus.hasLocalChanges
+                      ? 'Blocked: local uncommitted changes exist'
+                      : (gitStatus?.behindCount ?? 0) === 0 && !gitForceUpdate
+                      ? 'Already up to date (enable rebuild toggle to force)'
+                      : 'Pull fast-forward updates and rebuild';
+
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          data-nav-item
+                          disabled={!canPullUpdate}
+                          title={disabledReason}
+                          onClick={() => void handlePullAndBuildGit()}
+                          className={`console-btn px-6 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold flex items-center gap-2 disabled:opacity-45 ${
+                            gitSuccessPulse ? 'console-success-pulse' : ''
+                          } ${
+                            canPullUpdate
+                              ? 'bg-[#F8FAFC] hover:bg-white text-slate-950'
+                              : 'glass-pill text-slate-300 border border-white/14'
+                          }`}
+                        >
+                          {gitUpdating ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Download className="h-4 w-4" />
+                          )}
+                          <span>
+                            {gitUpdating
+                              ? gitProgress?.stage === 'installing'
+                                ? 'Installing Deps…'
+                                : gitProgress?.stage === 'building'
+                                ? 'Building App…'
+                                : 'Pulling Updates…'
+                              : (gitStatus?.behindCount ?? 0) > 0
+                              ? `Update from Git (${gitStatus!.behindCount})`
+                              : gitForceUpdate
+                              ? 'Pull & Rebuild Now'
+                              : 'Update from Git'}
+                          </span>
+                        </button>
+
+                        <div className="flex items-center gap-3">
+                          {gitProgress && (
+                            <span
+                              className={`text-xs font-mono ${
+                                gitProgress.stage === 'error'
+                                  ? 'text-rose-300'
+                                  : gitProgress.stage === 'done'
+                                  ? 'text-emerald-300'
+                                  : 'text-sky-200'
+                              }`}
+                            >
+                              {gitProgress.message}
+                            </span>
+                          )}
+
+                          <button
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playNavHorizontal();
+                              setGitShowLogs((v) => !v);
+                            }}
+                            className="console-btn glass-pill px-3.5 py-2 rounded-xl text-xs font-bold text-slate-200 hover:border-white/30 flex items-center gap-1.5"
+                          >
+                            <Terminal className="h-3.5 w-3.5" />
+                            <span>{gitShowLogs ? 'Hide Logs' : `Logs (${gitLogs.length})`}</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {gitShowLogs && (
+                    <div className="rounded-2xl bg-[#04060b]/90 border border-white/12 p-3.5 max-h-48 overflow-y-auto font-mono text-[11px] leading-relaxed text-slate-300 space-y-0.5">
+                      {gitLogs.length === 0 ? (
+                        <div className="text-slate-500">
+                          No Git or build output captured yet. Click Check for Updates or Update from Git.
+                        </div>
+                      ) : (
+                        gitLogs.map((line, i) => (
+                          <div key={i} className="break-all">
+                            {line}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </SectionPanel>
+
+                {/* 6. Power & Window Controls */}
                 {(onMinimizeWindow || onExitApp) && (
                   <SectionPanel
                     settingId="power-window"

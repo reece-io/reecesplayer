@@ -337,7 +337,33 @@ export interface MediaWebSiteSettings {
   preferTvUserAgent: boolean;
 }
 
+export type ActiveInputDevice = 'gamepad' | 'keyboard' | 'mouse';
+
+export type WindowMode = 'fullscreen' | 'borderless' | 'windowed';
+
+export type OnScreenKeyboardStyleMode =
+  | 'ui-default'
+  | 'xbox-dark'
+  | 'crystal-glass'
+  | 'oled-black'
+  | 'high-contrast';
+
+export type OnScreenKeyboardSize = 'compact' | 'standard' | 'large';
+
+export type OnScreenKeyboardLayout = 'qwerty-console' | 'compact-grid';
+
+export interface OnScreenKeyboardSettings {
+  enabled: boolean;
+  autoOpenOnControllerInput: boolean;
+  styleMode: OnScreenKeyboardStyleMode;
+  size: OnScreenKeyboardSize;
+  layout: OnScreenKeyboardLayout;
+  opacity: number;
+  showQuickHints: boolean;
+}
+
 export interface FullscreenSettings {
+  windowMode: WindowMode;
   launchInFullscreen: boolean;
   autoHideCursor: boolean;
   hideBarsInFullscreen: boolean;
@@ -404,12 +430,14 @@ export interface AppSettings {
   xboxOneUiMode: boolean;
   controllerMapping: ControllerMapping;
   virtualCursor: VirtualCursorSettings;
+  onScreenKeyboard: OnScreenKeyboardSettings;
   mediaWebSite: MediaWebSiteSettings;
   fullscreenSettings: FullscreenSettings;
   musicLibrary: MusicLibrarySettings;
   xboxMcpxPath: string;
   xboxBiosPath: string;
   xboxHddPath: string;
+  gitRepoPath?: string;
 }
 
 export type ProfileAvatarId =
@@ -487,6 +515,36 @@ export interface RunningGameSession {
   minimized: boolean;
 }
 
+export type GitUpdateStage =
+  | 'checking'
+  | 'fetching'
+  | 'pulling'
+  | 'installing'
+  | 'building'
+  | 'done'
+  | 'error';
+
+export interface GitUpdateStatus {
+  isGitRepo: boolean;
+  repoPath: string | null;
+  branch: string | null;
+  currentCommit: string | null;
+  currentCommitMessage: string | null;
+  remoteUrl: string | null;
+  behindCount: number;
+  aheadCount: number;
+  hasLocalChanges: boolean;
+  gitAvailable: boolean;
+  lastCheckedAt: string | null;
+  error?: string;
+}
+
+export interface GitUpdateProgress {
+  stage: GitUpdateStage;
+  message: string;
+  logLine?: string;
+}
+
 export interface UiProfilePreset {
   id: UiProfileId;
   name: string;
@@ -506,6 +564,16 @@ export interface ElectronAPI {
     isFullscreen: () => Promise<boolean>;
     setFullscreen: (flag: boolean) => Promise<boolean>;
     toggleFullscreen: () => Promise<boolean>;
+    getWindowMode: () => Promise<WindowMode>;
+    setWindowMode: (
+      mode: WindowMode,
+      resumeContext?: { activeTab?: NavTab; guideMenuOpen?: boolean }
+    ) => Promise<WindowMode>;
+    consumeResumeState: () => Promise<{ activeTab?: NavTab; guideMenuOpen?: boolean } | null>;
+    getCursorPosition: () => Promise<{ x: number; y: number; inside: boolean }>;
+    setVirtualCursorActive: (active: boolean) => Promise<void>;
+    onPhysicalMouseActivity: (cb: (pos: { x: number; y: number }) => void) => () => void;
+    onWindowModeChange: (cb: (mode: WindowMode) => void) => () => void;
     onMaximizedChange: (cb: (isMaximized: boolean) => void) => () => void;
     onFullscreenChange: (cb: (isFullscreen: boolean) => void) => () => void;
     onExitFullscreenShortcut: (cb: () => void) => () => void;
@@ -613,6 +681,16 @@ export interface ElectronAPI {
     ) => Promise<ProfilesSnapshot>;
     delete: (profileId: string) => Promise<ProfilesSnapshot>;
     pickAvatar: (profileId: string) => Promise<ProfilesSnapshot>;
+  };
+  gitUpdate: {
+    getStatus: (repoPath?: string) => Promise<GitUpdateStatus>;
+    checkForUpdates: (repoPath?: string) => Promise<GitUpdateStatus>;
+    pullAndBuild: (
+      repoPath?: string,
+      options?: { installDeps?: boolean; rebuild?: boolean; relaunch?: boolean }
+    ) => Promise<{ success: boolean; message: string; status: GitUpdateStatus }>;
+    selectRepoFolder: () => Promise<string | null>;
+    onProgress: (cb: (progress: GitUpdateProgress) => void) => () => void;
   };
 }
 

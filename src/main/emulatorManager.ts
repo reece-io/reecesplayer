@@ -314,6 +314,10 @@ export class EmulatorManager {
   private downloadsDir: string;
   private controllerDbPath: string;
   private configStore: ConfigStore | null;
+  private cachedVcRedist: { value: VcRedistStatus; checkedAt: number } | null = null;
+  private inFlightVcRedist: Promise<VcRedistStatus> | null = null;
+  private cachedControllerDb: { mtimeMs: number; size: number; value: ControllerDbStatus } | null = null;
+  private static readonly VCREDIST_CACHE_TTL_MS = 60_000;
 
   constructor(configStore?: ConfigStore) {
     this.runtimesDir = getRuntimesDir();
@@ -656,56 +660,76 @@ export class EmulatorManager {
     }
   }
 
-  async checkVcRedist(): Promise<VcRedistStatus> {
-    const downloadUrl = 'https://aka.ms/vs/17/release/vc_redist.x64.exe';
-    const sys32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
-    const requiredDlls = ['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll'];
-    const presentDlls = requiredDlls.filter((dll) => fs.existsSync(path.join(sys32, dll)));
-
-    let regVersion: string | null = null;
-    let regInstalled = false;
-    const registryKeys = [
-      'HKLM\\SOFTWARE\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x64',
-      'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x64',
-    ];
-
-    for (const key of registryKeys) {
-      try {
-        const { stdout } = await execFileAsync('reg', ['query', key]);
-        if (/Installed\s+REG_DWORD\s+0x1/i.test(stdout)) {
-          regInstalled = true;
-        }
-        const versionMatch = stdout.match(/Version\s+REG_SZ\s+([^\r\n]+)/i);
-        if (!regVersion && versionMatch?.[1]) {
-          regVersion = versionMatch[1].trim();
-        }
-        const buildMatch = stdout.match(/Bld\s+REG_SZ\s+([^\r\n]+)/i);
-        if (!regVersion && buildMatch?.[1]) {
-          regVersion = `v14.${buildMatch[1].trim()}`;
-        }
-        if (regInstalled && regVersion) break;
-      } catch {
-        // The key is absent when the runtime is not installed.
-      }
+  async checkVcRedist(forceRefresh = false): Promise<VcRedistStatus> {
+    if (
+      !forceRefresh &&
+      this.cachedVcRedist &&
+      Date.now() - this.cachedVcRedist.checkedAt < EmulatorManager.VCREDIST_CACHE_TTL_MS
+    ) {
+      return this.cachedVcRedist.value;
+    }
+    if (this.inFlightVcRedist) {
+      return this.inFlightVcRedist;
     }
 
-    const installed = regInstalled || presentDlls.length >= 2;
-    const version = regVersion || (installed ? '14.x (x64)' : null);
+    this.inFlightVcRedist = (async (): Promise<VcRedistStatus> => {
+      const downloadUrl = 'https://aka.ms/vs/17/release/vc_redist.x64.exe';
+      const sys32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+      const requiredDlls = ['vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll'];
+      const presentDlls = requiredDlls.filter((dll) => fs.existsSync(path.join(sys32, dll)));
 
-    return {
-      installed,
-      version,
-      details: installed
-        ? `Already installed${version ? ` (${version})` : ''}. ${presentDlls.length}/${
-            requiredDlls.length
-          } runtime DLLs present in System32.`
-        : 'Missing Visual C++ 2015–2022 x64 runtime libraries required by PCSX2, DuckStation & Dolphin',
-      downloadUrl,
-    };
+      let regVersion: string | null = null;
+      let regInstalled = false;
+      const registryKeys = [
+        'HKLM\\SOFTWARE\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x64',
+        'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\x64',
+      ];
+
+      for (const key of registryKeys) {
+        try {
+          const { stdout } = await execFileAsync('reg', ['query', key]);
+          if (/Installed\s+REG_DWORD\s+0x1/i.test(stdout)) {
+            regInstalled = true;
+          }
+          const versionMatch = stdout.match(/Version\s+REG_SZ\s+([^\r\n]+)/i);
+          if (!regVersion && versionMatch?.[1]) {
+            regVersion = versionMatch[1].trim();
+          }
+          const buildMatch = stdout.match(/Bld\s+REG_SZ\s+([^\r\n]+)/i);
+          if (!regVersion && buildMatch?.[1]) {
+            regVersion = `v14.${buildMatch[1].trim()}`;
+          }
+          if (regInstalled && regVersion) break;
+        } catch {
+          // The key is absent when the runtime is not installed.
+        }
+      }
+
+      const installed = regInstalled || presentDlls.length >= 2;
+      const version = regVersion || (installed ? '14.x (x64)' : null);
+
+      const status: VcRedistStatus = {
+        installed,
+        version,
+        details: installed
+          ? `Already installed${version ? ` (${version})` : ''}. ${presentDlls.length}/${
+              requiredDlls.length
+            } runtime DLLs present in System32.`
+          : 'Missing Visual C++ 2015–2022 x64 runtime libraries required by PCSX2, DuckStation & Dolphin',
+        downloadUrl,
+      };
+      this.cachedVcRedist = { value: status, checkedAt: Date.now() };
+      return status;
+    })().finally(() => {
+      this.inFlightVcRedist = null;
+    });
+
+    return this.inFlightVcRedist;
   }
 
   getControllerDbStatus(): ControllerDbStatus {
     if (!fs.existsSync(this.controllerDbPath)) {
+      this.cachedControllerDb = null;
       return {
         installed: false,
         mappingCount: 0,
@@ -714,17 +738,30 @@ export class EmulatorManager {
       };
     }
     try {
+      const stat = fs.statSync(this.controllerDbPath);
+      if (
+        this.cachedControllerDb &&
+        this.cachedControllerDb.mtimeMs === stat.mtimeMs &&
+        this.cachedControllerDb.size === stat.size
+      ) {
+        return this.cachedControllerDb.value;
+      }
       const content = fs.readFileSync(this.controllerDbPath, 'utf-8');
       const mappingCount = content
         .split('\n')
         .filter((l) => l.trim() && !l.trim().startsWith('#')).length;
-      const stat = fs.statSync(this.controllerDbPath);
-      return {
+      const status: ControllerDbStatus = {
         installed: true,
         mappingCount,
         path: this.controllerDbPath,
         lastUpdated: stat.mtime.toISOString(),
       };
+      this.cachedControllerDb = {
+        mtimeMs: stat.mtimeMs,
+        size: stat.size,
+        value: status,
+      };
+      return status;
     } catch {
       return {
         installed: false,
@@ -841,7 +878,7 @@ export class EmulatorManager {
         url,
         {
           headers: {
-            'User-Agent': 'ReecesPlayer-Hub/0.1.1',
+            'User-Agent': 'ReecesPlayer-Hub/0.1.2',
             Accept: 'application/vnd.github+json, text/html, */*',
           },
         },
@@ -884,7 +921,7 @@ export class EmulatorManager {
       const lib = url.startsWith('https') ? https : http;
       const req = lib.get(
         url,
-        { headers: { 'User-Agent': 'ReecesPlayer-Hub/0.1.1' } },
+        { headers: { 'User-Agent': 'ReecesPlayer-Hub/0.1.2' } },
         (res) => {
           if (
             res.statusCode &&
@@ -959,7 +996,7 @@ export class EmulatorManager {
         url,
         {
           method: 'HEAD',
-          headers: { 'User-Agent': 'ReecesPlayer-Hub/0.1.1' },
+          headers: { 'User-Agent': 'ReecesPlayer-Hub/0.1.2' },
         },
         (res) => {
           res.resume();
@@ -2022,7 +2059,8 @@ export class EmulatorManager {
 
       const rebootRequired = result.code === 3010;
       const alreadyNewer = result.code === 1638;
-      const status = await this.checkVcRedist();
+      this.cachedVcRedist = null;
+      const status = await this.checkVcRedist(true);
 
       emit({
         target: 'vcredist',

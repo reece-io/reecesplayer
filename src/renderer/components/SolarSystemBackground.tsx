@@ -898,26 +898,39 @@ export const SolarSystemBackground: React.FC<SolarSystemBackgroundProps> = React
         }
       };
 
-      drawFrame(performance.now(), animate && !docHidden);
+      let windowFocused = typeof document === 'undefined' ? true : document.hasFocus();
+      drawFrame(performance.now(), animate && !docHidden && windowFocused);
 
-      const onVisibilityChange = () => {
+      const syncAnimation = () => {
         docHidden = document.hidden;
-        if (docHidden) {
+        if (!animate || docHidden || !windowFocused) {
           if (rafId) {
             cancelAnimationFrame(rafId);
             rafId = 0;
           }
-        } else if (animate && !rafId) {
+        } else if (!rafId) {
           lastTime = performance.now();
           rafId = requestAnimationFrame((t) => drawFrame(t, true));
         }
       };
-      document.addEventListener('visibilitychange', onVisibilityChange);
+      const onBlur = () => {
+        windowFocused = false;
+        syncAnimation();
+      };
+      const onFocus = () => {
+        windowFocused = true;
+        syncAnimation();
+      };
+      document.addEventListener('visibilitychange', syncAnimation);
+      window.addEventListener('blur', onBlur);
+      window.addEventListener('focus', onFocus);
 
       return () => {
         cancelAnimationFrame(rafId);
         window.removeEventListener('resize', resize);
-        document.removeEventListener('visibilitychange', onVisibilityChange);
+        document.removeEventListener('visibilitychange', syncAnimation);
+        window.removeEventListener('blur', onBlur);
+        window.removeEventListener('focus', onFocus);
       };
     }, [animate, glowFactor, lowSpec, particleBudget, showOrbitTrackers, systemId]);
 

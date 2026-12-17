@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  ChevronLeft,
+  ChevronRight,
   Cloud,
   CloudLightning,
   CloudRain,
@@ -10,29 +12,35 @@ import {
   Globe,
   Home,
   Joystick,
+  Keyboard,
   Maximize2,
   Minimize2,
   Minus,
   Moon,
+  MousePointer2,
   MousePointerClick,
   Settings,
   Sun,
   X,
 } from 'lucide-react';
 import {
+  ActiveInputDevice,
   ClockFormat,
   HardwareProfileId,
   HardwareTierId,
   NavTab,
   TopBarStyle,
   UserProfile,
+  WindowMode,
 } from '@shared/types';
 import { HARDWARE_PROFILES } from '@shared/defaults';
 import { WeatherData } from '../hooks/useWeather';
 import { uiAudio } from '../utils/uiAudio';
 import { AppLogo } from './AppLogo';
+import { CrossfadeIcon } from './CrossfadeIcon';
+import { MonkeyEmblem } from './MonkeyEmblem';
 import { ProfileAvatar } from './ProfileAvatar';
-import { XboxButtonGlyph } from './XboxButtonGlyph';
+import { useActiveInputDevice, XboxButtonGlyph } from './XboxButtonGlyph';
 
 export type RibbonTabId = 'home' | 'vault' | 'media' | 'stream' | 'games' | 'settings';
 
@@ -41,6 +49,9 @@ interface ConsoleTopBarProps {
   onCycleTab: (delta: number) => void;
   missingEmulatorsCount: number;
   connectedGamepad: string | null;
+  activeInputDevice?: ActiveInputDevice;
+  isFullscreen?: boolean;
+  windowMode?: WindowMode;
   virtualCursorEnabled: boolean;
   onToggleVirtualCursor: () => void;
   hardwareProfile: HardwareProfileId;
@@ -112,6 +123,9 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
   onCycleTab,
   missingEmulatorsCount,
   connectedGamepad,
+  activeInputDevice,
+  isFullscreen = false,
+  windowMode = 'fullscreen',
   virtualCursorEnabled,
   onToggleVirtualCursor,
   hardwareProfile,
@@ -127,6 +141,8 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
   onOpenHardwareSettings,
   onOpenGuideMenu,
 }) => {
+  const ctxInputDevice = useActiveInputDevice();
+  const inputDevice = activeInputDevice ?? ctxInputDevice;
   const [isMaximized, setIsMaximized] = useState(false);
   const ribbonScrollRef = useRef<HTMLDivElement | null>(null);
   const tabItemRefs = useRef<Record<string, HTMLSpanElement | null>>({});
@@ -201,11 +217,13 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
             }}
             className="console-btn px-2.5 py-1.5 bg-[#1b1b1b] hover:bg-[#262626] border border-white/[0.14] flex items-center gap-2.5 shrink-0"
           >
+            <MonkeyEmblem size={26} spinning={!reduceMotion} />
             <ProfileAvatar
               avatarId={activeProfile.avatarId}
               name={activeProfile.name}
               customAvatarPath={activeProfile.customAvatarPath}
               size="sm"
+              reduceMotion={reduceMotion}
             />
             <div className="hidden sm:flex flex-col text-left leading-tight pr-1 max-w-[130px]">
               <span className="text-xs font-bold text-white truncate">{activeProfile.name}</span>
@@ -222,9 +240,10 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
               uiAudio.playMenuOpen();
               onOpenGuideMenu();
             }}
-            className="console-btn glass-pill h-11 w-11 rounded-2xl flex items-center justify-center hover:bg-white/[0.12] shrink-0 p-1"
+            className="console-btn glass-pill h-11 px-2 rounded-2xl flex items-center gap-1.5 justify-center hover:bg-white/[0.12] shrink-0"
           >
-            <AppLogo size={34} />
+            <MonkeyEmblem size={32} spinning={!reduceMotion} />
+            <AppLogo size={24} withFrame={false} />
           </button>
         )}
       </div>
@@ -235,15 +254,19 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
           type="button"
           tabIndex={-1}
           data-bumper-button="true"
-          aria-label="Previous App (LB)"
-          title="Previous App (LB)"
+          aria-label={inputDevice === 'gamepad' ? 'Previous App (LB)' : 'Previous App ([)'}
+          title={inputDevice === 'gamepad' ? 'Previous App (LB)' : 'Previous App ([)'}
           onClick={() => {
             uiAudio.playTabSwitch();
             onCycleTab(-1);
           }}
-          className="h-10 px-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.15] active:scale-95 border border-white/[0.12] hover:border-white/30 inline-flex items-center justify-center cursor-pointer transition-transform duration-150 shrink-0"
+          className="h-10 px-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.15] active:scale-[0.97] border border-white/[0.12] hover:border-white/30 inline-flex items-center justify-center cursor-pointer transition-[transform,background-color,border-color] duration-[165ms] [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] shrink-0"
         >
-          <XboxButtonGlyph button="LB" size="sm" />
+          {inputDevice === 'mouse' ? (
+            <ChevronLeft className="h-4.5 w-4.5 text-[#F8FAFC]" />
+          ) : (
+            <XboxButtonGlyph button="LB" size="sm" device={inputDevice} />
+          )}
         </button>
 
         <div
@@ -331,15 +354,19 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
           type="button"
           tabIndex={-1}
           data-bumper-button="true"
-          aria-label="Next App (RB)"
-          title="Next App (RB)"
+          aria-label={inputDevice === 'gamepad' ? 'Next App (RB)' : 'Next App (])'}
+          title={inputDevice === 'gamepad' ? 'Next App (RB)' : 'Next App (])'}
           onClick={() => {
             uiAudio.playTabSwitch();
             onCycleTab(1);
           }}
-          className="h-10 px-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.15] active:scale-95 border border-white/[0.12] hover:border-white/30 inline-flex items-center justify-center cursor-pointer transition-transform duration-150 shrink-0"
+          className="h-10 px-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.15] active:scale-[0.97] border border-white/[0.12] hover:border-white/30 inline-flex items-center justify-center cursor-pointer transition-[transform,background-color,border-color] duration-[165ms] [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] shrink-0"
         >
-          <XboxButtonGlyph button="RB" size="sm" />
+          {inputDevice === 'mouse' ? (
+            <ChevronRight className="h-4.5 w-4.5 text-[#F8FAFC]" />
+          ) : (
+            <XboxButtonGlyph button="RB" size="sm" device={inputDevice} />
+          )}
         </button>
       </div>
 
@@ -362,7 +389,7 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
         )}
 
         {!isMinimalBar &&
-          (connectedGamepad ? (
+          (connectedGamepad && (inputDevice === 'gamepad' || virtualCursorEnabled) ? (
             <button
               type="button"
               data-nav-item
@@ -379,22 +406,36 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
                   virtualCursorEnabled ? 'bg-slate-950' : 'bg-emerald-400'
                 }`}
               />
-              {virtualCursorEnabled ? (
-                <MousePointerClick className="h-4 w-4" />
-              ) : (
-                <Gamepad2 className="h-4 w-4 text-slate-200" />
-              )}
+              <CrossfadeIcon iconKey={virtualCursorEnabled ? 'cursor' : 'pad'} reduceMotion={reduceMotion}>
+                {virtualCursorEnabled ? (
+                  <MousePointerClick className="h-4 w-4" />
+                ) : (
+                  <Gamepad2 className="h-4 w-4 text-slate-200" />
+                )}
+              </CrossfadeIcon>
               <span className="hidden xl:inline">
-                {virtualCursorEnabled ? 'Cursor Active' : 'Pad Ready'}
+                {virtualCursorEnabled ? 'Cursor Active' : 'Pad Active'}
               </span>
             </button>
           ) : (
             <div
-              className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs text-slate-300 bg-white/[0.04] border border-white/[0.07]"
-              title="Keyboard & Mouse active"
+              className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs text-slate-200 bg-white/[0.05] border border-white/[0.09]"
+              title={
+                inputDevice === 'keyboard'
+                  ? 'Keyboard navigation active'
+                  : 'Mouse pointer active'
+              }
             >
-              <Gamepad2 className="h-4 w-4 opacity-60" />
-              <span className="hidden xl:inline">KB / Mouse</span>
+              <CrossfadeIcon iconKey={inputDevice} reduceMotion={reduceMotion}>
+                {inputDevice === 'keyboard' ? (
+                  <Keyboard className="h-3.5 w-3.5 text-slate-200" />
+                ) : (
+                  <MousePointer2 className="h-3.5 w-3.5 text-slate-200" />
+                )}
+              </CrossfadeIcon>
+              <span className="hidden xl:inline font-semibold">
+                {inputDevice === 'keyboard' ? 'Keyboard' : 'Mouse'}
+              </span>
             </div>
           ))}
 
@@ -418,39 +459,41 @@ const ConsoleTopBarInner: React.FC<ConsoleTopBarProps> = ({
 
         <ConsoleClock clockFormat={clockFormat} />
 
-        <div className="flex items-center pl-1.5 border-l border-white/10 gap-1">
-          <button
-            type="button"
-            data-nav-item
-            aria-label="Minimize"
-            onClick={() => window.electronAPI?.window.minimize()}
-            className="h-10 w-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white"
-          >
-            <Minus className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            data-nav-item
-            aria-label="Maximize"
-            onClick={() => window.electronAPI?.window.maximizeToggle()}
-            className="h-10 w-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white"
-          >
-            {isMaximized ? (
-              <Minimize2 className="h-4 w-4" />
-            ) : (
-              <Maximize2 className="h-4 w-4" />
-            )}
-          </button>
-          <button
-            type="button"
-            data-nav-item
-            aria-label="Close"
-            onClick={() => window.electronAPI?.window.close()}
-            className="h-10 w-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-rose-500/80 hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        {!isFullscreen && windowMode !== 'windowed' && (
+          <div className="flex items-center pl-1.5 border-l border-white/10 gap-1">
+            <button
+              type="button"
+              data-nav-item
+              aria-label="Minimize"
+              onClick={() => window.electronAPI?.window.minimize()}
+              className="h-10 w-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              data-nav-item
+              aria-label="Maximize"
+              onClick={() => window.electronAPI?.window.maximizeToggle()}
+              className="h-10 w-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-white/10 hover:text-white"
+            >
+              {isMaximized ? (
+                <Minimize2 className="h-4 w-4" />
+              ) : (
+                <Maximize2 className="h-4 w-4" />
+              )}
+            </button>
+            <button
+              type="button"
+              data-nav-item
+              aria-label="Close"
+              onClick={() => window.electronAPI?.window.close()}
+              className="h-10 w-10 flex items-center justify-center rounded-xl text-slate-300 hover:bg-rose-500/80 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

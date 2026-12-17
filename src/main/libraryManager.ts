@@ -46,7 +46,7 @@ const LIBRETRO_SYSTEM_FOLDERS: Record<ConsolePlatform, string[]> = {
   xbox: ['Microsoft_-_Xbox'],
 };
 
-const DOWNLOAD_USER_AGENT = "ReecesPlayer-Hub/0.1.1 (Windows NT 10.0; Win64; x64)";
+const DOWNLOAD_USER_AGENT = "ReecesPlayer-Hub/0.1.2 (Windows NT 10.0; Win64; x64)";
 
 const PLATFORM_EXTENSIONS: Record<ConsolePlatform, Set<string>> = {
   ps2: new Set(['.iso', '.chd', '.bin', '.cue', '.cso', '.gz']),
@@ -71,6 +71,68 @@ const MEDIA_EXTENSIONS = new Set([
   '.m3u8',
 ]);
 const COVER_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp'];
+const COVER_EXTENSION_SET = new Set(COVER_EXTENSIONS);
+
+/**
+ * Caches image filenames inside each scanned directory and its `covers/` subfolder
+ * so scanning N ROMs inspects each directory at most once instead of 12 fs.existsSync calls per ROM.
+ */
+class CoverDirectoryLookup {
+  private dirImages = new Map<string, Map<string, string>>();
+
+  private getDirectoryImages(dirPath: string): Map<string, string> {
+    const key = path.resolve(dirPath).toLowerCase();
+    const cached = this.dirImages.get(key);
+    if (cached) return cached;
+
+    const map = new Map<string, string>();
+    try {
+      const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isFile()) continue;
+        const ext = path.extname(entry.name).toLowerCase();
+        if (!COVER_EXTENSION_SET.has(ext)) continue;
+        map.set(entry.name.toLowerCase(), path.join(dirPath, entry.name));
+      }
+    } catch {
+      // Directory unreadable or absent
+    }
+    this.dirImages.set(key, map);
+    return map;
+  }
+
+  findForRom(filePath: string): string | null {
+    const dir = path.dirname(filePath);
+    const baseLower = path.basename(filePath, path.extname(filePath)).toLowerCase();
+    const rootImages = this.getDirectoryImages(dir);
+    for (const ext of COVER_EXTENSIONS) {
+      const hit = rootImages.get(`${baseLower}${ext}`);
+      if (hit) return hit;
+    }
+
+    const subCovers = this.getDirectoryImages(path.join(dir, 'covers'));
+    for (const ext of COVER_EXTENSIONS) {
+      const hit = subCovers.get(`${baseLower}${ext}`);
+      if (hit) return hit;
+    }
+
+    for (const ext of COVER_EXTENSIONS) {
+      const hit = rootImages.get(`cover${ext}`);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  findExistingByGameId(coversDir: string, gameId: string): string | null {
+    const cachedCovers = this.getDirectoryImages(coversDir);
+    const idLower = gameId.toLowerCase();
+    for (const ext of COVER_EXTENSIONS) {
+      const hit = cachedCovers.get(`${idLower}${ext}`);
+      if (hit) return hit;
+    }
+    return null;
+  }
+}
 
 function hashId(input: string): string {
   return crypto.createHash('sha1').update(input.toLowerCase()).digest('hex').slice(0, 14);
@@ -86,22 +148,46 @@ function cleanTitle(fileName: string): string {
     .trim() || base;
 }
 
-function findLocalCover(filePath: string): string | null {
-  const dir = path.dirname(filePath);
-  const base = path.basename(filePath, path.extname(filePath));
-
-  const candidates = [
-    ...COVER_EXTENSIONS.map((ext) => path.join(dir, `${base}${ext}`)),
-    ...COVER_EXTENSIONS.map((ext) => path.join(dir, 'covers', `${base}${ext}`)),
-    ...COVER_EXTENSIONS.map((ext) => path.join(dir, `cover${ext}`)),
-  ];
-
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
-      return candidate;
+function gamesEqual(a: GameRom[], b: GameRom[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      x.id !== y.id ||
+      x.title !== y.title ||
+      x.platform !== y.platform ||
+      x.filePath !== y.filePath ||
+      x.sizeBytes !== y.sizeBytes ||
+      x.coverPath !== y.coverPath ||
+      x.lastPlayed !== y.lastPlayed ||
+      x.playCount !== y.playCount ||
+      x.playTimeMinutes !== y.playTimeMinutes
+    ) {
+      return false;
     }
   }
-  return null;
+  return true;
+}
+
+function mediaEqual(a: MediaFile[], b: MediaFile[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      x.id !== y.id ||
+      x.title !== y.title ||
+      x.filePath !== y.filePath ||
+      x.sizeBytes !== y.sizeBytes ||
+      x.lastWatched !== y.lastWatched ||
+      x.resumePositionSeconds !== y.resumePositionSeconds ||
+      x.durationSeconds !== y.durationSeconds
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function walkFiles(dir: string, allowedExts: Set<string>, depth = 0): string[] {
@@ -227,16 +313,17 @@ export class LibraryManager {
 
   scanRoms(targetPlatform?: ConsolePlatform): GameRom[] {
     const settings = this.configStore.getSettings();
-    const existingByPath = new Map(
-      this.configStore.getGames().map((g) => [g.filePath.toLowerCase(), g])
-    );
+    const currentGames = this.configStore.getGames();
+    const existingByPath = new Map(currentGames.map((g) => [g.filePath.toLowerCase(), g]));
+    const coverLookup = new CoverDirectoryLookup();
+    const appCoversDir = this.configStore.getCoversDir();
 
     const platforms: ConsolePlatform[] = targetPlatform
       ? [targetPlatform]
       : ['ps2', 'ps1', 'gamecube', 'atari', 'xbox'];
 
     const untouchedGames = targetPlatform
-      ? this.configStore.getGames().filter((g) => g.platform !== targetPlatform)
+      ? currentGames.filter((g) => g.platform !== targetPlatform)
       : [];
 
     const scanned: GameRom[] = [];
@@ -276,17 +363,20 @@ export class LibraryManager {
         }
 
         const prev = existingByPath.get(filePath.toLowerCase());
+        const romId = prev?.id ?? hashId(`${platform}:${filePath}`);
         const preservedCachedCover =
-          prev?.coverPath && fs.existsSync(prev.coverPath) ? prev.coverPath : null;
+          prev?.coverPath && fs.existsSync(prev.coverPath)
+            ? prev.coverPath
+            : coverLookup.findExistingByGameId(appCoversDir, romId);
         scanned.push({
-          id: prev?.id ?? hashId(`${platform}:${filePath}`),
+          id: romId,
           title: cleanTitle(path.basename(filePath)),
           platform,
           filePath,
           fileName: path.basename(filePath),
           extension: ext,
           sizeBytes,
-          coverPath: findLocalCover(filePath) ?? preservedCachedCover,
+          coverPath: coverLookup.findForRom(filePath) ?? preservedCachedCover,
           lastPlayed: prev?.lastPlayed ?? null,
           playCount: prev?.playCount ?? 0,
           playTimeMinutes: prev?.playTimeMinutes ?? 0,
@@ -297,7 +387,9 @@ export class LibraryManager {
     const merged = [...untouchedGames, ...scanned].sort((a, b) =>
       a.title.localeCompare(b.title)
     );
-    this.configStore.setGames(merged);
+    if (!gamesEqual(currentGames, merged)) {
+      this.configStore.setGames(merged);
+    }
     return merged;
   }
 
@@ -365,7 +457,10 @@ export class LibraryManager {
       }
     }
 
-    this.configStore.setMedia(results);
+    const currentMedia = this.configStore.getMedia();
+    if (!mediaEqual(currentMedia, results)) {
+      this.configStore.setMedia(results);
+    }
     return results;
   }
 
@@ -992,6 +1087,7 @@ foreach ($h in $handles) {
     }
 
     const coversDir = this.configStore.getCoversDir();
+    const coverLookup = new CoverDirectoryLookup();
     let updatedCount = 0;
 
     for (let i = 0; i < games.length; i++) {
@@ -1008,6 +1104,17 @@ foreach ($h in $handles) {
       // Keep existing verified local or previously fetched box art intact
       if (game.coverPath && fs.existsSync(game.coverPath)) {
         authorizeSessionFile(game.coverPath);
+        continue;
+      }
+
+      // Check local cover next to ROM or cached cover under coversDir before hitting network
+      const cachedDiskCover =
+        coverLookup.findForRom(game.filePath) ??
+        coverLookup.findExistingByGameId(coversDir, game.id);
+      if (cachedDiskCover) {
+        authorizeSessionFile(cachedDiskCover);
+        games[i] = { ...game, coverPath: cachedDiskCover };
+        updatedCount += 1;
         continue;
       }
 
@@ -1055,6 +1162,11 @@ foreach ($h in $handles) {
       if (savedCoverPath) {
         games[i] = { ...game, coverPath: savedCoverPath };
         updatedCount += 1;
+      }
+
+      // Yield cleanly between titles so UI IPC remains responsive on low-core CPUs
+      if (i + 1 < games.length) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
       }
     }
 

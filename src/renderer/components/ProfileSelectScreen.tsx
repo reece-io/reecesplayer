@@ -4,6 +4,7 @@ import { Check, Image, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import { ProfileAvatarId, ProfilesSnapshot, UserProfile } from '@shared/types';
 import { uiAudio } from '../utils/uiAudio';
 import { AppLogo } from './AppLogo';
+import { HoldConfirmButton } from './HoldConfirmButton';
 import { PROFILE_AVATARS, ProfileAvatar } from './ProfileAvatar';
 import { XboxButtonGlyph } from './XboxButtonGlyph';
 
@@ -47,16 +48,11 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
   const [editingProfile, setEditingProfile] = useState<UserProfile | null>(null);
   const [editName, setEditName] = useState('');
   const [editAvatar, setEditAvatar] = useState<ProfileAvatarId>('nebula-prism');
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!visible || !registerBackHandler) return;
     registerBackHandler(() => {
-      if (confirmDeleteId) {
-        setConfirmDeleteId(null);
-        return true;
-      }
       if (creating) {
         setCreating(false);
         return true;
@@ -72,7 +68,7 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
       return false;
     });
     return () => registerBackHandler(null);
-  }, [confirmDeleteId, creating, editingProfile, manageMode, registerBackHandler, visible]);
+  }, [creating, editingProfile, manageMode, registerBackHandler, visible]);
 
   if (!visible) return null;
 
@@ -82,7 +78,6 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
   const openEditor = (p: UserProfile) => {
     uiAudio.playConfirm();
     setCreating(false);
-    setConfirmDeleteId(null);
     setEditingProfile(p);
     setEditName(p.name);
     setEditAvatar(p.avatarId);
@@ -127,18 +122,25 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
     if (busy) return;
     setBusy(true);
     try {
-      uiAudio.playBack();
       await onDeleteProfile(profileId);
-      setConfirmDeleteId(null);
       setEditingProfile(null);
     } finally {
       setBusy(false);
     }
   };
 
+  const menuKey = creating
+    ? 'profile:create'
+    : editingProfile
+    ? `profile:edit:${editingProfile.id}`
+    : manageMode
+    ? 'profile:manage'
+    : 'profile:select';
+
   return (
     <motion.div
       data-nav-overlay="true"
+      data-nav-menu-key={menuKey}
       role="dialog"
       aria-label="Choose Profile"
       initial={reduceMotion ? false : { opacity: 0 }}
@@ -179,7 +181,6 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
               onClick={() => {
                 uiAudio.playTabSwitch();
                 setManageMode((v) => !v);
-                setConfirmDeleteId(null);
               }}
               className={`console-btn px-4 py-2.5 rounded-2xl text-xs lg:text-sm font-bold border flex items-center gap-2 ${
                 manageMode
@@ -215,6 +216,7 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
           <form
             onSubmit={handleSaveCreate}
             data-nav-sequential="true"
+            data-nav-menu-body="true"
             className="glass-panel glass-overlay-surface w-full max-w-xl p-7 space-y-6 border border-white/18"
           >
             <div className="flex items-center justify-between gap-3">
@@ -225,6 +227,7 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
               <button
                 type="button"
                 data-nav-item
+                data-nav-close="true"
                 onClick={() => {
                   uiAudio.playBack();
                   setCreating(false);
@@ -237,7 +240,13 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
             </div>
 
             <div className="flex flex-col sm:flex-row items-center gap-5">
-              <ProfileAvatar avatarId={newAvatar} name={newName || 'New'} size="lg" />
+              <ProfileAvatar
+                avatarId={newAvatar}
+                name={newName || 'New'}
+                size="lg"
+                animated={true}
+                reduceMotion={reduceMotion}
+              />
               <div className="flex-1 w-full space-y-2">
                 <label className="text-xs font-mono uppercase tracking-wider text-slate-400">
                   Profile Name
@@ -284,7 +293,12 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
                         avatarId={av.id}
                         name={newName || av.label}
                         size="sm"
+                        animated={selected}
+                        reduceMotion={reduceMotion}
                       />
+                      <span className="text-[10px] font-semibold text-slate-300 truncate max-w-full">
+                        {av.characterName}
+                      </span>
                     </button>
                   );
                 })}
@@ -318,6 +332,7 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
           <form
             onSubmit={handleSaveEdit}
             data-nav-sequential="true"
+            data-nav-menu-body="true"
             className="glass-panel glass-overlay-surface w-full max-w-xl p-7 space-y-6 border border-white/18"
           >
             <div className="flex items-center justify-between gap-3">
@@ -325,10 +340,10 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
               <button
                 type="button"
                 data-nav-item
+                data-nav-close="true"
                 onClick={() => {
                   uiAudio.playBack();
                   setEditingProfile(null);
-                  setConfirmDeleteId(null);
                 }}
                 aria-label="Close Edit Profile"
                 className="console-btn glass-pill h-10 w-10 rounded-xl flex items-center justify-center text-slate-200"
@@ -346,6 +361,8 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
                   editingProfile.customAvatarPath
                 }
                 size="lg"
+                animated={true}
+                reduceMotion={reduceMotion}
               />
               <div className="flex-1 w-full space-y-2.5">
                 <label className="text-xs font-mono uppercase tracking-wider text-slate-400">
@@ -416,7 +433,12 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
                         avatarId={av.id}
                         name={editName || av.label}
                         size="sm"
+                        animated={selected}
+                        reduceMotion={reduceMotion}
                       />
+                      <span className="text-[10px] font-semibold text-slate-300 truncate max-w-full">
+                        {av.characterName}
+                      </span>
                     </button>
                   );
                 })}
@@ -425,41 +447,16 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
               {profiles.length > 1 ? (
-                confirmDeleteId === editingProfile.id ? (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      data-nav-item
-                      disabled={busy}
-                      onClick={() => void handleConfirmDelete(editingProfile.id)}
-                      className="console-btn px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold flex items-center gap-1.5"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>Confirm Delete</span>
-                    </button>
-                    <button
-                      type="button"
-                      data-nav-item
-                      onClick={() => setConfirmDeleteId(null)}
-                      className="console-btn glass-pill px-3.5 py-2 rounded-xl text-xs font-bold text-slate-200"
-                    >
-                      Keep
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    data-nav-item
-                    onClick={() => {
-                      uiAudio.playBack();
-                      setConfirmDeleteId(editingProfile.id);
-                    }}
-                    className="console-btn px-4 py-2 rounded-xl bg-rose-500/15 border border-rose-400/35 text-rose-200 text-xs font-bold flex items-center gap-1.5"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>Delete Profile</span>
-                  </button>
-                )
+                <HoldConfirmButton
+                  label="Delete Profile"
+                  holdLabel="Hold to Delete Profile"
+                  variant="danger"
+                  compact
+                  disabled={busy}
+                  reduceMotion={reduceMotion}
+                  icon={<Trash2 className="h-3.5 w-3.5" />}
+                  onConfirm={() => handleConfirmDelete(editingProfile.id)}
+                />
               ) : (
                 <span className="text-xs text-slate-500">At least 1 profile required</span>
               )}
@@ -501,7 +498,10 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
               </p>
             </div>
 
-            <div className="flex flex-wrap items-stretch justify-center gap-6 lg:gap-8 w-full">
+            <div
+              data-nav-menu-body="true"
+              className="flex flex-wrap items-stretch justify-center gap-6 lg:gap-8 w-full"
+            >
               {profiles.map((profile, idx) => {
                 const isLastActive = profile.id === profilesState.activeProfileId;
                 return (
@@ -509,6 +509,7 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
                     key={profile.id}
                     type="button"
                     data-nav-item
+                    data-nav-initial={idx === 0 ? 'true' : undefined}
                     initial={
                       reduceMotion
                         ? false
@@ -528,7 +529,7 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
                         void onSelectProfile(profile);
                       }
                     }}
-                    className="console-tile console-btn group glass-panel w-52 sm:w-56 p-6 rounded-[28px] border border-white/14 hover:border-white/40 flex flex-col items-center gap-4 text-center"
+                    className="profile-card-trigger console-tile console-btn group glass-panel w-52 sm:w-56 p-6 rounded-[28px] border border-white/14 hover:border-white/40 flex flex-col items-center gap-4 text-center"
                   >
                     <div className="relative">
                       <ProfileAvatar
@@ -536,6 +537,8 @@ export const ProfileSelectScreen: React.FC<ProfileSelectScreenProps> = ({
                         name={profile.name}
                         customAvatarPath={profile.customAvatarPath}
                         size="xl"
+                        animated={manageMode || isLastActive ? true : 'focus-only'}
+                        reduceMotion={reduceMotion}
                       />
                       {manageMode && (
                         <span className="absolute inset-0 rounded-[32px] bg-black/55 flex items-center justify-center">

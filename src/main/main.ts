@@ -10,8 +10,10 @@ import {
   net,
   powerSaveBlocker,
   protocol,
+  screen,
   session,
   shell,
+  webContents,
 } from 'electron';
 import { pathToFileURL } from 'url';
 import { ConfigStore, getAppRootDir } from './configStore';
@@ -20,13 +22,16 @@ import { SystemMonitor } from './systemMonitor';
 import { EmulatorManager } from './emulatorManager';
 import { LibraryManager } from './libraryManager';
 import { MediaEngine } from './mediaEngine';
+import { GitUpdater } from './gitUpdater';
 import { authorizeSessionFile, resolveAuthorizedMediaPath } from './pathSecurity';
 import {
   AppSettings,
   ConsolePlatform,
   MediaRuntimeId,
+  NavTab,
   ProfileAvatarId,
   StreamBookmark,
+  WindowMode,
   XboxSystemFileKind,
 } from '../shared/types';
 
@@ -154,8 +159,63 @@ function isSafeHttpUrl(rawUrl: string): boolean {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let currentWindowHasFrame = false;
+let currentWindowMode: WindowMode = 'fullscreen';
+let pendingResumeState: { activeTab?: NavTab; guideMenuOpen?: boolean } | null = null;
+let virtualCursorActive = false;
+let physicalMouseMonitor: NodeJS.Timeout | null = null;
+let lastObservedScreenPt: { x: number; y: number } | null = null;
+const insertedWebviewCursorCss = new Map<number, string>();
 let telemetryTimer: NodeJS.Timeout | null = null;
+let telemetrySubscriberCount = 0;
+let telemetryPollInFlight = false;
 let displaySleepBlockerId: number | null = null;
+
+function stopTelemetryLoop(): void {
+  if (telemetryTimer) {
+    clearTimeout(telemetryTimer);
+    telemetryTimer = null;
+  }
+}
+
+function shouldPollTelemetry(): boolean {
+  if (telemetrySubscriberCount <= 0) return false;
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  if (!mainWindow.isVisible() || mainWindow.isMinimized() || !mainWindow.isFocused()) return false;
+  return true;
+}
+
+function scheduleNextTelemetryPoll(immediate = false): void {
+  stopTelemetryLoop();
+  if (!shouldPollTelemetry()) return;
+
+  const intervalMs = immediate
+    ? 250
+    : systemMonitor.getRecommendedTelemetryIntervalMs(configStore.getEffectiveHardwareTier());
+
+  telemetryTimer = setTimeout(async () => {
+    telemetryTimer = null;
+    if (!shouldPollTelemetry() || telemetryPollInFlight) {
+      if (shouldPollTelemetry()) scheduleNextTelemetryPoll(false);
+      return;
+    }
+
+    telemetryPollInFlight = true;
+    try {
+      const stats = await systemMonitor.getTelemetry();
+      if (mainWindow && !mainWindow.isDestroyed() && telemetrySubscriberCount > 0) {
+        mainWindow.webContents.send('system:telemetry', stats);
+      }
+    } catch {
+      // ignore transient telemetry failure
+    } finally {
+      telemetryPollInFlight = false;
+      if (shouldPollTelemetry()) {
+        scheduleNextTelemetryPoll(false);
+      }
+    }
+  }, intervalMs);
+}
 let adBlockEnabled = true;
 let blockedAdsCount = 0;
 const configuredPartitions = new Set<string>();
@@ -235,6 +295,7 @@ const systemMonitor = new SystemMonitor();
 const emulatorManager = new EmulatorManager(configStore);
 const mediaEngine = new MediaEngine(emulatorManager, configStore);
 const libraryManager = new LibraryManager(configStore, emulatorManager);
+const gitUpdater = new GitUpdater(configStore);
 
 function getMimeType(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
@@ -424,22 +485,125 @@ function resolveAppIconPath(): string | undefined {
   return candidates.find((p) => fs.existsSync(p));
 }
 
-function createMainWindow(): void {
+function resolveConfiguredWindowMode(): WindowMode {
+  const fs = configStore.getSettings().fullscreenSettings;
+  if (fs?.windowMode === 'windowed' || fs?.windowMode === 'borderless' || fs?.windowMode === 'fullscreen') {
+    return fs.windowMode;
+  }
+  return fs?.launchInFullscreen === false ? 'borderless' : 'fullscreen';
+}
+
+function applyNonExclusiveWindowGeometry(win: BrowserWindow, mode: Exclude<WindowMode, 'fullscreen'>): void {
+  if (win.isDestroyed()) return;
+  if (win.isFullScreen()) {
+    win.setFullScreen(false);
+  }
+  win.setResizable(true);
+  if (mode === 'borderless') {
+    if (win.isMaximized()) {
+      win.unmaximize();
+    }
+    const display = screen.getDisplayMatching(win.getBounds());
+    win.setBounds(display.bounds);
+  } else {
+    if (win.isMaximized()) {
+      win.unmaximize();
+    }
+    win.setSize(1440, 900);
+    win.center();
+  }
+}
+
+async function syncWebviewCursorCss(wc: Electron.WebContents, hideCursor: boolean): Promise<void> {
+  if (wc.isDestroyed()) return;
+  const id = wc.id;
+  if (hideCursor) {
+    if (insertedWebviewCursorCss.has(id)) return;
+    try {
+      const key = await wc.insertCSS('html, body, *, *::before, *::after { cursor: none !important; }');
+      if (!wc.isDestroyed() && virtualCursorActive) {
+        insertedWebviewCursorCss.set(id, key);
+      } else if (!wc.isDestroyed()) {
+        await wc.removeInsertedCSS(key).catch(() => undefined);
+      }
+    } catch {
+      // Ignore transient navigation/destruction errors
+    }
+  } else {
+    const key = insertedWebviewCursorCss.get(id);
+    if (!key) return;
+    insertedWebviewCursorCss.delete(id);
+    try {
+      await wc.removeInsertedCSS(key);
+    } catch {
+      // Ignore already-navigated guest frames
+    }
+  }
+}
+
+function setGlobalVirtualCursorActive(active: boolean): void {
+  const next = Boolean(active);
+  virtualCursorActive = next;
+
+  for (const wc of webContents.getAllWebContents()) {
+    if (wc.getType() === 'webview') {
+      void syncWebviewCursorCss(wc, next);
+    }
+  }
+
+  if (next) {
+    lastObservedScreenPt = screen.getCursorScreenPoint();
+    if (!physicalMouseMonitor) {
+      physicalMouseMonitor = setInterval(() => {
+        if (!virtualCursorActive || !mainWindow || mainWindow.isDestroyed()) return;
+        if (!mainWindow.isFocused()) return;
+        const pt = screen.getCursorScreenPoint();
+        if (lastObservedScreenPt) {
+          const moved = Math.hypot(pt.x - lastObservedScreenPt.x, pt.y - lastObservedScreenPt.y);
+          if (moved >= 4) {
+            const cb = mainWindow.getContentBounds();
+            const relX = pt.x - cb.x;
+            const relY = pt.y - cb.y;
+            if (relX >= 0 && relY >= 0 && relX <= cb.width && relY <= cb.height) {
+              mainWindow.webContents.send('window:physicalMouseActivity', {
+                x: Math.round(relX),
+                y: Math.round(relY),
+              });
+            }
+            lastObservedScreenPt = pt;
+          }
+        } else {
+          lastObservedScreenPt = pt;
+        }
+      }, 75);
+    }
+  } else {
+    lastObservedScreenPt = null;
+    if (physicalMouseMonitor) {
+      clearInterval(physicalMouseMonitor);
+      physicalMouseMonitor = null;
+    }
+  }
+}
+
+function buildMainWindow(mode: WindowMode, existingWindow?: BrowserWindow | null): BrowserWindow {
   const isWin11 =
     process.platform === 'win32' && parseInt(os.release().split('.')[2] || '0', 10) >= 22000;
   const windowIcon = resolveAppIconPath();
+  const useNativeFrame = mode === 'windowed';
 
-  mainWindow = new BrowserWindow({
+  const win = new BrowserWindow({
     width: 1440,
     height: 900,
     minWidth: 1120,
     minHeight: 700,
     icon: windowIcon,
-    frame: false,
+    frame: useNativeFrame,
+    resizable: true,
     show: false,
-    backgroundColor: '#00000000',
+    backgroundColor: useNativeFrame ? '#07090e' : '#00000000',
     backgroundMaterial: isWin11 ? 'mica' : 'acrylic',
-    titleBarStyle: 'hidden',
+    titleBarStyle: useNativeFrame ? 'default' : 'hidden',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -451,57 +615,87 @@ function createMainWindow(): void {
 
   if (process.platform === 'win32') {
     try {
-      mainWindow.setBackgroundMaterial(isWin11 ? 'mica' : 'acrylic');
+      win.setBackgroundMaterial(isWin11 ? 'mica' : 'acrylic');
     } catch {
       try {
-        mainWindow.setBackgroundMaterial('acrylic');
+        win.setBackgroundMaterial('acrylic');
       } catch {
         // CSS backdrop handles older builds
       }
     }
   }
 
-  mainWindow.on('maximize', () => {
-    mainWindow?.webContents.send('window:maximized', true);
+  win.on('maximize', () => {
+    win.webContents.send('window:maximized', true);
   });
-  mainWindow.on('unmaximize', () => {
-    mainWindow?.webContents.send('window:maximized', false);
+  win.on('unmaximize', () => {
+    win.webContents.send('window:maximized', false);
   });
 
-  mainWindow.on('enter-full-screen', () => {
-    syncFullscreenPowerSave();
-    mainWindow?.webContents.send('window:fullscreen', true);
+  win.on('minimize', () => {
+    stopTelemetryLoop();
   });
-  mainWindow.on('leave-full-screen', () => {
+  win.on('hide', () => {
+    stopTelemetryLoop();
+  });
+  win.on('blur', () => {
+    stopTelemetryLoop();
+  });
+  win.on('restore', () => {
+    scheduleNextTelemetryPoll(true);
+  });
+  win.on('show', () => {
+    scheduleNextTelemetryPoll(true);
+  });
+  win.on('focus', () => {
+    scheduleNextTelemetryPoll(true);
+  });
+
+  win.on('enter-full-screen', () => {
     syncFullscreenPowerSave();
-    mainWindow?.webContents.send('window:fullscreen', false);
+    win.webContents.send('window:fullscreen', true);
+  });
+  win.on('leave-full-screen', () => {
+    syncFullscreenPowerSave();
+    win.webContents.send('window:fullscreen', false);
   });
 
   // Intercept F11 at window level so explicit fullscreen toggle remains reliable
   // (Escape / B back navigation must never cancel OS-level Fullscreen Mode)
-  mainWindow.webContents.on('before-input-event', (event, input) => {
+  win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
     if (input.key === 'F11') {
       event.preventDefault();
-      if (mainWindow) {
-        const next = !mainWindow.isFullScreen();
-        mainWindow.setFullScreen(next);
-      }
+      const next = !win.isFullScreen();
+      win.setFullScreen(next);
     }
   });
 
-  mainWindow.once('ready-to-show', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    mainWindow.show();
-    if (configStore.getSettings().fullscreenSettings?.launchInFullscreen) {
-      mainWindow.setFullScreen(true);
-      syncFullscreenPowerSave();
+  win.once('ready-to-show', () => {
+    if (win.isDestroyed()) return;
+    currentWindowHasFrame = useNativeFrame;
+    currentWindowMode = mode;
+    if (mode === 'fullscreen') {
+      win.show();
+      win.setFullScreen(true);
+    } else {
+      applyNonExclusiveWindowGeometry(win, mode);
+      win.show();
     }
+    win.focus();
+    syncFullscreenPowerSave();
+
+    if (existingWindow && !existingWindow.isDestroyed()) {
+      mainWindow = win;
+      existingWindow.destroy();
+    }
+    win.webContents.send('window:modeChanged', mode);
+    win.webContents.send('window:fullscreen', win.isFullScreen());
   });
 
   // Strictly lock main window top-level navigation and deny all popups from the app shell
-  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event, targetUrl) => {
     const allowedDev =
       process.env.NODE_ENV === 'development' && targetUrl.startsWith('http://localhost:5173');
     const distFileUrl = pathToFileURL(path.join(__dirname, '../../dist/index.html')).toString();
@@ -512,10 +706,60 @@ function createMainWindow(): void {
   });
 
   if (process.env.NODE_ENV === 'development') {
-    mainWindow.loadURL('http://localhost:5173');
+    win.loadURL('http://localhost:5173');
   } else {
-    mainWindow.loadFile(path.join(__dirname, '../../dist/index.html'));
+    win.loadFile(path.join(__dirname, '../../dist/index.html'));
   }
+
+  return win;
+}
+
+function createMainWindow(): void {
+  const initialMode = resolveConfiguredWindowMode();
+  currentWindowMode = initialMode;
+  currentWindowHasFrame = initialMode === 'windowed';
+  mainWindow = buildMainWindow(initialMode);
+}
+
+function applyWindowMode(
+  nextMode: WindowMode,
+  resumeContext?: { activeTab?: NavTab; guideMenuOpen?: boolean }
+): WindowMode {
+  const validMode: WindowMode =
+    nextMode === 'windowed' || nextMode === 'borderless' || nextMode === 'fullscreen'
+      ? nextMode
+      : 'fullscreen';
+  const prevSettings = configStore.getSettings().fullscreenSettings;
+  configStore.updateSettings({
+    fullscreenSettings: {
+      ...prevSettings,
+      windowMode: validMode,
+      launchInFullscreen: validMode === 'fullscreen',
+    },
+  });
+  currentWindowMode = validMode;
+
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return validMode;
+  }
+
+  const needsNativeFrame = validMode === 'windowed';
+  if (needsNativeFrame !== currentWindowHasFrame) {
+    pendingResumeState = resumeContext ?? { activeTab: 'settings' };
+    const oldWin = mainWindow;
+    mainWindow = buildMainWindow(validMode, oldWin);
+    return validMode;
+  }
+
+  if (validMode === 'fullscreen') {
+    mainWindow.setFullScreen(true);
+  } else {
+    applyNonExclusiveWindowGeometry(mainWindow, validMode);
+  }
+  syncFullscreenPowerSave();
+  mainWindow.webContents.send('window:modeChanged', validMode);
+  mainWindow.webContents.send('window:fullscreen', mainWindow.isFullScreen());
+  return validMode;
 }
 
 function registerIpcHandlers(): void {
@@ -549,7 +793,23 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle('window:setFullscreen', (_event, flag: boolean) => {
     if (!mainWindow) return false;
-    mainWindow.setFullScreen(flag);
+    const nextFlag = Boolean(flag);
+    mainWindow.setFullScreen(nextFlag);
+    if (!nextFlag && !currentWindowHasFrame) {
+      // When leaving exclusive fullscreen in a frameless shell, size to a clean centered desktop window
+      // unless explicitly kept in full-screen borderless mode.
+      const disp = screen.getDisplayMatching(mainWindow.getBounds());
+      const curBounds = mainWindow.getBounds();
+      if (
+        curBounds.width >= disp.bounds.width &&
+        curBounds.height >= disp.bounds.height &&
+        currentWindowMode !== 'borderless'
+      ) {
+        mainWindow.setSize(1360, 820);
+        mainWindow.center();
+      }
+    }
+    syncFullscreenPowerSave();
     return mainWindow.isFullScreen();
   });
 
@@ -557,12 +817,66 @@ function registerIpcHandlers(): void {
     if (!mainWindow) return false;
     const next = !mainWindow.isFullScreen();
     mainWindow.setFullScreen(next);
+    if (!next && !currentWindowHasFrame && currentWindowMode !== 'borderless') {
+      mainWindow.setSize(1360, 820);
+      mainWindow.center();
+    }
+    syncFullscreenPowerSave();
     return mainWindow.isFullScreen();
   });
 
-  // System telemetry
+  ipcMain.handle('window:getWindowMode', () => {
+    return currentWindowMode;
+  });
+
+  ipcMain.handle(
+    'window:setWindowMode',
+    (
+      _event,
+      mode: WindowMode,
+      resumeContext?: { activeTab?: NavTab; guideMenuOpen?: boolean }
+    ) => {
+      return applyWindowMode(mode, resumeContext);
+    }
+  );
+
+  ipcMain.handle('window:consumeResumeState', () => {
+    const state = pendingResumeState;
+    pendingResumeState = null;
+    return state;
+  });
+
+  ipcMain.handle('window:getCursorPosition', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      return { x: 640, y: 400, inside: false };
+    }
+    const pt = screen.getCursorScreenPoint();
+    const cb = mainWindow.getContentBounds();
+    const relX = pt.x - cb.x;
+    const relY = pt.y - cb.y;
+    const inside = relX >= 0 && relY >= 0 && relX <= cb.width && relY <= cb.height;
+    return {
+      x: Math.max(6, Math.min(cb.width - 6, Math.round(relX))),
+      y: Math.max(6, Math.min(cb.height - 6, Math.round(relY))),
+      inside,
+    };
+  });
+
+  ipcMain.handle('window:setVirtualCursorActive', (_event, active: boolean) => {
+    setGlobalVirtualCursorActive(active);
+  });
+
+  // System telemetry (adaptive polling only while visible/focused & subscribed)
   ipcMain.handle('system:getTelemetry', async () => {
     return systemMonitor.getTelemetry();
+  });
+  ipcMain.on('system:setTelemetrySubscribers', (_event, count: number) => {
+    telemetrySubscriberCount = typeof count === 'number' && count > 0 ? Math.floor(count) : 0;
+    if (telemetrySubscriberCount > 0) {
+      scheduleNextTelemetryPoll(false);
+    } else {
+      stopTelemetryLoop();
+    }
   });
 
   // Emulator & Runtime Manager
@@ -894,6 +1208,9 @@ function registerIpcHandlers(): void {
     const updated = configStore.updateSettings(partial);
     adBlockEnabled = updated.adBlockEnabled;
 
+    if (partial.hardwareProfile !== undefined) {
+      scheduleNextTelemetryPoll(false);
+    }
     if (partial.ps1BiosDir !== undefined) {
       try {
         emulatorManager.configureEmulatorBios('ps1', true);
@@ -1112,6 +1429,41 @@ function registerIpcHandlers(): void {
     }
     return profiles;
   });
+
+  // Self-Update from Local Git Repository
+  ipcMain.handle('gitUpdate:getStatus', async (_event, repoPath?: string) => {
+    const safePath = typeof repoPath === 'string' && repoPath.trim() ? repoPath.trim() : undefined;
+    return gitUpdater.getStatus(safePath);
+  });
+
+  ipcMain.handle('gitUpdate:checkForUpdates', async (_event, repoPath?: string) => {
+    const safePath = typeof repoPath === 'string' && repoPath.trim() ? repoPath.trim() : undefined;
+    return gitUpdater.checkForUpdates(safePath, (progress) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('gitUpdate:progress', progress);
+      }
+    });
+  });
+
+  ipcMain.handle(
+    'gitUpdate:pullAndBuild',
+    async (
+      _event,
+      repoPath?: string,
+      options?: { installDeps?: boolean; rebuild?: boolean; relaunch?: boolean }
+    ) => {
+      const safePath = typeof repoPath === 'string' && repoPath.trim() ? repoPath.trim() : undefined;
+      return gitUpdater.pullAndBuild(safePath, options, (progress) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('gitUpdate:progress', progress);
+        }
+      });
+    }
+  );
+
+  ipcMain.handle('gitUpdate:selectRepoFolder', async () => {
+    return gitUpdater.selectRepoFolder(mainWindow);
+  });
 }
 
 app.on('web-contents-created', (_event, contents) => {
@@ -1184,12 +1536,25 @@ app.on('web-contents-created', (_event, contents) => {
       }
     });
 
+    // Sync Virtual Cursor native-cursor suppression inside <webview> pages
+    contents.on('dom-ready', () => {
+      if (virtualCursorActive) {
+        void syncWebviewCursorCss(contents, true);
+      }
+    });
+    contents.on('destroyed', () => {
+      insertedWebviewCursorCss.delete(contents.id);
+    });
+
     // Sync HTML5 video fullscreen requests inside <webview> with Electron window fullscreen
+    // Never pull the main app out of OS Fullscreen if the user's configured mode is Fullscreen.
     contents.on('enter-html-full-screen', () => {
-      mainWindow?.setFullScreen(true);
+      if (mainWindow && !mainWindow.isFullScreen()) {
+        mainWindow.setFullScreen(true);
+      }
     });
     contents.on('leave-html-full-screen', () => {
-      if (mainWindow?.isFullScreen()) {
+      if (mainWindow?.isFullScreen() && currentWindowMode !== 'fullscreen') {
         mainWindow.setFullScreen(false);
       }
     });
@@ -1230,13 +1595,7 @@ app.whenReady().then(async () => {
     configStore.setDetectedHardwareTier(hwReport.recommendedTier);
   }
   createMainWindow();
-
-  telemetryTimer = setInterval(async () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      const stats = await systemMonitor.getTelemetry();
-      mainWindow.webContents.send('system:telemetry', stats);
-    }
-  }, 2000);
+  scheduleNextTelemetryPoll(false);
 });
 
 app.on('will-quit', () => {
@@ -1249,6 +1608,7 @@ app.on('will-quit', () => {
 });
 
 app.on('before-quit', () => {
+  setGlobalVirtualCursorActive(false);
   unregisterGameplayShortcuts();
   releaseDisplaySleepBlocker();
 });
@@ -1256,10 +1616,7 @@ app.on('before-quit', () => {
 app.on('window-all-closed', () => {
   releaseDisplaySleepBlocker();
   mediaEngine.shutdown();
-  if (telemetryTimer) {
-    clearInterval(telemetryTimer);
-    telemetryTimer = null;
-  }
+  stopTelemetryLoop();
   if (process.platform !== 'darwin') {
     app.quit();
   }

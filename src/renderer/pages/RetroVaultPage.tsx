@@ -308,90 +308,152 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
 
   return (
     <div className="space-y-6 pb-10">
-      {/* Header & Primary Retro Vault Controls */}
-      <div className="glass-panel rounded-[26px] px-6 py-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <AnimatedHeading
-          as="h1"
-          size="app"
-          title="Retro Vault"
-          icon={<Gamepad2 className="h-7 w-7 text-slate-200" />}
-          subtitle={`${games.length} titles indexed across PS2, PS1, GameCube, Atari 2600, and Original Xbox`}
-          reduceMotion={reduceMotion}
-        />
+      {/* Sticky Primary Retro Vault Action & Platform Bar */}
+      <div className="console-sticky-bar rounded-[26px] px-6 py-4 space-y-3">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <AnimatedHeading
+            as="h1"
+            size="app"
+            title="Retro Vault"
+            icon={<Gamepad2 className="h-7 w-7 text-slate-200" />}
+            subtitle={`${games.length} titles indexed across PS2, PS1, GameCube, Atari 2600, and Original Xbox`}
+            reduceMotion={reduceMotion}
+          />
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative">
-            <Search className="h-4.5 w-4.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative flex items-center">
+              <Search className="h-4.5 w-4.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
+              <input
+                type="text"
+                data-nav-item
+                data-search-expanded={searchQuery.trim().length > 0 ? 'true' : 'false'}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter games..."
+                className="console-btn console-search-input pl-11 pr-9 py-2.5 rounded-2xl bg-[#07090e]/68 border border-white/14 text-base text-[#F4F7FB] placeholder:text-slate-500 focus:outline-none"
+              />
+              {searchQuery.length > 0 && (
+                <button
+                  type="button"
+                  data-nav-item
+                  aria-label="Clear search filter"
+                  title="Clear search"
+                  onClick={() => {
+                    uiAudio.playBack();
+                    setSearchQuery('');
+                  }}
+                  className="console-btn absolute right-1.5 h-8 w-8 min-h-0 rounded-xl flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/12 z-10"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Glowing Get Games Direct-to-ROM CTA */}
+            <button
+              type="button"
               data-nav-item
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter games..."
-              className="console-btn pl-11 pr-4 py-2.5 rounded-2xl bg-[#07090e]/68 border border-white/14 text-base text-[#F4F7FB] placeholder:text-slate-500 focus:outline-none w-52 xl:w-60"
-            />
-          </div>
+              onClick={handleOpenGetGamesModal}
+              className="console-btn retro-get-games-btn px-5 py-2.5 rounded-2xl text-sm lg:text-base font-extrabold flex items-center gap-2.5"
+            >
+              <Download className="h-4.5 w-4.5 text-white shrink-0" />
+              <span>Get Games</span>
+            </button>
 
-          {/* Glowing Get Games Direct-to-ROM CTA */}
-          <button
-            type="button"
-            data-nav-item
-            onClick={handleOpenGetGamesModal}
-            className="console-btn retro-get-games-btn px-5 py-2.5 rounded-2xl text-sm lg:text-base font-extrabold flex items-center gap-2.5"
-          >
-            <Download className="h-4.5 w-4.5 text-white shrink-0" />
-            <span>Get Games</span>
-          </button>
-
-          {/* Automatic Box Art / Cover Fetcher */}
-          <button
-            type="button"
-            data-nav-item
-            disabled={updatingCovers}
-            onClick={() => void handleUpdateTitles()}
-            className="console-btn glass-pill px-5 py-2.5 rounded-2xl text-sm lg:text-base font-bold text-[#F8FAFC] hover:border-white/30 flex items-center gap-2.5 disabled:opacity-60"
-          >
-            <ImagePlus
-              className={`h-4 w-4 text-slate-200 ${updatingCovers ? 'animate-pulse' : ''}`}
-            />
-            <span>
-              {updatingCovers && coverProgress && coverProgress.total > 0
-                ? `Updating ${coverProgress.current}/${coverProgress.total}`
-                : 'Update Titles'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            data-nav-item
-            onClick={() => {
-              uiAudio.playTabSwitch();
-              onOpenEngineSetup(selectedPlatform === 'all' ? undefined : selectedPlatform);
-            }}
-            className="console-btn glass-pill px-5 py-2.5 rounded-2xl text-sm lg:text-base font-bold text-[#F8FAFC] hover:border-white/30 flex items-center gap-2.5"
-          >
-            <Wrench className="h-4 w-4 text-slate-200" />
-            <span>Engine &amp; BIOS Setup</span>
-            {unconfiguredCount > 0 && (
-              <span className="h-5 min-w-[20px] px-1.5 text-[11px] font-extrabold rounded-full bg-amber-400/22 text-amber-200 border border-amber-300/40 inline-flex items-center justify-center leading-none">
-                {unconfiguredCount}
+            {/* Automatic Box Art / Cover Fetcher */}
+            <button
+              type="button"
+              data-nav-item
+              disabled={updatingCovers}
+              onClick={() => void handleUpdateTitles()}
+              className="console-btn glass-pill px-5 py-2.5 rounded-2xl text-sm lg:text-base font-bold text-[#F8FAFC] hover:border-white/30 flex items-center gap-2.5 disabled:opacity-60"
+            >
+              <ImagePlus
+                className={`h-4 w-4 text-slate-200 ${updatingCovers ? 'animate-pulse' : ''}`}
+              />
+              <span>
+                {updatingCovers && coverProgress && coverProgress.total > 0
+                  ? `Updating ${coverProgress.current}/${coverProgress.total}`
+                  : 'Update Titles'}
               </span>
-            )}
-          </button>
+            </button>
 
-          <button
-            type="button"
-            data-nav-item
-            disabled={scanning}
-            onClick={() => {
-              uiAudio.playConfirm();
-              onScanRoms(selectedPlatform === 'all' ? undefined : selectedPlatform);
-            }}
-            className="console-btn px-6 py-2.5 rounded-2xl bg-[#F4F7FB] hover:bg-white font-extrabold text-sm lg:text-base text-slate-950 flex items-center gap-2 disabled:opacity-60"
-          >
-            <RefreshCw className={`h-4 w-4 ${scanning ? 'animate-spin' : ''}`} />
-            <span>{scanning ? 'Scanning...' : 'Scan ROMs'}</span>
-          </button>
+            <button
+              type="button"
+              data-nav-item
+              onClick={() => {
+                uiAudio.playTabSwitch();
+                onOpenEngineSetup(selectedPlatform === 'all' ? undefined : selectedPlatform);
+              }}
+              className="console-btn glass-pill px-5 py-2.5 rounded-2xl text-sm lg:text-base font-bold text-[#F8FAFC] hover:border-white/30 flex items-center gap-2.5"
+            >
+              <Wrench className="h-4 w-4 text-slate-200" />
+              <span>Engine &amp; BIOS Setup</span>
+              {unconfiguredCount > 0 && (
+                <span className="h-5 min-w-[20px] px-1.5 text-[11px] font-extrabold rounded-full bg-amber-400/22 text-amber-200 border border-amber-300/40 inline-flex items-center justify-center leading-none">
+                  {unconfiguredCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              data-nav-item
+              disabled={scanning}
+              onClick={() => {
+                uiAudio.playConfirm();
+                onScanRoms(selectedPlatform === 'all' ? undefined : selectedPlatform);
+              }}
+              className="console-btn px-6 py-2.5 rounded-2xl bg-[#F4F7FB] hover:bg-white font-extrabold text-sm lg:text-base text-slate-950 flex items-center gap-2 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-4 w-4 ${scanning ? 'animate-spin' : ''}`} />
+              <span>{scanning ? 'Scanning...' : 'Scan ROMs'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Platform Filter Pills Inside Sticky Bar for Continuous Access */}
+        <div
+          data-console-rail="true"
+          className="flex items-center gap-2.5 overflow-x-auto console-rail-scroll pt-1 pb-1 px-1 -mx-1"
+        >
+          {CATEGORIES.map((cat) => {
+            const isActive = selectedPlatform === cat.id;
+            const count =
+              cat.id === 'all'
+                ? games.length
+                : games.filter((g) => g.platform === cat.id).length;
+            const needsSetup = cat.id !== 'all' && emulators.length > 0 && !isConsoleReady(cat.id);
+
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                data-nav-item
+                onClick={() => {
+                  uiAudio.playNavHorizontal();
+                  setSelectedPlatform(cat.id);
+                }}
+                className={`console-btn relative px-4 py-2 rounded-full text-xs lg:text-sm font-bold flex items-center gap-2 border shrink-0 ${
+                  isActive
+                    ? 'text-[#F4F7FB] border-white/35 bg-white/[0.16]'
+                    : 'glass-pill text-slate-300 hover:text-white'
+                }`}
+              >
+                {cat.icon === 'xbox' && <XboxIcon className="h-4 w-4 text-emerald-400" />}
+                <span>{cat.label}</span>
+                <span className="px-2 py-0.5 rounded-full bg-black/30 text-[11px] font-mono">
+                  {count}
+                </span>
+                {needsSetup && (
+                  <span
+                    className="h-2 w-2 rounded-full bg-amber-400 shrink-0"
+                    title="Setup required"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -479,49 +541,7 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
           </div>
         </div>
 
-        {/* Platform Filter Pills (All, PS2, PS1, GameCube, Atari 2600, Original Xbox) */}
-        <div
-          data-console-rail="true"
-          className="flex items-center gap-2.5 overflow-x-auto console-rail-scroll py-3.5 px-4 -mx-4"
-        >
-          {CATEGORIES.map((cat) => {
-            const isActive = selectedPlatform === cat.id;
-            const count =
-              cat.id === 'all'
-                ? games.length
-                : games.filter((g) => g.platform === cat.id).length;
-            const needsSetup = cat.id !== 'all' && emulators.length > 0 && !isConsoleReady(cat.id);
-
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                data-nav-item
-                onClick={() => {
-                  uiAudio.playNavHorizontal();
-                  setSelectedPlatform(cat.id);
-                }}
-                className={`console-btn relative px-5 py-2.5 rounded-full text-sm lg:text-base font-bold flex items-center gap-2.5 border shrink-0 ${
-                  isActive
-                    ? 'text-[#F4F7FB] border-white/35 bg-white/[0.16]'
-                    : 'glass-pill text-slate-300 hover:text-white'
-                }`}
-              >
-                {cat.icon === 'xbox' && <XboxIcon className="h-4 w-4 text-emerald-400" />}
-                <span>{cat.label}</span>
-                <span className="px-2 py-0.5 rounded-full bg-black/30 text-xs font-mono">
-                  {count}
-                </span>
-                {needsSetup && (
-                  <span
-                    className="h-2 w-2 rounded-full bg-amber-400 shrink-0"
-                    title="Setup required"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </div>
+        {/* Sort Mode Row */}
 
         {/* Console Station Status / Unconfigured Setup Callout Panel */}
         {activeEmulator &&
@@ -762,6 +782,7 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
           >
             <motion.div
               data-nav-overlay="true"
+              data-nav-menu-key="retro-get-games"
               data-nav-sequential="true"
               initial={reduceMotion ? false : { opacity: 0, transform: 'scale(0.96) translate3d(0, 8px, 0)' }}
               animate={{ opacity: 1, transform: 'scale(1) translate3d(0, 0, 0)' }}
@@ -790,6 +811,7 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
                 <button
                   type="button"
                   data-nav-item
+                  data-nav-close="true"
                   onClick={() => {
                     uiAudio.playBack();
                     setGetGamesOpen(false);
@@ -802,7 +824,7 @@ export const RetroVaultPage: React.FC<RetroVaultPageProps> = ({
               </div>
 
               {/* 1. Target Console Selector */}
-              <div className="space-y-2.5">
+              <div data-nav-menu-body="true" className="space-y-2.5">
                 <div className="text-xs font-mono uppercase tracking-[0.12em] text-slate-400">
                   1 · Target Console
                 </div>

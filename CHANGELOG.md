@@ -4,6 +4,32 @@ All notable changes to **Reece's Player** are documented in this file.
 
 ---
 
+## [0.1.2] — 2026-12-17
+
+### Self-Update from Git & System Tools
+- **Built-in "Update from Git" (`gitUpdater.ts`, `SettingsPage.tsx`, `main.ts`, `preload.ts`, `types.ts`, `defaults.ts`, `configStore.ts`):** Added a safe repository updater inside **Settings -> System & About** with folder browsing (`selectRepoFolder`), upstream `git fetch` update checks, uncommitted local change protection, live streaming terminal logs for `git pull --ff-only`, automatic dependency sync & bundle rebuild (`npm run build`), configurable options (auto-install changed deps, allow rebuild when up to date, relaunch after build), and `playSuccess()` / `.console-success-pulse` completion feedback.
+
+### Overhaul Passes 1–3 — Unified Cursor, Input Glyphs, Xbox On-Screen Keyboard & Lower-Spec Tuning
+- **Single-Cursor Controller & Mouse Handover (`useGamepadNavigation.ts`, `VirtualCursorOverlay.tsx`, `App.tsx`, `main.ts`):** Unified Virtual Cursor (`L3 + R3`) and the Windows OS pointer so activating Virtual Cursor hides the OS cursor cleanly and syncs coordinates to the last pointer position, while moving the physical mouse seamlessly hands back control without cursor fighting.
+- **Dynamic Input-Device Prompts (`XboxButtonGlyph.tsx`, `ConsoleActionBar.tsx`, `ConsoleTopBar.tsx`, `useGamepadNavigation.ts`):** Tracks `'gamepad' | 'keyboard' | 'mouse'` in real time and updates on-screen button indicators automatically.
+- **Default Fullscreen, Windowed/Borderless Modes & Guide-Only Exit (`main.ts`, `App.tsx`, `SettingsPage.tsx`, `XboxGuideOverlay.tsx`, `StreamPortalPage.tsx`, `BrowserGamesPage.tsx`):** Launches in true OS Fullscreen by default with non-exclusive **Borderless** and **Windowed** options, importance-sorted Appearance & Display settings, and strict **Xbox Guide-only** fullscreen exit (blocking accidental `B`/`Escape` exits).
+- **Universal On-Screen Xbox Keyboard (`OnScreenKeyboard.tsx`, `useGamepadNavigation.ts`, `StreamPortalPage.tsx`, `BrowserGamesPage.tsx`):** Added an Xbox-style full QWERTY/symbols on-screen keyboard working across both shell text fields and embedded `<webview>` website inputs, plus persisted **On-Screen Keyboard** settings including **"Follow UI Default"** styling.
+- **Animated Default User Avatars & Smart Menu Focus (`ProfileAvatar.tsx`, `ProfileSelectScreen.tsx`, `useGamepadNavigation.ts`):** Replaced plain letter circles with animated GPU-composited default avatars (frozen under `reduceMotion`), and automatically highlighted the first logical menu item whenever drawers, modals, or settings sub-menus open.
+- **Lower-End Hardware Efficiency & Non-Clanky Feedback (`systemMonitor.ts`, `libraryManager.ts`, `mediaEngine.ts`, `emulatorManager.ts`, `main.ts`, `DynamicBackground.tsx`, `SolarSystemBackground.tsx`, `uiAudio.ts`, `ContentRail.tsx`, `index.css`):** Added coalesced tier-scaled telemetry polling, idle/blurred background & video wallpaper pausing, VC++ & `gamecontrollerdb.txt` caching, per-directory cached ROM cover scans, bounded LRU caches for `probe()` and seek thumbnails, per-channel Foley cooldowns & headroom attenuation, RAF-coalesced rail centering, and crossfaded toasts.
+
+### Pass A — UI Polish, Sticky Action Bars & Origin-Aware Navigation
+- **Reset Appearance Placement & Upgraded One-Click UI Profiles (`SettingsPage.tsx`, `defaults.ts`):** Moved **Reset Appearance** cleanly to the bottom of Appearance & Display, and upgraded all 6 One-Click UI Profiles to configure the complete customization suite (`surfaceMaterial`, `ps3GlassMode`, `topBarStyle`, `tileTitlesMode`, `uiScale`, `onScreenKeyboard`, `fullscreenSettings`, etc.) while preserving active `windowMode` and `reduceMotion`.
+- **Fullscreen Top-Right Cleanup & Clamped Toasts (`ConsoleTopBar.tsx`, `TitleBar.tsx`, `App.tsx`, `index.css`):** Hid top-right Minimize/Maximize/Close buttons whenever `isFullscreen` is active, and fixed global toast safe-zone clamping (`max-w-[min(32rem,calc(100vw-2rem))]`) with clean text wrapping.
+- **Origin-Aware Menus & Sticky Action Bars (`useGamepadNavigation.ts`, `App.tsx`, `XboxGuideOverlay.tsx`, `RetroVaultPage.tsx`, `MediaPlayerPage.tsx`, `StreamPortalPage.tsx`, `BrowserGamesPage.tsx`, `SettingsPage.tsx`):** Preserved trigger origin coordinates and sub-menu focus history on back navigation, and added `.console-sticky-bar` action strips across action-heavy pages.
+
+### Pass B — Tactile Motion, Rotating Monkey Emblem & Emulator Loading Veil
+- **Toggle Squash & Hold-to-Confirm Drain (`HoldConfirmButton.tsx`, `index.css`, `SettingsPage.tsx`, `XboxGuideOverlay.tsx`, `MediaPlayerPage.tsx`, `ProfileSelectScreen.tsx`):** Added `.console-toggle-squash` spring pulses on toggles and `HoldConfirmButton` (filling smoothly on Mouse/Keyboard/`A` hold and draining smoothly back to `0%` on early release) across all reset, delete, remove, flush, and clear actions.
+- **Magnetic Virtual Cursor, Expandable Search & Rubber-Band Scroll (`VirtualCursorOverlay.tsx`, `useGamepadNavigation.ts`, `RetroVaultPage.tsx`, `index.css`):** Added clamped `translate3d` magnetic pull on hovered buttons plus click/glide ripple bubbles in cursor mode, expandable Retro Vault search with clear button, and damped hyperbolic rubber-band edge scrolling.
+- **Success Chime, Blur Crossfade Icons, HD Monkey Crest & Emulator Loading Overlay (`uiAudio.ts`, `CrossfadeIcon.tsx`, `MonkeyEmblem.tsx`, `EmulatorLaunchOverlay.tsx`, `ConsoleTopBar.tsx`, `App.tsx`):** Added pure-432Hz `playSuccess()` + `.console-success-pulse`, `CrossfadeIcon` icon transitions, the slowly rotating HD vector `MonkeyEmblem` in the top corner, and the full-screen `EmulatorLaunchOverlay` transition during game boot.
+- **v0.1.2 Version & Documentation Alignment:** Bumped and synced `0.1.2` / `v0.1.2` across `package.json`, `package-lock.json`, `emulatorManager.ts`, `libraryManager.ts`, `App.tsx`, `HomePage.tsx`, `scripts/installer-template/`, `docs/EXTERNAL-DRIVE-SETUP.md`, `AGENTS.md`, `README.md`, and `CHANGELOG.md`.
+
+---
+
 ## [0.1.1] — 2026-12-16
 
 ### Pass 1 — UI Edge Audit, Glassy Home Panels, Windowed 4K Media & Music Fade Slider

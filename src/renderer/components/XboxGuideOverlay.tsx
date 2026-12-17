@@ -45,6 +45,7 @@ import {
   RunningGameSession,
   StreamBookmark,
   UserProfile,
+  WindowMode,
   XboxSystemStatus,
 } from '@shared/types';
 import { DEFAULT_MUSIC_LIBRARY_SETTINGS, HARDWARE_PROFILES } from '@shared/defaults';
@@ -78,11 +79,14 @@ interface XboxGuideOverlayProps {
   connectedGamepad: string | null;
   virtualCursorEnabled: boolean;
   isFullscreen: boolean;
+  windowMode?: WindowMode;
   inFullscreenGame?: boolean;
   inFullscreenStream?: boolean;
+  inFullscreenMedia?: boolean;
   runningGame?: RunningGameSession | null;
   reduceMotion: boolean;
   xboxOneUiMode?: boolean;
+  originAnchor?: { side: 'left' | 'right' | 'center'; xPct: number; yPct: number } | null;
   appVersion: string;
   initialSubView?: GuideSubView | null;
   targetSettingId?: SettingsTargetId | null;
@@ -97,6 +101,7 @@ interface XboxGuideOverlayProps {
   onOpenGamesControls?: () => void;
   onExitStreamFullscreen?: () => void;
   onOpenStreamControls?: () => void;
+  onExitMediaFullscreen?: () => void;
   onSwitchProfile: () => void;
   onNavigate: (tab: NavTab) => void;
   onUpdateSettings: (partial: Partial<AppSettings>) => Promise<void>;
@@ -107,6 +112,8 @@ interface XboxGuideOverlayProps {
   onRefreshStatuses: () => Promise<void>;
   onShowToast?: (type: 'info' | 'error', text: string) => void;
   onToggleFullscreen: () => Promise<void> | void;
+  onSetWindowMode?: (mode: WindowMode) => Promise<void> | void;
+  onOpenTestKeyboard?: () => void;
   onToggleVirtualCursor: () => void;
 }
 
@@ -162,11 +169,14 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
   connectedGamepad,
   virtualCursorEnabled,
   isFullscreen,
+  windowMode = 'fullscreen',
   inFullscreenGame = false,
   inFullscreenStream = false,
+  inFullscreenMedia = false,
   runningGame = null,
   reduceMotion,
   xboxOneUiMode = false,
+  originAnchor,
   appVersion,
   initialSubView,
   targetSettingId,
@@ -181,6 +191,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
   onOpenGamesControls,
   onExitStreamFullscreen,
   onOpenStreamControls,
+  onExitMediaFullscreen,
   onSwitchProfile,
   onNavigate,
   onUpdateSettings,
@@ -191,6 +202,8 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
   onRefreshStatuses,
   onShowToast,
   onToggleFullscreen,
+  onSetWindowMode,
+  onOpenTestKeyboard,
   onToggleVirtualCursor,
 }) => {
   const telemetry = useSystemStats(open);
@@ -262,10 +275,22 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
   });
 
   const fsSettings: FullscreenSettings = settings.fullscreenSettings ?? {
-    launchInFullscreen: false,
+    windowMode: 'fullscreen',
+    launchInFullscreen: true,
     autoHideCursor: true,
     hideBarsInFullscreen: false,
     keepScreenAwake: true,
+  };
+  const activeWindowMode: WindowMode =
+    windowMode ?? fsSettings.windowMode ?? (isFullscreen ? 'fullscreen' : 'borderless');
+
+  const handleExitFullscreenFromGuide = () => {
+    if (inFullscreenGame) onExitGameFullscreen?.();
+    if (inFullscreenStream) onExitStreamFullscreen?.();
+    if (inFullscreenMedia) onExitMediaFullscreen?.();
+    if (isFullscreen) {
+      void onToggleFullscreen();
+    }
   };
 
   const updateFullscreenSetting = <K extends keyof FullscreenSettings>(
@@ -342,7 +367,13 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
     {
       id: 'fullscreen',
       label: 'Fullscreen & Window',
-      subtitle: `${isFullscreen ? 'Fullscreen Active' : 'Windowed'} · Auto-launch, cursor & awake`,
+      subtitle: `${
+        activeWindowMode === 'fullscreen'
+          ? 'Fullscreen (Default)'
+          : activeWindowMode === 'borderless'
+          ? 'Borderless Window'
+          : 'Windowed Frame'
+      } · Auto-hide cursor & awake`,
       icon: Maximize2,
     },
     {
@@ -380,6 +411,13 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
       {open && (
         <motion.div
           data-nav-overlay="true"
+          data-nav-menu-key={
+            guideView === 'main'
+              ? xboxOneUiMode
+                ? `guide:xb1:${xb1Tab}`
+                : 'guide:main'
+              : `guide:sub:${guideView}`
+          }
           initial={reduceMotion ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={reduceMotion ? undefined : { opacity: 0 }}
@@ -388,12 +426,15 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
           onClick={handleClose}
         >
           <motion.aside
+            style={{
+              transformOrigin: originAnchor ? `0% ${originAnchor.yPct}%` : '0% 24%',
+            }}
             initial={
-              reduceMotion ? false : { opacity: 0, transform: 'translate3d(-32px, 0, 0)' }
+              reduceMotion ? false : { opacity: 0, transform: 'translate3d(-32px, 0, 0) scale(0.985)' }
             }
-            animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)' }}
+            animate={{ opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }}
             exit={
-              reduceMotion ? undefined : { opacity: 0, transform: 'translate3d(-26px, 0, 0)' }
+              reduceMotion ? undefined : { opacity: 0, transform: 'translate3d(-26px, 0, 0) scale(0.985)' }
             }
             transition={
               reduceMotion ? { duration: 0 } : { duration: 0.21, ease: [0.32, 0.72, 0, 1] }
@@ -412,6 +453,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                   <button
                     type="button"
                     data-nav-item
+                    data-nav-close="true"
                     onClick={handleBackToMain}
                     className="console-btn glass-pill h-11 px-3.5 rounded-2xl inline-flex items-center gap-2 text-sm font-bold text-[#F8FAFC] hover:bg-white/[0.14] shrink-0"
                   >
@@ -424,6 +466,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                     name={activeProfile.name}
                     customAvatarPath={activeProfile.customAvatarPath}
                     size="sm"
+                    reduceMotion={reduceMotion}
                   />
                 ) : (
                   <AppLogo size={38} />
@@ -452,6 +495,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                 <button
                   type="button"
                   data-nav-item
+                  data-nav-close="true"
                   onClick={handleClose}
                   aria-label="Close Xbox Guide"
                   className="console-btn glass-pill h-11 w-11 rounded-xl flex items-center justify-center text-slate-200 hover:text-white"
@@ -515,6 +559,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
             <div
               ref={scrollPaneRef}
               data-nav-sequential="true"
+              data-nav-menu-body="true"
               className="flex-1 min-h-0 overflow-y-auto console-rail-scroll px-3.5 py-2.5 -mx-2 space-y-5"
             >
               {/* ================================================================
@@ -660,6 +705,28 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                           </button>
                         )}
                       </div>
+                    </div>
+                  )}
+
+                  {inFullscreenMedia && onExitMediaFullscreen && (
+                    <div className="p-3 bg-violet-500/12 border border-violet-400/35 space-y-2">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-violet-200 flex items-center justify-between">
+                        <span>Fullscreen Media Active</span>
+                        <span>Guide-Locked</span>
+                      </div>
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playBack();
+                          onClose();
+                          onExitMediaFullscreen();
+                        }}
+                        className="xb1-guide-row w-full px-3 py-2.5 text-left text-xs font-bold text-rose-200 flex items-center gap-2"
+                      >
+                        <Minimize2 className="h-4 w-4 shrink-0" />
+                        <span>Exit Media Fullscreen</span>
+                      </button>
                     </div>
                   )}
 
@@ -854,7 +921,11 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                         data-nav-item
                         onClick={() => {
                           uiAudio.playConfirm();
-                          void onToggleFullscreen();
+                          if (isFullscreen || inFullscreenGame || inFullscreenStream || inFullscreenMedia) {
+                            handleExitFullscreenFromGuide();
+                          } else {
+                            void onToggleFullscreen();
+                          }
                         }}
                         className="xb1-guide-row w-full px-4 py-3 text-left flex items-center justify-between gap-3"
                       >
@@ -870,6 +941,27 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                           {isFullscreen ? 'Active' : 'F11'}
                         </span>
                       </button>
+
+                      {onSetWindowMode && (
+                        <div className="grid grid-cols-3 gap-1.5 pt-1">
+                          {(['fullscreen', 'borderless', 'windowed'] as WindowMode[]).map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              data-nav-item
+                              onClick={() => {
+                                uiAudio.playConfirm();
+                                void onSetWindowMode(m);
+                              }}
+                              className={`xb1-guide-row px-2.5 py-2 text-center text-xs font-bold capitalize ${
+                                activeWindowMode === m ? 'border-white/50 text-white' : 'text-slate-300'
+                              }`}
+                            >
+                              {m}
+                            </button>
+                          ))}
+                        </div>
+                      )}
 
                       <button
                         type="button"
@@ -927,6 +1019,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                               name={activeProfile.name}
                               customAvatarPath={activeProfile.customAvatarPath}
                               size="sm"
+                              reduceMotion={reduceMotion}
                             />
                             <div className="min-w-0">
                               <div className="text-sm font-bold text-white truncate">
@@ -1182,6 +1275,34 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                     </section>
                   )}
 
+                  {/* ACTIVE FULLSCREEN MEDIA SHORTCUTS */}
+                  {inFullscreenMedia && onExitMediaFullscreen && (
+                    <section className="rounded-2xl bg-violet-500/12 border border-violet-400/35 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-[0.14em] text-violet-200">
+                          <Film className="h-4 w-4 text-violet-300" />
+                          <span>Fullscreen Media Active</span>
+                        </div>
+                        <span className="text-[10px] font-mono text-violet-200/80">
+                          Guide-Only Exit
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        data-nav-item
+                        onClick={() => {
+                          uiAudio.playBack();
+                          onClose();
+                          onExitMediaFullscreen();
+                        }}
+                        className="console-btn w-full px-4 py-3 rounded-xl bg-rose-500/20 border border-rose-400/40 hover:bg-rose-500/30 text-rose-100 font-extrabold text-sm flex items-center justify-center gap-2"
+                      >
+                        <Minimize2 className="h-4 w-4 shrink-0" />
+                        <span>Exit Media Fullscreen</span>
+                      </button>
+                    </section>
+                  )}
+
                   {/* 1. QUICK CONTROLS & FULLSCREEN */}
                   <section className="space-y-2.5">
                     <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
@@ -1209,6 +1330,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                             name={activeProfile.name}
                             customAvatarPath={activeProfile.customAvatarPath}
                             size="sm"
+                            reduceMotion={reduceMotion}
                           />
                           <div className="min-w-0">
                             <div className="text-sm font-extrabold text-[#F8FAFC] truncate">
@@ -1233,7 +1355,11 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                         data-nav-item
                         onClick={() => {
                           uiAudio.playConfirm();
-                          void onToggleFullscreen();
+                          if (isFullscreen || inFullscreenGame || inFullscreenStream || inFullscreenMedia) {
+                            handleExitFullscreenFromGuide();
+                          } else {
+                            void onToggleFullscreen();
+                          }
                         }}
                         className={`console-btn px-4 py-3 rounded-2xl border text-left flex items-center gap-3 ${
                           isFullscreen
@@ -1251,7 +1377,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                             {isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
                           </div>
                           <div className="text-[11px] font-mono opacity-80 truncate">
-                            {isFullscreen ? 'True OS FS · F11' : 'Optimized TV Mode'}
+                            {isFullscreen ? 'Guide-Only Exit · F11' : 'Optimized TV Mode'}
                           </div>
                         </div>
                       </button>
@@ -1549,7 +1675,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                       size="app"
                       title="Fullscreen & Display Mode"
                       icon={<Maximize2 className="h-6 w-6 text-slate-200" />}
-                      subtitle="Control true OS fullscreen, display sleep protection, cursor auto-hide, and borderless console mode."
+                      subtitle="Choose Fullscreen (Default), Borderless, or Windowed mode, plus display sleep protection and cursor auto-hide."
                       reduceMotion={reduceMotion}
                     />
                     <button
@@ -1557,7 +1683,11 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                       data-nav-item
                       onClick={() => {
                         uiAudio.playConfirm();
-                        void onToggleFullscreen();
+                        if (isFullscreen || inFullscreenGame || inFullscreenStream || inFullscreenMedia) {
+                          handleExitFullscreenFromGuide();
+                        } else {
+                          void onToggleFullscreen();
+                        }
                       }}
                       className={`console-btn px-5 py-3 rounded-2xl text-sm font-extrabold border flex items-center gap-2 ${
                         isFullscreen
@@ -1573,6 +1703,55 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                       <span>{isFullscreen ? 'Exit Fullscreen Now' : 'Enter Fullscreen Now'}</span>
                     </button>
                   </div>
+
+                  {/* 0. Window Mode Selector (Fullscreen / Borderless / Windowed) */}
+                  {onSetWindowMode && (
+                    <section className="glass-panel p-6 space-y-3">
+                      <div className="settings-panel-header flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex items-start gap-3.5 min-w-0">
+                          <div className="settings-icon-badge h-11 w-11 rounded-xl flex items-center justify-center shrink-0 mt-0.5">
+                            <Monitor className="h-5 w-5" />
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="text-base lg:text-lg font-extrabold text-[#F8FAFC]">
+                              Window &amp; Display Mode
+                            </h3>
+                            <p className="text-xs lg:text-sm text-slate-300/85 mt-0.5">
+                              Launches in complete Fullscreen by default. Switch to non-exclusive
+                              Borderless or standard resizable Windowed anytime.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {(
+                          [
+                            { id: 'fullscreen', label: 'Fullscreen', hint: 'Default · True OS FS' },
+                            { id: 'borderless', label: 'Borderless', hint: 'Frameless · Non-exclusive' },
+                            { id: 'windowed', label: 'Windowed', hint: 'Resizable native frame' },
+                          ] as Array<{ id: WindowMode; label: string; hint: string }>
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-nav-item
+                            onClick={() => {
+                              uiAudio.playConfirm();
+                              void onSetWindowMode(opt.id);
+                            }}
+                            className={`console-btn text-left px-4 py-3 rounded-2xl border ${
+                              activeWindowMode === opt.id
+                                ? 'bg-[#F8FAFC] border-white text-slate-950'
+                                : 'bg-[#07090e]/55 border-white/12 text-[#F8FAFC] hover:border-white/30'
+                            }`}
+                          >
+                            <div className="text-sm font-extrabold">{opt.label}</div>
+                            <div className="text-xs opacity-80 mt-0.5">{opt.hint}</div>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )}
 
                   {/* 1. Launch in Fullscreen automatically */}
                   <section className="glass-panel p-6 space-y-3">
@@ -1600,7 +1779,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                             !fsSettings.launchInFullscreen
                           )
                         }
-                        className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
+                        className={`console-btn console-toggle-squash px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
                           fsSettings.launchInFullscreen
                             ? 'bg-[#F8FAFC] border-white text-slate-950'
                             : 'glass-pill text-[#F8FAFC] hover:border-white/30'
@@ -1634,7 +1813,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                         onClick={() =>
                           updateFullscreenSetting('autoHideCursor', !fsSettings.autoHideCursor)
                         }
-                        className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
+                        className={`console-btn console-toggle-squash px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
                           fsSettings.autoHideCursor
                             ? 'bg-[#F8FAFC] border-white text-slate-950'
                             : 'glass-pill text-[#F8FAFC] hover:border-white/30'
@@ -1672,7 +1851,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                             !fsSettings.hideBarsInFullscreen
                           )
                         }
-                        className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
+                        className={`console-btn console-toggle-squash px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
                           fsSettings.hideBarsInFullscreen
                             ? 'bg-[#F8FAFC] border-white text-slate-950'
                             : 'glass-pill text-[#F8FAFC] hover:border-white/30'
@@ -1706,7 +1885,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                         onClick={() =>
                           updateFullscreenSetting('keepScreenAwake', !fsSettings.keepScreenAwake)
                         }
-                        className={`console-btn px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
+                        className={`console-btn console-toggle-squash px-5 py-2.5 rounded-2xl text-xs lg:text-sm font-extrabold border ${
                           fsSettings.keepScreenAwake
                             ? 'bg-[#F8FAFC] border-white text-slate-950'
                             : 'glass-pill text-[#F8FAFC] hover:border-white/30'
@@ -1736,6 +1915,7 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                   scanningRoms={scanningRoms}
                   indexedGamesCount={indexedGamesCount}
                   isFullscreen={isFullscreen}
+                  windowMode={activeWindowMode}
                   appVersion={appVersion}
                   reduceMotion={reduceMotion}
                   embeddedSection={guideView}
@@ -1745,6 +1925,8 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                   onSaveBookmarks={onSaveBookmarks}
                   onToggleAdBlock={onToggleAdBlock}
                   onToggleFullscreen={onToggleFullscreen}
+                  onSetWindowMode={onSetWindowMode}
+                  onOpenTestKeyboard={onOpenTestKeyboard}
                   onFlushMissingRoms={onFlushMissingRoms}
                   onScanRoms={onScanRoms}
                   onRefreshStatuses={onRefreshStatuses}

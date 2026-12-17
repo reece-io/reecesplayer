@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import { uiAudio } from '../utils/uiAudio';
@@ -64,9 +64,48 @@ export const ContentRail: React.FC<ContentRailProps> = ({
   onFocusItem,
   onSelectItem,
 }) => {
+  const scrollRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current);
+      }
+    };
+  }, []);
+
   if (items.length === 0) return null;
   const dims = ASPECT_CLASSES[aspect];
   const hasActiveItem = Boolean(activeId && items.some((i) => i.id === activeId));
+
+  const centerRailTile = (tileEl: HTMLElement) => {
+    if (scrollRafRef.current !== null) {
+      cancelAnimationFrame(scrollRafRef.current);
+    }
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const rail = tileEl.closest<HTMLElement>('[data-console-rail="true"]');
+      if (!rail) {
+        tileEl.scrollIntoView({
+          behavior: reduceMotion ? 'auto' : 'smooth',
+          inline: 'center',
+          block: 'nearest',
+        });
+        return;
+      }
+      const railRect = rail.getBoundingClientRect();
+      const tileRect = tileEl.getBoundingClientRect();
+      const targetLeft =
+        rail.scrollLeft + (tileRect.left - railRect.left) - (railRect.width - tileRect.width) / 2;
+      const maxScroll = Math.max(0, rail.scrollWidth - rail.clientWidth);
+      const clamped = Math.max(0, Math.min(maxScroll, targetLeft));
+      if (Math.abs(rail.scrollLeft - clamped) < 2) return;
+      rail.scrollTo({
+        left: clamped,
+        behavior: reduceMotion ? 'auto' : 'smooth',
+      });
+    });
+  };
 
   const sectionContent = (
     <>
@@ -129,11 +168,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
               type="button"
               data-nav-item
               onFocus={(e) => {
-                e.currentTarget.scrollIntoView({
-                  behavior: reduceMotion ? 'auto' : 'smooth',
-                  inline: 'center',
-                  block: 'nearest',
-                });
+                centerRailTile(e.currentTarget);
                 onFocusItem?.(item);
               }}
               onMouseEnter={() => onFocusItem?.(item)}
@@ -154,7 +189,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
                   className={`absolute inset-0 w-full h-full object-cover ${
                     reduceMotion
                       ? ''
-                      : 'transition-transform duration-300 ease-out group-hover:scale-[1.035] group-focus-visible:scale-[1.035]'
+                      : 'transition-transform duration-[220ms] [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] group-hover:scale-[1.03] group-focus-visible:scale-[1.03]'
                   }`}
                 />
               ) : item.artworkVariant ? (
@@ -212,7 +247,7 @@ export const ContentRail: React.FC<ContentRailProps> = ({
                     className={`min-w-0 ${
                       reduceMotion
                         ? ''
-                        : 'transition-transform duration-200 ease-out group-focus-visible:-translate-y-0.5 group-hover:-translate-y-0.5'
+                        : 'transition-transform duration-[180ms] [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] group-focus-visible:-translate-y-0.5 group-hover:-translate-y-0.5'
                     }`}
                   >
                     <div

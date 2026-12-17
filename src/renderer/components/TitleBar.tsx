@@ -12,6 +12,7 @@ import {
 interface TitleBarProps {
   connectedGamepad: string | null;
   virtualCursorEnabled: boolean;
+  isFullscreen?: boolean;
   onToggleVirtualCursor: () => void;
   appVersion: string;
 }
@@ -19,6 +20,7 @@ interface TitleBarProps {
 export const TitleBar: React.FC<TitleBarProps> = ({
   connectedGamepad,
   virtualCursorEnabled,
+  isFullscreen = false,
   onToggleVirtualCursor,
   appVersion,
 }) => {
@@ -75,39 +77,41 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           </div>
         )}
 
-        <div className="flex items-center ml-2">
-          <button
-            type="button"
-            data-nav-item
-            aria-label="Minimize"
-            onClick={() => window.electronAPI?.window.minimize()}
-            className="h-8 w-10 flex items-center justify-center rounded-md text-slate-300 hover:bg-white/10 hover:text-white transition"
-          >
-            <Minus className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            data-nav-item
-            aria-label="Maximize"
-            onClick={() => window.electronAPI?.window.maximizeToggle()}
-            className="h-8 w-10 flex items-center justify-center rounded-md text-slate-300 hover:bg-white/10 hover:text-white transition"
-          >
-            {isMaximized ? (
-              <Minimize2 className="h-3.5 w-3.5" />
-            ) : (
-              <Maximize2 className="h-3.5 w-3.5" />
-            )}
-          </button>
-          <button
-            type="button"
-            data-nav-item
-            aria-label="Close"
-            onClick={() => window.electronAPI?.window.close()}
-            className="h-8 w-10 flex items-center justify-center rounded-md text-slate-300 hover:bg-rose-500/80 hover:text-white transition"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        {!isFullscreen && (
+          <div className="flex items-center ml-2">
+            <button
+              type="button"
+              data-nav-item
+              aria-label="Minimize"
+              onClick={() => window.electronAPI?.window.minimize()}
+              className="h-8 w-10 flex items-center justify-center rounded-md text-slate-300 hover:bg-white/10 hover:text-white transition"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              data-nav-item
+              aria-label="Maximize"
+              onClick={() => window.electronAPI?.window.maximizeToggle()}
+              className="h-8 w-10 flex items-center justify-center rounded-md text-slate-300 hover:bg-white/10 hover:text-white transition"
+            >
+              {isMaximized ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              data-nav-item
+              aria-label="Close"
+              onClick={() => window.electronAPI?.window.close()}
+              className="h-8 w-10 flex items-center justify-center rounded-md text-slate-300 hover:bg-rose-500/80 hover:text-white transition"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

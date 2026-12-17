@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AnimationIntensity,
   BackgroundPreset,
@@ -52,10 +52,20 @@ const CanvasBackgroundEngine: React.FC<{
   animate: boolean;
   particleBudget: number;
   lowSpec: boolean;
+  balancedSpec?: boolean;
   glowFactor: number;
   primaryTint: string;
   secondaryTint: string;
-}> = ({ mode, animate, particleBudget, lowSpec, glowFactor, primaryTint, secondaryTint }) => {
+}> = ({
+  mode,
+  animate,
+  particleBudget,
+  lowSpec,
+  balancedSpec = false,
+  glowFactor,
+  primaryTint,
+  secondaryTint,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -64,11 +74,12 @@ const CanvasBackgroundEngine: React.FC<{
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Cap canvas DPR strictly to 1 for locked 60 FPS on 4K TVs & entry GPUs
+    // Cap canvas DPR strictly to 1 for locked frame times on 4K TVs & entry GPUs
     const dpr = 1;
     let width = window.innerWidth;
     let height = window.innerHeight;
     let docHidden = typeof document !== 'undefined' && document.hidden;
+    let windowFocused = typeof document === 'undefined' ? true : document.hasFocus();
 
     const resize = () => {
       width = window.innerWidth;
@@ -124,10 +135,13 @@ const CanvasBackgroundEngine: React.FC<{
 
     let rafId = 0;
     let lastTime = performance.now();
-    const minFrameMs = lowSpec ? 33 : 16; // Cap 30 FPS on low-spec, 60 FPS on Balanced/High-End
+    // Scale background canvas cadence cleanly by hardware tier (30fps low-spec, ~45fps GT 1030, 60fps mid/high)
+    const minFrameMs = lowSpec ? 33 : balancedSpec ? 22 : 16;
+
+    const isMotionAllowed = () => animate && !docHidden && windowFocused;
 
     const drawFrame = (now: number, stepMotion: boolean) => {
-      if (docHidden && stepMotion) {
+      if ((docHidden || !windowFocused) && stepMotion) {
         rafId = 0;
         return;
       }
@@ -228,29 +242,41 @@ const CanvasBackgroundEngine: React.FC<{
       }
     };
 
-    // Always paint at least one crisp frame (frozen neatly in reduceMotion or when paused)
-    drawFrame(performance.now(), animate && !docHidden);
+    // Always paint at least one crisp frame (frozen neatly in reduceMotion, blur, or when paused)
+    drawFrame(performance.now(), isMotionAllowed());
 
-    const onVisibilityChange = () => {
-      docHidden = document.hidden;
-      if (docHidden) {
+    const syncLoopState = () => {
+      docHidden = typeof document !== 'undefined' && document.hidden;
+      if (!isMotionAllowed()) {
         if (rafId) {
           cancelAnimationFrame(rafId);
           rafId = 0;
         }
-      } else if (animate && !rafId) {
+      } else if (!rafId) {
         lastTime = performance.now();
         rafId = requestAnimationFrame((t) => drawFrame(t, true));
       }
     };
-    document.addEventListener('visibilitychange', onVisibilityChange);
+    const onBlur = () => {
+      windowFocused = false;
+      syncLoopState();
+    };
+    const onFocus = () => {
+      windowFocused = true;
+      syncLoopState();
+    };
+    document.addEventListener('visibilitychange', syncLoopState);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
 
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
+      document.removeEventListener('visibilitychange', syncLoopState);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
     };
-  }, [animate, glowFactor, lowSpec, mode, particleBudget, primaryTint, secondaryTint]);
+  }, [animate, balancedSpec, glowFactor, lowSpec, mode, particleBudget, primaryTint, secondaryTint]);
 
   return (
     <canvas
@@ -276,6 +302,44 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
   ambientColor,
   paused = false,
 }) => {
+  const [hostActive, setHostActive] = useState<boolean>(() => {
+    if (typeof document === 'undefined') return true;
+    return !document.hidden && (typeof document.hasFocus === 'function' ? document.hasFocus() : true);
+  });
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const syncHostState = () => {
+      const visible = !document.hidden;
+      const focused = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
+      setHostActive(visible && focused);
+    };
+    const onBlur = () => setHostActive(false);
+    const onFocus = () => setHostActive(!document.hidden);
+    document.addEventListener('visibilitychange', syncHostState);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', syncHostState);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
+
+  const effectivePaused = paused || !hostActive;
+  const shouldPlayVideo = animationIntensity === 'full' && !effectivePaused;
+
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (shouldPlayVideo) {
+      vid.play().catch(() => undefined);
+    } else {
+      vid.pause();
+    }
+  }, [shouldPlayVideo, customWallpaperPath]);
+
   if (classicUiMode) {
     return (
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#060913]/92">
@@ -293,11 +357,12 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
 
   const tierPreset = HARDWARE_PROFILES[hardwareTier] ?? HARDWARE_PROFILES['balanced-1030'];
   const isLowSpec = hardwareTier === 'low-spec';
+  const isBalancedSpec = hardwareTier === 'balanced-1030';
   const isHighEnd = hardwareTier === 'high-end' || hardwareTier === 'mid-range';
-  const shouldAnimate = animationIntensity === 'full' && !paused;
+  const shouldAnimate = animationIntensity === 'full' && !effectivePaused;
   const clampedBrightness = Math.max(10, Math.min(100, glow));
   const glowFactor = Math.max(0.14, Math.min(1, clampedBrightness / 100));
-  const appliedBlur = Math.max(0, Math.min(40, blur));
+  const appliedBlur = Math.max(0, Math.min(isLowSpec ? 24 : 40, blur));
   const brightnessCss = (0.36 + (clampedBrightness / 100) * 0.9).toFixed(2);
   const unifiedOpacity = Number((0.2 + (clampedBrightness / 100) * 0.8).toFixed(2));
   const unifiedFilterParts = [
@@ -307,10 +372,10 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
   const vignetteEdgeAlpha = Number((0.9 - (clampedBrightness / 100) * 0.44).toFixed(2));
 
   const ribbonBlurPx = isLowSpec
-    ? 22
+    ? 20
     : isHighEnd
     ? Math.min(68, Math.max(34, blur * 2.8))
-    : Math.min(44, Math.max(24, blur * 2.2));
+    : Math.min(36, Math.max(22, blur * 2.0));
 
   const tabLook = TAB_PARALLAX[activeTab];
   const primaryTint = activeTab === 'home' && ambientColor ? ambientColor : tabLook.tint;
@@ -323,7 +388,7 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
 
   return (
     <div
-      data-bg-paused={paused ? 'true' : 'false'}
+      data-bg-paused={effectivePaused ? 'true' : 'false'}
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#07090e]"
     >
       {/* Unified Brightness & Soft Blur Filter Stage (applies consistently to ALL background modes) */}
@@ -390,6 +455,7 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
         <div className="absolute inset-0 overflow-hidden">
           {customWallpaperType === 'video' ? (
             <video
+              ref={videoRef}
               src={`local-media://file?path=${encodeURIComponent(customWallpaperPath)}`}
               autoPlay={shouldAnimate}
               loop
@@ -582,6 +648,7 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
                   animate={shouldAnimate}
                   particleBudget={tierPreset.particleBudget}
                   lowSpec={isLowSpec}
+                  balancedSpec={isBalancedSpec}
                   glowFactor={glowFactor}
                   primaryTint={primaryTint}
                   secondaryTint={secondaryTint}
@@ -605,6 +672,7 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
                   animate={shouldAnimate}
                   particleBudget={tierPreset.particleBudget}
                   lowSpec={isLowSpec}
+                  balancedSpec={isBalancedSpec}
                   glowFactor={glowFactor}
                   primaryTint={primaryTint}
                   secondaryTint={secondaryTint}

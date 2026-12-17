@@ -8,6 +8,7 @@ import {
 
 interface VirtualCursorOverlayProps {
   visible: boolean;
+  initialPos?: { x: number; y: number };
   subscribeCursorMove: (listener: (x: number, y: number, pressed?: boolean) => void) => () => void;
   cursorSettings: VirtualCursorSettings;
   reduceMotion?: boolean;
@@ -147,52 +148,132 @@ function renderCursorGlyph(
 }
 
 export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = React.memo(
-  ({ visible, subscribeCursorMove, cursorSettings, reduceMotion = false }) => {
+  ({ visible, initialPos, subscribeCursorMove, cursorSettings, reduceMotion = false }) => {
     const cursorElRef = useRef<HTMLDivElement | null>(null);
+    const bubbleRefs = useRef<Array<HTMLSpanElement | null>>([null, null, null]);
+    const bubbleIdxRef = useRef(0);
+    const prevPressedRef = useRef(false);
+    const lastTrailAtRef = useRef(0);
+    const lastTrailPosRef = useRef({ x: 0, y: 0 });
     const sizePx = SIZE_PX[cursorSettings.size] ?? SIZE_PX.large;
     const glowCfg = GLOW_CONFIG[cursorSettings.glow] ?? GLOW_CONFIG.balanced;
     const offset = cursorSettings.style === 'modern-pointer' ? 5 : Math.round(sizePx / 2);
+    const startX = Math.round((initialPos?.x ?? -120) - (initialPos ? offset : 0));
+    const startY = Math.round((initialPos?.y ?? -120) - (initialPos ? offset : 0));
 
     useEffect(() => {
       if (!visible) return;
+      const triggerBubble = (x: number, y: number, kind: 'press' | 'glide') => {
+        if (reduceMotion) return;
+        const pool = bubbleRefs.current;
+        const bubble = pool[bubbleIdxRef.current % pool.length];
+        bubbleIdxRef.current = (bubbleIdxRef.current + 1) % pool.length;
+        if (!bubble || typeof bubble.animate !== 'function') return;
+
+        const baseScale = kind === 'press' ? 0.55 : 0.35;
+        const endScale = kind === 'press' ? 1.85 : 1.15;
+        const driftX = kind === 'press' ? 0 : (Math.random() - 0.5) * 14;
+        const driftY = kind === 'press' ? -4 : -14;
+        const bx = Math.round(x - sizePx * 0.42);
+        const by = Math.round(y - sizePx * 0.42);
+
+        bubble.animate(
+          [
+            {
+              opacity: kind === 'press' ? 0.72 : 0.36,
+              transform: `translate3d(${bx}px, ${by}px, 0) scale(${baseScale})`,
+            },
+            {
+              opacity: 0,
+              transform: `translate3d(${Math.round(bx + driftX)}px, ${Math.round(
+                by + driftY
+              )}px, 0) scale(${endScale})`,
+            },
+          ],
+          {
+            duration: kind === 'press' ? 420 : 480,
+            easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+            fill: 'forwards',
+          }
+        );
+      };
+
       return subscribeCursorMove((x, y, pressed) => {
         if (cursorElRef.current) {
           const scale = pressed && !reduceMotion ? ' scale(0.88)' : '';
           cursorElRef.current.style.transform = `translate3d(${Math.round(x - offset)}px, ${Math.round(y - offset)}px, 0)${scale}`;
         }
+
+        const isPressed = Boolean(pressed);
+        if (isPressed && !prevPressedRef.current) {
+          triggerBubble(x, y, 'press');
+        } else {
+          const now = performance.now();
+          const dist = Math.hypot(x - lastTrailPosRef.current.x, y - lastTrailPosRef.current.y);
+          if (dist > 28 && now - lastTrailAtRef.current > 120) {
+            lastTrailAtRef.current = now;
+            lastTrailPosRef.current = { x, y };
+            triggerBubble(x, y, 'glide');
+          }
+        }
+        prevPressedRef.current = isPressed;
       });
-    }, [offset, reduceMotion, subscribeCursorMove, visible]);
+    }, [offset, reduceMotion, sizePx, subscribeCursorMove, visible]);
 
     if (!visible) return null;
 
+    const bubblePx = Math.max(18, Math.round(sizePx * 0.84));
+
     return (
-      <div
-        ref={cursorElRef}
-        aria-hidden="true"
-        className="pointer-events-none fixed left-0 top-0 z-[9999]"
-        style={{
-          transform: 'translate3d(-120px, -120px, 0)',
-          willChange: 'transform',
-        }}
-      >
-      <div className="relative flex items-center justify-center">
-        {cursorSettings.style !== 'modern-pointer' && (
-          <span
-            className={`absolute rounded-full pointer-events-none ${
-              reduceMotion ? '' : 'transition-opacity duration-150'
-            }`}
-            style={{
-              width: Math.round(sizePx * glowCfg.haloScale),
-              height: Math.round(sizePx * glowCfg.haloScale),
-              background:
-                'radial-gradient(circle, rgba(248,250,252,0.45) 0%, rgba(56,189,248,0.18) 45%, transparent 72%)',
-              opacity: glowCfg.haloOpacity,
-            }}
-          />
+      <>
+        {!reduceMotion && (
+          <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[9998] overflow-hidden">
+            {[0, 1, 2].map((idx) => (
+              <span
+                key={idx}
+                ref={(el) => {
+                  bubbleRefs.current[idx] = el;
+                }}
+                className="fixed left-0 top-0 rounded-full opacity-0 border border-white/55"
+                style={{
+                  width: bubblePx,
+                  height: bubblePx,
+                  background:
+                    'radial-gradient(circle at 35% 35%, rgba(255,255,255,0.45), rgba(56,189,248,0.18) 60%, transparent 100%)',
+                  willChange: 'transform, opacity',
+                }}
+              />
+            ))}
+          </div>
         )}
-        {renderCursorGlyph(cursorSettings.style, sizePx, cursorSettings.glow)}
-      </div>
-      </div>
+        <div
+          ref={cursorElRef}
+          aria-hidden="true"
+          className="pointer-events-none fixed left-0 top-0 z-[9999]"
+          style={{
+            transform: `translate3d(${startX}px, ${startY}px, 0)`,
+            willChange: 'transform',
+          }}
+        >
+          <div className="relative flex items-center justify-center">
+            {cursorSettings.style !== 'modern-pointer' && (
+              <span
+                className={`absolute rounded-full pointer-events-none ${
+                  reduceMotion ? '' : 'transition-opacity duration-150'
+                }`}
+                style={{
+                  width: Math.round(sizePx * glowCfg.haloScale),
+                  height: Math.round(sizePx * glowCfg.haloScale),
+                  background:
+                    'radial-gradient(circle, rgba(248,250,252,0.45) 0%, rgba(56,189,248,0.18) 45%, transparent 72%)',
+                  opacity: glowCfg.haloOpacity,
+                }}
+              />
+            )}
+            {renderCursorGlyph(cursorSettings.style, sizePx, cursorSettings.glow)}
+          </div>
+        </div>
+      </>
     );
   }
 );

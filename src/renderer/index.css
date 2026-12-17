@@ -549,8 +549,22 @@ body,
   -webkit-app-region: drag;
 }
 
+html[data-window-mode='windowed'] .app-drag {
+  -webkit-app-region: no-drag;
+}
+
 .app-no-drag {
   -webkit-app-region: no-drag;
+}
+
+/* Unified Single-Cursor Suppression: never show OS cursor alongside built-in Virtual Cursor */
+html[data-virtual-cursor='true'],
+html[data-virtual-cursor='true'] *,
+html[data-virtual-cursor='true'] webview,
+html[data-cursor-hidden='true'],
+html[data-cursor-hidden='true'] *,
+html[data-cursor-hidden='true'] webview {
+  cursor: none !important;
 }
 
 .console-canvas {
@@ -1078,11 +1092,12 @@ svg.lucide {
 [data-nav-item] {
   outline: none;
   transition:
-    transform 140ms var(--ease-out),
-    border-color 140ms ease,
-    box-shadow 150ms var(--ease-out),
-    background-color 140ms ease,
-    color 120ms ease;
+    transform 165ms var(--ease-out),
+    opacity 165ms var(--ease-out),
+    border-color 165ms var(--ease-out),
+    box-shadow 175ms var(--ease-out),
+    background-color 165ms var(--ease-out),
+    color 140ms var(--ease-out);
 }
 
 [data-nav-item]:focus-visible,
@@ -1124,7 +1139,7 @@ svg.lucide {
 }
 
 .console-btn:active {
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 
 .console-tile {
@@ -1135,9 +1150,10 @@ svg.lucide {
     var(--console-tile-extra-glow),
     var(--console-bevel-inset);
   transition:
-    transform 165ms var(--ease-out),
-    border-color 150ms ease,
-    box-shadow 165ms var(--ease-out);
+    transform 175ms var(--ease-out),
+    opacity 165ms var(--ease-out),
+    border-color 165ms var(--ease-out),
+    box-shadow 175ms var(--ease-out);
   contain: layout style paint;
 }
 
@@ -1156,7 +1172,12 @@ svg.lucide {
 [data-reduce-motion='true'] [data-nav-item],
 [data-reduce-motion='true'] .console-tile,
 [data-reduce-motion='true'] .console-btn {
-  transition: border-color 100ms ease, background-color 100ms ease;
+  transition:
+    opacity 120ms ease,
+    border-color 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease,
+    color 120ms ease;
   will-change: auto;
 }
 
@@ -1597,4 +1618,291 @@ svg.lucide {
     animation: none !important;
     opacity: 0.65;
   }
+}
+
+/* =========================================================================
+   ANIMATED DEFAULT PROFILE AVATARS (GPU-composited transform & opacity only)
+   ========================================================================= */
+@keyframes avatar-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+@keyframes avatar-orbit-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes avatar-visor-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.045);
+  }
+}
+
+@keyframes avatar-sweep {
+  0%,
+  100% {
+    transform: translate3d(-12%, 0, 0);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(12%, 0, 0);
+    opacity: 0.92;
+  }
+}
+
+.avatar-anim-float {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.avatar-anim-orbit {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.avatar-anim-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.avatar-anim-sweep {
+  will-change: transform, opacity;
+}
+
+[data-avatar-animated='true'] .avatar-anim-float {
+  animation: avatar-float 3.4s ease-in-out infinite;
+}
+
+[data-avatar-animated='true'] .avatar-anim-orbit {
+  animation: avatar-orbit-slow 12s linear infinite;
+}
+
+[data-avatar-animated='true'] .avatar-anim-pulse {
+  animation: avatar-visor-pulse 2.6s ease-in-out infinite;
+}
+
+[data-avatar-animated='true'] .avatar-anim-sweep {
+  animation: avatar-sweep 3.1s ease-in-out infinite;
+}
+
+/* Activate smoothly on card focus/hover when idle-only mode is used */
+.profile-card-trigger[data-nav-focused='true'] [data-avatar-animated='focus-only'] .avatar-anim-float,
+.profile-card-trigger:hover [data-avatar-animated='focus-only'] .avatar-anim-float {
+  animation: avatar-float 3.2s ease-in-out infinite;
+}
+
+.profile-card-trigger[data-nav-focused='true'] [data-avatar-animated='focus-only'] .avatar-anim-orbit,
+.profile-card-trigger:hover [data-avatar-animated='focus-only'] .avatar-anim-orbit {
+  animation: avatar-orbit-slow 11s linear infinite;
+}
+
+.profile-card-trigger[data-nav-focused='true'] [data-avatar-animated='focus-only'] .avatar-anim-pulse,
+.profile-card-trigger:hover [data-avatar-animated='focus-only'] .avatar-anim-pulse {
+  animation: avatar-visor-pulse 2.4s ease-in-out infinite;
+}
+
+.profile-card-trigger[data-nav-focused='true'] [data-avatar-animated='focus-only'] .avatar-anim-sweep,
+.profile-card-trigger:hover [data-avatar-animated='focus-only'] .avatar-anim-sweep {
+  animation: avatar-sweep 2.8s ease-in-out infinite;
+}
+
+[data-reduce-motion='true'] .avatar-anim-float,
+[data-reduce-motion='true'] .avatar-anim-orbit,
+[data-reduce-motion='true'] .avatar-anim-pulse,
+[data-reduce-motion='true'] .avatar-anim-sweep,
+[data-classic-ui='true'] .avatar-anim-float,
+[data-classic-ui='true'] .avatar-anim-orbit,
+[data-classic-ui='true'] .avatar-anim-pulse,
+[data-classic-ui='true'] .avatar-anim-sweep {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-anim-float,
+  .avatar-anim-orbit,
+  .avatar-anim-pulse,
+  .avatar-anim-sweep {
+    animation: none !important;
+  }
+}
+
+/* Pause background wallpaper animations cleanly when hidden, blurred, or during active media/game sessions */
+[data-bg-paused='true'] * {
+  animation-play-state: paused !important;
+}
+
+/* =========================================================================
+   PASS B ANIMATIONS: TOGGLE SQUASH, SUCCESS PULSE, MAGNETIC TEXT, EXPANDING SEARCH,
+   SLOW ROTATING MONKEY CREST & RUBBER-BAND SCROLL
+   ========================================================================= */
+
+@keyframes console-toggle-squash {
+  0% {
+    transform: scaleX(1) scaleY(1);
+  }
+  32% {
+    transform: scaleX(1.12) scaleY(0.88);
+  }
+  66% {
+    transform: scaleX(0.96) scaleY(1.04);
+  }
+  100% {
+    transform: scaleX(1) scaleY(1);
+  }
+}
+
+.console-toggle-squash:active,
+input[type='checkbox'][data-nav-item]:checked {
+  animation: console-toggle-squash 240ms var(--ease-out);
+}
+
+@keyframes console-success-ring {
+  0% {
+    box-shadow:
+      0 0 0 0px rgba(52, 211, 153, 0.72),
+      0 0 0 0px var(--accent-glow);
+  }
+  55% {
+    box-shadow:
+      0 0 0 3px rgba(52, 211, 153, 0.45),
+      0 0 26px 4px rgba(52, 211, 153, 0.34);
+  }
+  100% {
+    box-shadow:
+      0 0 0 0px transparent,
+      0 0 0 0px transparent;
+  }
+}
+
+.console-success-pulse {
+  animation: console-success-ring 560ms var(--ease-out);
+}
+
+@keyframes console-slow-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.console-slow-spin {
+  transform-origin: center;
+  will-change: transform;
+  animation: console-slow-spin 24s linear infinite;
+}
+
+/* Magnetic pull for Virtual Cursor mode (clamped GPU translate3d) */
+:not([data-reduce-motion='true']):not([data-classic-ui='true'])
+  [data-nav-item][data-mag-active='true'] {
+  transform: translate3d(calc(var(--mag-x, 0px) * 0.42), calc(var(--mag-y, 0px) * 0.42), 0);
+}
+
+:not([data-reduce-motion='true']):not([data-classic-ui='true'])
+  [data-nav-item][data-mag-active='true'] > span:not([aria-hidden='true']) {
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+  transition: transform 140ms var(--ease-out);
+}
+
+/* Expandable Search Bar */
+.console-search-input {
+  width: 11.5rem;
+  transition:
+    width 200ms var(--ease-out),
+    border-color 165ms var(--ease-out),
+    box-shadow 175ms var(--ease-out),
+    background-color 165ms var(--ease-out);
+}
+
+.console-search-input:focus,
+.console-search-input[data-search-expanded='true'] {
+  width: min(21rem, 62vw);
+}
+
+/* Rubber-band edge scroll spring */
+.console-rubber-band {
+  transition: transform 280ms var(--ease-out);
+  will-change: transform;
+}
+
+[data-reduce-motion='true'] .console-toggle-squash:active,
+[data-reduce-motion='true'] input[type='checkbox'][data-nav-item]:checked,
+[data-reduce-motion='true'] .console-success-pulse,
+[data-reduce-motion='true'] .console-slow-spin,
+[data-classic-ui='true'] .console-slow-spin,
+[data-bg-paused='true'] .console-slow-spin {
+  animation: none !important;
+}
+
+[data-reduce-motion='true'] .console-search-input {
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .console-toggle-squash:active,
+  input[type='checkbox'][data-nav-item]:checked,
+  .console-success-pulse,
+  .console-slow-spin {
+    animation: none !important;
+  }
+}
+
+/* Sticky Action Bar (pinned gently below top scroll edge with zero horizontal clipping) */
+.console-sticky-bar {
+  position: sticky;
+  top: 0.25rem;
+  z-index: 30;
+  background: var(--console-panel-bg, rgba(10, 14, 24, 0.88));
+  backdrop-filter: blur(var(--glass-blur, 18px)) saturate(var(--glass-sat, 130%));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 14px 32px -14px rgba(0, 0, 0, 0.82),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+[data-xbox-one-ui='true'] .console-sticky-bar {
+  background: rgba(24, 24, 24, 0.96);
+  backdrop-filter: none;
+  border-radius: 2px;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+[data-surface-material='oled-contrast'] .console-sticky-bar {
+  background: rgba(3, 4, 8, 0.95);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* High-contrast, non-clipping living-room toast card */
+.console-toast-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    155deg,
+    rgba(16, 22, 36, 0.95) 0%,
+    rgba(8, 11, 20, 0.96) 100%
+  );
+  backdrop-filter: blur(18px) saturate(135%);
+  box-shadow:
+    0 20px 44px -12px rgba(0, 0, 0, 0.88),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }

@@ -9,6 +9,7 @@ import {
   Film,
   FolderOpen,
   Globe,
+  Keyboard,
   Maximize2,
   Minimize2,
   MousePointerClick,
@@ -28,6 +29,8 @@ import { convertSubtitleToVttUrl } from '../utils/srtToVtt';
 import { uiAudio } from '../utils/uiAudio';
 import { createWebviewMouseActions, WebviewMouseActions } from '../utils/webviewMouse';
 import { AnimatedHeading } from '../components/AnimatedHeading';
+import { CrossfadeIcon } from '../components/CrossfadeIcon';
+import { HoldConfirmButton } from '../components/HoldConfirmButton';
 import { XboxButtonGlyph } from '../components/XboxButtonGlyph';
 import type { WebviewElement } from './StreamPortalPage';
 
@@ -59,6 +62,9 @@ interface MediaPlayerPageProps {
   onPickMediaFile: () => Promise<void>;
   onClearMedia: () => Promise<void>;
   onToggleFullscreen: (force?: boolean) => Promise<void>;
+  onOpenGuideMenu?: () => void;
+  onOpenWebviewKeyboard?: (wv: WebviewElement | null, label?: string) => void;
+  registerWebviewElement?: (getter: (() => WebviewElement | null) | null) => void;
   onToggleVirtualCursor: () => void;
   onOpenMediaSettings: () => void;
   onNavigate: (tab: NavTab) => void;
@@ -92,6 +98,9 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
   onPickMediaFile,
   onClearMedia,
   onToggleFullscreen,
+  onOpenGuideMenu,
+  onOpenWebviewKeyboard,
+  registerWebviewElement,
   onToggleVirtualCursor,
   onOpenMediaSettings,
   onNavigate,
@@ -270,12 +279,19 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
     };
   }, [mediaWebSite.preferTvUserAgent, normalizedWebUrl, onWebMediaActiveChange, viewMode]);
 
-  // Register real-OS-mouse virtual cursor actions for Dedicated Web Media <webview>
+  // Register real-OS-mouse virtual cursor actions + webview keyboard target for Dedicated Web Media <webview>
   useEffect(() => {
-    if (!registerWebviewActions || viewMode !== 'web' || !normalizedWebUrl) return;
+    if (!registerWebviewActions || viewMode !== 'web' || !normalizedWebUrl) {
+      registerWebviewElement?.(null);
+      return;
+    }
     registerWebviewActions(createWebviewMouseActions(() => webviewRef.current));
-    return () => registerWebviewActions(null);
-  }, [normalizedWebUrl, registerWebviewActions, viewMode]);
+    registerWebviewElement?.(() => webviewRef.current);
+    return () => {
+      registerWebviewActions(null);
+      registerWebviewElement?.(null);
+    };
+  }, [normalizedWebUrl, registerWebviewActions, registerWebviewElement, viewMode]);
 
   const pingWebFsHud = useCallback(() => {
     setWebFsHudVisible(true);
@@ -292,19 +308,21 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
     };
   }, [isFullscreen, pingWebFsHud, viewMode]);
 
-  // Pressing B while in player fullscreen exits ONLY player fullscreen back to windowed media view
+  // Locked: Pressing B while in Media Player fullscreen NEVER exits fullscreen (exit via Xbox Guide Menu only)
   useEffect(() => {
     if (!registerBackHandler) return;
     registerBackHandler(() => {
       if (isFullscreen) {
-        uiAudio.playBack();
-        void onToggleFullscreen(false);
+        if (viewMode === 'web' && webviewRef.current?.canGoBack?.()) {
+          uiAudio.playBack();
+          webviewRef.current.goBack();
+        }
         return true;
       }
       return false;
     });
     return () => registerBackHandler(null);
-  }, [isFullscreen, onToggleFullscreen, registerBackHandler]);
+  }, [isFullscreen, registerBackHandler, viewMode]);
 
   useEffect(() => {
     onPlayingStateChange(isPlaying || launchedExternally);
@@ -659,9 +677,9 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
       onMouseMove={isFullscreen && viewMode === 'web' ? pingWebFsHud : undefined}
       className={`flex flex-col gap-4 ${isFullscreen ? 'h-screen w-screen bg-black' : 'h-full pb-6'}`}
     >
-      {/* Top Toolbar (Hidden in Fullscreen) */}
+      {/* Sticky Top Action Toolbar (Hidden in Fullscreen) */}
       {!isFullscreen && (
-        <div className="glass-panel rounded-[26px] px-6 py-4 flex flex-wrap items-center justify-between gap-4 shrink-0">
+        <div className="console-sticky-bar rounded-[26px] px-6 py-4 flex flex-wrap items-center justify-between gap-4 shrink-0">
           <div className="flex flex-wrap items-center gap-4 min-w-0">
             <AnimatedHeading
               as="h1"
@@ -771,23 +789,31 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                 <span>Scan Library</span>
               </button>
 
-              <button
-                type="button"
-                data-nav-item
+              <HoldConfirmButton
+                label="Clean"
+                holdLabel="Hold to Clear Media Queue"
+                variant="danger"
                 disabled={media.length === 0 && !activeMedia}
-                onClick={() => {
-                  uiAudio.playBack();
-                  void handleCleanQueue();
-                }}
-                title="Stop playback and remove all loaded videos from the media queue"
-                className="console-btn glass-pill px-5 py-2.5 rounded-2xl hover:border-rose-400/40 text-sm lg:text-base font-bold text-slate-200 hover:text-rose-200 flex items-center gap-2 disabled:opacity-40"
-              >
-                <Trash2 className="h-4 w-4 text-slate-300" />
-                <span>Clean</span>
-              </button>
+                reduceMotion={reduceMotion}
+                icon={<Trash2 className="h-4 w-4 text-rose-300" />}
+                onConfirm={handleCleanQueue}
+              />
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                data-nav-item
+                onClick={() => {
+                  uiAudio.playMenuOpen();
+                  onOpenWebviewKeyboard?.(webviewRef.current, webSiteLabel);
+                }}
+                className="console-btn glass-pill px-4 py-2.5 rounded-2xl text-xs lg:text-sm font-bold text-slate-200 hover:border-white/25 flex items-center gap-2"
+              >
+                <Keyboard className="h-4 w-4" />
+                <span>Keyboard</span>
+              </button>
+
               <button
                 type="button"
                 data-nav-item
@@ -845,6 +871,18 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                   <button
                     type="button"
                     data-nav-item
+                    onClick={() => {
+                      uiAudio.playMenuOpen();
+                      onOpenWebviewKeyboard?.(webviewRef.current, webSiteLabel);
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Keyboard className="h-3.5 w-3.5" />
+                    <span>Keyboard</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-nav-item
                     onClick={onToggleVirtualCursor}
                     className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
                       virtualCursorEnabled
@@ -858,11 +896,15 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                   <button
                     type="button"
                     data-nav-item
-                    onClick={() => void onToggleFullscreen(false)}
-                    className="px-3.5 py-1.5 rounded-full bg-rose-500/85 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5"
+                    onClick={() => {
+                      uiAudio.playMenuOpen();
+                      onOpenGuideMenu?.();
+                    }}
+                    title="Open Xbox Guide to Exit Fullscreen (Guide / Home / Shift+Tab)"
+                    className="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-[#F8FAFC] text-xs font-bold flex items-center gap-1.5"
                   >
-                    <Minimize2 className="h-3.5 w-3.5" />
-                    <span>Exit Fullscreen</span>
+                    <XboxButtonGlyph button="GUIDE" size="xs" />
+                    <span>Xbox Guide</span>
                   </button>
                 </div>
               </div>
@@ -1039,7 +1081,9 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                   ref={videoRef}
                   data-nav-item
                   onClick={togglePlayPause}
-                  onDoubleClick={() => onToggleFullscreen()}
+                  onDoubleClick={() => {
+                    if (!isFullscreen) void onToggleFullscreen(true);
+                  }}
                   onPlay={() => {
                     applyPlayerSettingsToVideo(videoRef.current);
                     setIsPlaying(true);
@@ -1146,11 +1190,13 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                         onClick={togglePlayPause}
                         className="h-10 w-10 rounded-xl bg-[#F4F7FB] hover:bg-white text-slate-950 flex items-center justify-center transition"
                       >
-                        {isPlaying ? (
-                          <Pause className="h-4.5 w-4.5 fill-current" />
-                        ) : (
-                          <Play className="h-4.5 w-4.5 fill-current ml-0.5" />
-                        )}
+                        <CrossfadeIcon iconKey={isPlaying ? 'pause' : 'play'} reduceMotion={reduceMotion}>
+                          {isPlaying ? (
+                            <Pause className="h-4.5 w-4.5 fill-current" />
+                          ) : (
+                            <Play className="h-4.5 w-4.5 fill-current ml-0.5" />
+                          )}
+                        </CrossfadeIcon>
                       </button>
                       <button
                         type="button"
@@ -1305,9 +1351,21 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                       <button
                         type="button"
                         data-nav-item
-                        onClick={() => onToggleFullscreen()}
+                        onClick={() => {
+                          if (isFullscreen) {
+                            uiAudio.playMenuOpen();
+                            onOpenGuideMenu?.();
+                          } else {
+                            uiAudio.playTabSwitch();
+                            void onToggleFullscreen(true);
+                          }
+                        }}
                         className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white"
-                        title="Toggle Seamless Fullscreen (F11 / Esc)"
+                        title={
+                          isFullscreen
+                            ? 'Open Xbox Guide to Exit Fullscreen (Guide / Home / Shift+Tab)'
+                            : 'Enter Media Fullscreen'
+                        }
                       >
                         {isFullscreen ? (
                           <Minimize2 className="h-4 w-4" />

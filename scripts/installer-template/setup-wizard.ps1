@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Guided external-drive installer & setup wizard for Reece's Player (v0.1.1).
+  Guided external-drive installer & setup wizard for Reece's Player (v0.1.2).
 
 .DESCRIPTION
   Runs from any drive letter or folder using $PSScriptRoot. Launches the packaged
@@ -386,7 +386,7 @@ if ($Silent) {
     LaunchAfterInstall = (-not $NoLaunch)
   }
 
-  Write-Host "Reece's Player v0.1.1 External Drive Setup (Silent Mode)" -ForegroundColor Cyan
+  Write-Host "Reece's Player v0.1.2 External Drive Setup (Silent Mode)" -ForegroundColor Cyan
   Write-Host "Source Drive: $DriveRoot"
   Invoke-Installation -Options $cliOptions -ReportProgress {
     param($pct, $msg)
@@ -414,7 +414,7 @@ $accentCyan = [System.Drawing.Color]::FromArgb(34, 211, 238)
 $accentDark = [System.Drawing.Color]::FromArgb(8, 15, 28)
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "Reece's Player v0.1.1 — External Drive Setup Wizard"
+$form.Text = "Reece's Player v0.1.2 — External Drive Setup Wizard"
 $form.Size = New-Object System.Drawing.Size(660, 710)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedDialog'

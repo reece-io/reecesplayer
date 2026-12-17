@@ -1,8 +1,8 @@
 # Reece's Player
 
-**Turn any Windows PC into a silky-smooth 60 FPS 4K living-room gaming & entertainment console—controlled right from the couch.**
+**Turn any Windows PC into a silky-smooth living-room 4K gaming, movie, and streaming console—controlled effortlessly from the couch.**
 
-Reece's Player (`v0.1.1`) brings your retro games, 4K local movies, favorite web media site, Smart TV streaming portals, and controller-ready browser games together inside one silky-smooth 60 FPS 10-foot living-room console built for Xbox/PlayStation controllers, keyboards, and mice alike. Switch effortlessly with **6 one-click UI Profiles** (or fine-tune **Panel Transparency**, **Corner Roundness**, **Glass Reflection Sheen**, Matte Obsidian, Brushed Carbon, Ceramic Slate, Pure OLED, Clear Reflective PS3 Glass, and **1-to-1 Xbox One Dashboard Mode**), explore the **Interactive 3D Solar System Explorer** with real astronomical facts, enjoy blended 432Hz Minecraft-style piano & synth soundtracks with configurable crossfade durations, and switch between up to 3 isolated user profiles.
+Reece's Player (`v0.1.2`) runs comfortably on both modest integrated-graphics / 2 GB VRAM living-room PCs and high-end 4K rigs. It brings your retro games, 4K local movies, favorite web media site, Smart TV streaming portals, and controller-ready browser games together inside one full-screen 10-foot experience built to adapt automatically whether you hold a **controller**, **keyboard**, or **mouse**. Choose from **6 upgraded One-Click UI Profiles**, switch between up to **3 isolated user profiles** with animated avatars, type into any shell box or website with the **Xbox On-Screen Keyboard**, explore **4 interactive 3D Solar Systems**, relax to pure **432Hz Minecraft-inspired piano & synth soundtracks**, and pull new builds directly inside **Settings → System & About → Update from Git**.
 
 ---
 
@@ -10,18 +10,18 @@ Reece's Player (`v0.1.1`) brings your retro games, 4K local movies, favorite web
 
 ### Netflix-Style Multi-Profile Console (Up to 3 Isolated Profiles)
 Share one living-room PC without mixing up themes, logins, or game saves:
-- **"Who's Playing?" Profile Picker & Welcome Screen:** Create up to **3 user profiles** with custom avatars or built-in console emblems, greeted by a smooth fade-in `"Welcome back, <Name>"` screen.
+- **"Who's Playing?" Profile Picker & Animated Avatars:** Create up to **3 user profiles** with custom photos or animated built-in console characters, greeted by a smooth fade-in `"Welcome back, <Name>"` screen.
 - **Complete Per-Profile Isolation:** Each profile stores its own settings, themes, wallpapers, streaming sites, media history, isolated web login/cookie partition, and dedicated save folder—switch anytime right from the Xbox Guide.
 
 ### Retro Gaming Vault
 Play five classic console eras from one organized, cover-art-first game shelf:
 - **Supported Consoles:** Atari 2600, PlayStation 1, PlayStation 2, GameCube / Wii, and Original Xbox.
 - **Installed Games Catalogue & Cover Art:** Browse your full installed library in the **Catalogue** section with instant console filters (`All`, `PS2`, `PS1`, `GameCube`, `Atari 2600`, `Original Xbox`), quick sorting (`A–Z`, `Recently Played`, `Platform`), and one-click **Update Titles** automatic box-art fetching.
-- **Glowing "Get Games" Direct-to-ROM Downloader:** Paste a direct ROM download link, pick the target console, watch live download progress, and let Reece's Player save and index it straight into your Catalogue.
+- **Glowing "Get Games" Direct-to-ROM Downloader & Seamless Game Launch Overlay:** Paste a direct ROM download link, pick the target console, watch live download progress, and launch games through a smooth loading overlay while emulators, BIOS, and controller profiles prepare in the background.
 - **Global Xbox Guide During Gameplay:** Press the **Xbox Guide** button (or **`Shift+Tab`** / **`Alt+Home`**) while any emulator is running to bring up Reece's Player over your game and **Resume Game**, **Minimize Game**, or **Close Game Entirely**.
 - **One-Click Engine & BIOS Setup:** Open **Engine & BIOS Setup** right inside the Retro Vault (or run the guided 4-step **Console Quick Setup** wizard in Settings) to download portable emulators automatically, import PlayStation BIOS folders or Original Xbox system files (`mcpx_1.0.bin`, Flash BIOS, `xbox_hdd.qcow2`), and keep your controller bindings synced.
 - **Helpful Console Guidance:** If a console station isn't set up yet, the Vault shows a styled console banner explaining exactly what is missing and jumps you straight to its setup card with one press.
-- **Keep Your Library Tidy:** Use **Flush Missing ROMs** in **Xbox Guide → Media, ROMs & BIOS** to clear deleted or moved games from both Home and Retro Vault in one click.
+- **Keep Your Library Tidy Safely:** Sticky action bars keep search, console filters, and **Scan ROMs** handy as you scroll, while delete and reset actions (like **Flush Missing ROMs**, **Reset Appearance**, **Clean Media**, and **Delete Profile**) use safe hold-to-confirm buttons so a quick bump never erases anything by accident.
 
 ### 4K Local Cinema & Dedicated Web Media
 A dedicated living-room cinema for both your local movie collection and your favorite web media platform:
@@ -43,7 +43,7 @@ Play thousands of free instant-play web games right from the couch—graduated i
 - **3 Controller Play Modes & Real-Mouse Aiming:**
   - **Controller-to-Keyboard Bridge (Arrows or WASD):** Translates your Xbox controller directly into crisp keyboard controls (D-Pad/Left Stick → Arrows or WASD, `A` → Space, `X` → `Z`/`E`, `B` → `Esc`, `RT` → Enter) so keyboard-only web games play effortlessly from the couch.
   - **Native Gamepad & Strict Fullscreen Game Isolation:** Passes HTML5 Gamepad API input directly to modern WebGL games; in fullscreen gameplay, only the **Xbox Guide** button and **`L3 + R3`** remain active so accidental button presses never interrupt your session.
-  - **Real-OS-Mouse Virtual Cursor (`L3 + R3`):** Dispatches native `mouseMove`, `mouseDown`/`mouseUp` click-and-drag (`A`), right-click (`X`), and `mouseWheel` (`Right Stick`) directly into streaming portals and web games.
+- **Real-OS-Mouse Virtual Cursor (`L3 + R3`) & Universal Xbox Keyboard:** Click `L3 + R3` anytime for magnetic Virtual Cursor aiming with gentle click bubbles—or move your mouse to take over instantly with one clean cursor on screen. When typing on a controller, pop open the **On-Screen Xbox Keyboard** in any shell input or embedded streaming/game website textbox (with a **"Follow UI Default"** theme option in Settings).
 - **Optimized Fullscreen Gameplay:** Automatically pauses background animations and fades menu music to 0% while you play, with one-click fullscreen and Ad Shield built in.
 
 ### True 60 FPS 10-Foot Console Experience
@@ -52,7 +52,7 @@ Crafted to look, sound, and feel like a real flagship console from startup to sh
 - **One-Click UI Profiles & Fine-Grained Customization:** Pick instantly from **6 curated UI Profiles** (*PS3 Crystal Glass*, *Cosmic Observatory*, *OLED Pure Cinema*, *Xbox One Dashboard*, *Brushed Studio Matte*, and *Neon Prism Arcade*), or dial in exact **Panel Transparency (`25%–95%`)**, **Corner Roundness** (*Sharp*, *Console*, *Soft*), and **Glass Reflection Sheen** (*Off*, *Subtle*, *Crisp*), alongside **6 Surface Materials**, 11 accent palettes, **Tile Density**, **Focus Scale Pop**, **Tile Titles Mode**, **Top Bar Style**, **Background Brightness**, **Background Soft Blur**, **Focus Glow Strength**, and **1-to-1 Xbox One UI Mode**.
 - **Interactive 3D Solar System Explorer & Fact Guide:** Launch **`Inspect <System>`** directly from the Home screen to zoom smoothly into a full 3D perspective orbital model of **Sol**, **TRAPPIST-1**, **Alpha Centauri**, or **Kepler-186**—drag or orbit with Left Stick, zoom with Right Stick, click or cycle bodies (`LB`/`RB`), inspect habitable zones and real astronomical facts, toggle `Pure 3D View`, or apply any system as your live wallpaper.
 - **Xbox/PS5-Style Animated Splash & Blended 432Hz Soundtrack:** Launches with a kinetic boot sequence and multi-layered 432Hz startup chime, fading seamlessly through a shared **warm studio reverb bus** with a configurable **Music Fade & Crossfade Duration (`1.0s–6.0s`)** slider across **10 built-in 432Hz multi-instrument soundtracks** (*Morning Horizon*, *Starlight Lounge*, *Sunny Courtyard*, **5 Minecraft-inspired felt piano themes** including *Blockworld Dawn*, *Quiet Meadow*, *Pixel Hearth*, *Cloudy Overworld*, and *Lantern Valley*, plus lush poly-synths *Nebula Drift* & *Velvet Horizon*), continuous *432Hz Pure Sanctuary*, optional ~2.5-minute **Menu Music Cycling**, or your own MP3/OGG/WAV/FLAC tracks—with automatic playback ducking to 0%.
-- **Real Optimized Fullscreen & Hardened Security:** True OS-level fullscreen (`F11` / Guide) protected from accidental `B`/`Escape` exits, complete with sleep prevention, cursor auto-hide, and optional hidden bars, backed by locked navigation, webview permission shields, loopback-validated local media streaming, and isolated per-profile browser sessions.
+- **Auto-Adapting Controls, Fullscreen Default & Update from Git:** Starts cleanly in full screen (with **Borderless** and **Windowed** options in Settings and fullscreen exits safely handled inside the **Xbox Guide**), adapts button hints live between Gamepad, Keyboard, and Mouse, includes **Update from Git** inside **Settings → System & About**, and stays smooth on both lower-spec PCs and 4K displays via automatic hardware scaling and background animation pausing.
 
 ### Smart Hardware Auto-Optimization
 Reece's Player inspects your actual **CPU, GPU, video memory, and RAM** on startup and tunes itself automatically for locked 60 FPS performance. Open **Xbox Guide → Hardware & Performance** to see your detected hardware, active optimizations, and **Performance Expectations for this PC** across menus, 4K movies, and every retro console (with manual profile overrides always available).

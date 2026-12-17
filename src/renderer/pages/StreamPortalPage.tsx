@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
   ExternalLink,
+  Keyboard,
   Maximize2,
   Menu,
   Minimize2,
@@ -15,7 +16,7 @@ import {
   Tv,
   X,
 } from 'lucide-react';
-import { NavTab, StreamBookmark } from '@shared/types';
+import { ActiveInputDevice, NavTab, StreamBookmark } from '@shared/types';
 import { uiAudio } from '../utils/uiAudio';
 import { createWebviewMouseActions, WebviewMouseActions } from '../utils/webviewMouse';
 import { AnimatedHeading } from '../components/AnimatedHeading';
@@ -118,10 +119,15 @@ interface StreamPortalPageProps {
   virtualCursorEnabled: boolean;
   isFullscreen: boolean;
   reduceMotion?: boolean;
+  activeInputDevice?: ActiveInputDevice;
+  oskAutoOpen?: boolean;
   onToggleAdBlock: (enabled: boolean) => Promise<void>;
   onToggleVirtualCursor: () => void;
   onSetVirtualCursor?: (enabled: boolean) => void;
   onToggleFullscreen: (force?: boolean) => Promise<void> | void;
+  onOpenGuideMenu?: () => void;
+  onOpenWebviewKeyboard?: (wv: WebviewElement | null, label?: string) => void;
+  registerWebviewElement?: (getter: (() => WebviewElement | null) | null) => void;
   onNavigate: (tab: NavTab) => void;
   onMediaPlaybackChange?: (playing: boolean) => void;
   onOpenStreamingSettings?: () => void;
@@ -221,10 +227,15 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   virtualCursorEnabled,
   isFullscreen,
   reduceMotion = false,
+  activeInputDevice = 'gamepad',
+  oskAutoOpen = true,
   onToggleAdBlock,
   onToggleVirtualCursor,
   onSetVirtualCursor,
   onToggleFullscreen,
+  onOpenGuideMenu,
+  onOpenWebviewKeyboard,
+  registerWebviewElement,
   onNavigate,
   onMediaPlaybackChange,
   onOpenStreamingSettings,
@@ -240,6 +251,42 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
   const hudTimerRef = useRef<number | null>(null);
   const mountedInitialUrlRef = useRef<string | null>(initialUrl);
   const userNavigatedRef = useRef(false);
+  const menuOriginRef = useRef<{
+    side: 'left' | 'right';
+    yPct: number;
+    triggerEl: HTMLElement | null;
+  }>({ side: 'left', yPct: 16, triggerEl: null });
+
+  const openMenuWithOrigin = (
+    triggerEl?: HTMLElement | null,
+    fallbackSide: 'left' | 'right' = 'left'
+  ) => {
+    if (triggerEl && typeof window !== 'undefined') {
+      const rect = triggerEl.getBoundingClientRect();
+      const side = rect.left + rect.width / 2 > window.innerWidth / 2 ? 'right' : 'left';
+      const yPct = Math.max(
+        8,
+        Math.min(
+          88,
+          Math.round(((rect.top + rect.height / 2) / Math.max(1, window.innerHeight)) * 100)
+        )
+      );
+      menuOriginRef.current = { side, yPct, triggerEl };
+    } else {
+      menuOriginRef.current = { side: fallbackSide, yPct: 18, triggerEl: null };
+    }
+    setMenuOpen(true);
+  };
+
+  const closeMenuToOrigin = () => {
+    setMenuOpen(false);
+    const originEl = menuOriginRef.current.triggerEl;
+    if (originEl && originEl.isConnected) {
+      window.setTimeout(() => {
+        originEl.focus({ preventScroll: true });
+      }, 110);
+    }
+  };
 
   // Default strictly to Custom/Saved Site #1 (bookmarks[0]) when opening Stream Portal directly
   const firstSite = bookmarks[0] ?? null;
@@ -360,7 +407,11 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
       } | null;
 
       if (result?.focusedInput) {
-        onShowToast?.('info', 'Site search focused — type now or press L3 + R3 for Cursor.');
+        if (oskAutoOpen && activeInputDevice === 'gamepad' && onOpenWebviewKeyboard) {
+          onOpenWebviewKeyboard(webviewRef.current, activeBookmark?.name || 'Site Search');
+        } else {
+          onShowToast?.('info', 'Site search focused — type now or open On-Screen Keyboard.');
+        }
       } else {
         if (!virtualCursorEnabled && onSetVirtualCursor) {
           onSetVirtualCursor(true);
@@ -375,7 +426,16 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
     } catch {
       onShowToast?.('info', 'Use L3 + R3 Virtual Cursor to click the site search bar.');
     }
-  }, [menuOpen, onSetVirtualCursor, onShowToast, virtualCursorEnabled]);
+  }, [
+    activeBookmark?.name,
+    activeInputDevice,
+    menuOpen,
+    onOpenWebviewKeyboard,
+    onSetVirtualCursor,
+    onShowToast,
+    oskAutoOpen,
+    virtualCursorEnabled,
+  ]);
 
   // B button in Stream Portal acts strictly as Xbox Browser Back (never leaves Stream Portal or exits fullscreen!)
   useEffect(() => {
@@ -424,11 +484,15 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
     return () => registerOpenMenuHandler(null);
   }, [registerOpenMenuHandler]);
 
-  // Register real-OS-mouse virtual cursor actions for <webview> (windowed & fullscreen)
+  // Register real-OS-mouse virtual cursor actions + webview keyboard target for <webview>
   useEffect(() => {
     registerWebviewActions(createWebviewMouseActions(() => webviewRef.current));
-    return () => registerWebviewActions(null);
-  }, [registerWebviewActions]);
+    registerWebviewElement?.(() => webviewRef.current);
+    return () => {
+      registerWebviewActions(null);
+      registerWebviewElement?.(null);
+    };
+  }, [registerWebviewActions, registerWebviewElement]);
 
   // Keep currentUrl synced as user browses inside <webview>
   useEffect(() => {
@@ -508,9 +572,9 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             <button
               type="button"
               data-nav-item
-              onClick={() => {
+              onClick={(e) => {
                 uiAudio.playMenuOpen();
-                setMenuOpen(true);
+                openMenuWithOrigin(e.currentTarget, 'left');
               }}
               title="Open Stream Portal Sites & Controls (Menu)"
               className="pointer-events-auto console-btn glass-pill rounded-full px-4 py-2 flex items-center gap-2.5 border border-white/24 text-[#F8FAFC] hover:border-white/45 shadow-2xl"
@@ -538,6 +602,23 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                 <Search className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Search</span>
                 <XboxButtonGlyph button="Y" size="xs" />
+              </button>
+
+              <button
+                type="button"
+                data-nav-item
+                onClick={() => {
+                  uiAudio.playMenuOpen();
+                  onOpenWebviewKeyboard?.(
+                    webviewRef.current,
+                    activeBookmark?.name || 'Stream Portal'
+                  );
+                }}
+                title="Open On-Screen Xbox Keyboard for website textboxes"
+                className="console-btn glass-pill rounded-full px-3.5 py-2 text-xs font-bold text-[#F8FAFC] border border-white/20 hover:border-white/40 flex items-center gap-2 shadow-2xl"
+              >
+                <Keyboard className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Keyboard</span>
               </button>
 
               <button
@@ -600,9 +681,9 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             <button
               type="button"
               data-nav-item
-              onClick={() => {
+              onClick={(e) => {
                 uiAudio.playMenuOpen();
-                setMenuOpen(true);
+                openMenuWithOrigin(e.currentTarget, 'right');
               }}
               className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-100 text-xs font-bold flex items-center gap-1.5"
               title="Sites & Controls (Menu)"
@@ -622,6 +703,21 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             <button
               type="button"
               data-nav-item
+              onClick={() => {
+                uiAudio.playMenuOpen();
+                onOpenWebviewKeyboard?.(
+                  webviewRef.current,
+                  activeBookmark?.name || 'Stream Portal'
+                );
+              }}
+              className="p-2 rounded-full hover:bg-white/15 text-slate-200"
+              title="Open On-Screen Xbox Keyboard"
+            >
+              <Keyboard className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              data-nav-item
               onClick={onToggleVirtualCursor}
               className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 ${
                 virtualCursorEnabled ? 'bg-[#F4F7FB] text-slate-950' : 'bg-white/10 text-slate-200'
@@ -634,11 +730,15 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
             <button
               type="button"
               data-nav-item
-              onClick={() => void onToggleFullscreen(false)}
-              className="px-3.5 py-1.5 rounded-full bg-rose-500/85 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5"
+              onClick={() => {
+                uiAudio.playMenuOpen();
+                onOpenGuideMenu?.();
+              }}
+              title="Open Xbox Guide to Exit Fullscreen (Guide / Home / Shift+Tab)"
+              className="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-[#F8FAFC] text-xs font-bold flex items-center gap-1.5"
             >
-              <Minimize2 className="h-3.5 w-3.5" />
-              <span>Exit Fullscreen</span>
+              <XboxButtonGlyph button="GUIDE" size="xs" />
+              <span>Xbox Guide</span>
             </button>
           </div>
         </div>
@@ -649,33 +749,61 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
         {menuOpen && (
           <motion.div
             data-nav-overlay="true"
+            data-nav-menu-key="stream-menu"
             initial={reduceMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={reduceMotion ? undefined : { opacity: 0 }}
             transition={reduceMotion ? { duration: 0 } : { duration: 0.16 }}
             onClick={() => {
               uiAudio.playBack();
-              setMenuOpen(false);
+              closeMenuToOrigin();
             }}
-            className="fixed inset-0 z-[75] flex justify-start bg-[#04060b]/76 backdrop-blur-md"
+            className={`fixed inset-0 z-[75] flex ${
+              menuOriginRef.current.side === 'right' ? 'justify-end' : 'justify-start'
+            } bg-[#04060b]/76 backdrop-blur-md`}
           >
             <motion.aside
+              style={{
+                transformOrigin: `${menuOriginRef.current.side === 'right' ? '100%' : '0%'} ${
+                  menuOriginRef.current.yPct
+                }%`,
+              }}
               initial={
-                reduceMotion ? false : { opacity: 0, transform: 'translate3d(-32px, 0, 0)' }
+                reduceMotion
+                  ? false
+                  : {
+                      opacity: 0,
+                      transform:
+                        menuOriginRef.current.side === 'right'
+                          ? 'translate3d(32px, 0, 0) scale(0.985)'
+                          : 'translate3d(-32px, 0, 0) scale(0.985)',
+                    }
               }
-              animate={{ opacity: 1, transform: 'translate3d(0, 0, 0)' }}
+              animate={{ opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }}
               exit={
-                reduceMotion ? undefined : { opacity: 0, transform: 'translate3d(-24px, 0, 0)' }
+                reduceMotion
+                  ? undefined
+                  : {
+                      opacity: 0,
+                      transform:
+                        menuOriginRef.current.side === 'right'
+                          ? 'translate3d(24px, 0, 0) scale(0.985)'
+                          : 'translate3d(-24px, 0, 0) scale(0.985)',
+                    }
               }
               transition={
                 reduceMotion ? { duration: 0 } : { duration: 0.21, ease: [0.32, 0.72, 0, 1] }
               }
               onClick={(e) => e.stopPropagation()}
-              className="glass-panel h-full w-full max-w-xl border-r border-white/16 rounded-r-[28px] p-6 lg:p-7 flex flex-col justify-between gap-5 overflow-y-auto shadow-[24px_0_80px_rgba(0,0,0,0.88)]"
+              className={`glass-panel h-full w-full max-w-xl ${
+                menuOriginRef.current.side === 'right'
+                  ? 'border-l border-white/16 rounded-l-[28px] shadow-[-24px_0_80px_rgba(0,0,0,0.88)]'
+                  : 'border-r border-white/16 rounded-r-[28px] shadow-[24px_0_80px_rgba(0,0,0,0.88)]'
+              } p-6 lg:p-7 flex flex-col justify-between gap-5 overflow-y-auto`}
             >
               <div className="space-y-5">
-                {/* Drawer Header */}
-                <div className="flex items-start justify-between gap-4">
+                {/* Sticky Drawer Header */}
+                <div className="console-sticky-bar rounded-2xl px-4 py-3 -mx-1 flex items-start justify-between gap-4">
                   <AnimatedHeading
                     as="h2"
                     size="section"
@@ -687,9 +815,10 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                   <button
                     type="button"
                     data-nav-item
+                    data-nav-close="true"
                     onClick={() => {
                       uiAudio.playBack();
-                      setMenuOpen(false);
+                      closeMenuToOrigin();
                     }}
                     aria-label="Close Stream Portal Menu"
                     className="console-btn glass-pill h-11 w-11 rounded-xl flex items-center justify-center text-slate-200 hover:text-white shrink-0"
@@ -699,7 +828,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                 </div>
 
                 {/* Quick Portal Controls */}
-                <div className="space-y-2.5">
+                <div data-nav-menu-body="true" className="space-y-2.5">
                   <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-slate-400">
                     Portal Controls
                   </div>
@@ -726,6 +855,23 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                     >
                       <Search className="h-4 w-4 text-slate-300" />
                       <span>Search Site (Y)</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playMenuOpen();
+                        setMenuOpen(false);
+                        onOpenWebviewKeyboard?.(
+                          webviewRef.current,
+                          activeBookmark?.name || 'Stream Portal'
+                        );
+                      }}
+                      className="console-btn glass-pill px-3.5 py-2.5 rounded-xl text-xs lg:text-sm font-bold text-[#F8FAFC] flex items-center gap-2"
+                    >
+                      <Keyboard className="h-4 w-4 text-slate-300" />
+                      <span>Keyboard</span>
                     </button>
 
                     <button
@@ -808,15 +954,16 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                       type="button"
                       data-nav-item
                       onClick={() => {
-                        uiAudio.playTabSwitch();
                         setMenuOpen(false);
-                        void onToggleFullscreen(!isFullscreen);
+                        if (isFullscreen) {
+                          uiAudio.playMenuOpen();
+                          onOpenGuideMenu?.();
+                        } else {
+                          uiAudio.playTabSwitch();
+                          void onToggleFullscreen(true);
+                        }
                       }}
-                      className={`console-btn sm:col-span-3 px-4 py-2.5 rounded-xl text-xs lg:text-sm font-extrabold flex items-center justify-center gap-2 ${
-                        isFullscreen
-                          ? 'bg-rose-500/22 border border-rose-400/40 text-rose-100 hover:bg-rose-500/32'
-                          : 'bg-[#F8FAFC] hover:bg-white text-slate-950'
-                      }`}
+                      className="console-btn sm:col-span-3 px-4 py-2.5 rounded-xl text-xs lg:text-sm font-extrabold flex items-center justify-center gap-2 bg-[#F8FAFC] hover:bg-white text-slate-950"
                     >
                       {isFullscreen ? (
                         <Minimize2 className="h-4 w-4 shrink-0" />
@@ -824,7 +971,7 @@ export const StreamPortalPage: React.FC<StreamPortalPageProps> = ({
                         <Maximize2 className="h-4 w-4 shrink-0" />
                       )}
                       <span>
-                        {isFullscreen ? 'Exit Stream Fullscreen' : 'Enter Stream Fullscreen'}
+                        {isFullscreen ? 'Open Xbox Guide to Exit Fullscreen' : 'Enter Stream Fullscreen'}
                       </span>
                     </button>
                   </div>

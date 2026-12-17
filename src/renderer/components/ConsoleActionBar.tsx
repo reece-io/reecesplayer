@@ -1,10 +1,17 @@
 import React from 'react';
-import { NavTab } from '@shared/types';
+import { SlidersHorizontal, Search } from 'lucide-react';
+import { ActiveInputDevice, NavTab } from '@shared/types';
 import { uiAudio } from '../utils/uiAudio';
-import { XboxButtonGlyph, XboxGlyphCombo, XboxGlyphType } from './XboxButtonGlyph';
+import {
+  useActiveInputDevice,
+  XboxButtonGlyph,
+  XboxGlyphCombo,
+  XboxGlyphType,
+} from './XboxButtonGlyph';
 
 interface ConsoleActionBarProps {
   activeTab: NavTab;
+  activeInputDevice?: ActiveInputDevice;
   virtualCursorEnabled?: boolean;
   overlayOpen?: boolean;
   onQuickSearch: () => void;
@@ -33,6 +40,7 @@ const CONTEXT_ACTION_BY_TAB: Record<NavTab, ContextHint> = {
 
 export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
   activeTab,
+  activeInputDevice,
   virtualCursorEnabled = false,
   overlayOpen = false,
   onQuickSearch,
@@ -42,6 +50,9 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
   onToggleFullscreen,
   onBack,
 }) => {
+  const ctxDevice = useActiveInputDevice();
+  const inputDevice = activeInputDevice ?? ctxDevice;
+  const isGamepad = inputDevice === 'gamepad';
   const contextHint = CONTEXT_ACTION_BY_TAB[activeTab];
 
   const backLabel = overlayOpen
@@ -71,9 +82,9 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
       {/* Left: Spacious Primary Context Actions */}
       <div className="flex items-center gap-5 lg:gap-7 text-sm lg:text-[15px] text-slate-200 min-w-0">
         <div className="flex items-center gap-2.5 shrink-0">
-          <XboxButtonGlyph button="A" size="sm" />
+          <XboxButtonGlyph button="A" size="sm" device={inputDevice} />
           <span className="font-bold text-[#F8FAFC]">
-            {virtualCursorEnabled ? 'Click' : 'Select'}
+            {virtualCursorEnabled || inputDevice === 'mouse' ? 'Click' : 'Select'}
           </span>
         </div>
 
@@ -84,9 +95,9 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
             uiAudio.playBack();
             onBack();
           }}
-          className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-100 font-semibold shrink-0"
+          className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-100 font-semibold shrink-0 transition-[background-color,transform] duration-[165ms] [transition-timing-function:cubic-bezier(0.23,1,0.32,1)]"
         >
-          <XboxButtonGlyph button="B" size="sm" />
+          <XboxButtonGlyph button="B" size="sm" device={inputDevice} />
           <span>{backLabel}</span>
         </button>
 
@@ -96,22 +107,26 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
               type="button"
               data-nav-item
               onClick={handleContextAction}
-              className="hidden sm:flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-200 font-semibold shrink-0"
+              className="hidden sm:flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-200 font-semibold shrink-0 transition-[background-color,transform] duration-[165ms] [transition-timing-function:cubic-bezier(0.23,1,0.32,1)]"
             >
-              <XboxButtonGlyph button={contextHint.glyph} size="sm" />
+              {inputDevice === 'mouse' ? (
+                <Search className="h-4 w-4 text-slate-200 shrink-0" />
+              ) : (
+                <XboxButtonGlyph button={contextHint.glyph} size="sm" device={inputDevice} />
+              )}
               <span>{contextHint.label}</span>
             </button>
           ) : (
             <div className="hidden sm:flex items-center gap-2.5 text-slate-300 font-medium shrink-0">
-              <XboxButtonGlyph button={contextHint.glyph} size="sm" />
+              <XboxButtonGlyph button={contextHint.glyph} size="sm" device={inputDevice} />
               <span>{contextHint.label}</span>
             </div>
           )
         )}
 
-        {virtualCursorEnabled && (
+        {isGamepad && virtualCursorEnabled && (
           <div className="hidden sm:flex items-center gap-2.5 text-slate-200 font-medium shrink-0">
-            <XboxButtonGlyph button="R3" size="xs" />
+            <XboxButtonGlyph button="R3" size="xs" device="gamepad" />
             <span>Right Stick Scroll</span>
           </div>
         )}
@@ -127,25 +142,27 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
             onOpenGuideMenu();
           }}
           title="Open Global Xbox Guide Menu (Xbox Button / Home / Shift+Tab)"
-          className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-[#F8FAFC] font-bold shrink-0"
+          className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-[#F8FAFC] font-bold shrink-0 transition-[background-color,transform] duration-[165ms] [transition-timing-function:cubic-bezier(0.23,1,0.32,1)]"
         >
-          <XboxButtonGlyph button="GUIDE" size="sm" />
+          <XboxButtonGlyph button="GUIDE" size="sm" device={inputDevice} />
           <span>Guide &amp; Settings</span>
         </button>
 
-        <button
-          type="button"
-          data-nav-item
-          onClick={() => {
-            uiAudio.playTabSwitch();
-            onToggleVirtualCursor();
-          }}
-          title="Toggle Controller Virtual Cursor (Click L3 + R3 together)"
-          className="hidden md:flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-200 font-semibold shrink-0"
-        >
-          <XboxGlyphCombo buttons={['L3', 'R3']} size="sm" />
-          <span>{virtualCursorEnabled ? 'Cursor ON' : 'Cursor'}</span>
-        </button>
+        {isGamepad && (
+          <button
+            type="button"
+            data-nav-item
+            onClick={() => {
+              uiAudio.playTabSwitch();
+              onToggleVirtualCursor();
+            }}
+            title="Toggle Controller Virtual Cursor (Click L3 + R3 together)"
+            className="hidden md:flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-200 font-semibold shrink-0 transition-[background-color,transform] duration-[165ms] [transition-timing-function:cubic-bezier(0.23,1,0.32,1)]"
+          >
+            <XboxGlyphCombo buttons={['L3', 'R3']} size="sm" device="gamepad" />
+            <span>{virtualCursorEnabled ? 'Cursor ON' : 'Cursor'}</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -154,10 +171,14 @@ export const ConsoleActionBar: React.FC<ConsoleActionBarProps> = ({
             uiAudio.playMenuOpen();
             onOpenControlCenter();
           }}
-          title="Open Quick Control Center (Menu)"
-          className="hidden lg:flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-200 font-semibold shrink-0"
+          title={isGamepad ? 'Open Quick Control Center (Menu)' : 'Open Quick Control Center'}
+          className="hidden lg:flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl hover:bg-white/[0.08] text-slate-200 font-semibold shrink-0 transition-[background-color,transform] duration-[165ms] [transition-timing-function:cubic-bezier(0.23,1,0.32,1)]"
         >
-          <XboxButtonGlyph button="MENU" size="sm" />
+          {isGamepad ? (
+            <XboxButtonGlyph button="MENU" size="sm" device="gamepad" />
+          ) : (
+            <SlidersHorizontal className="h-4 w-4 text-slate-200 shrink-0" />
+          )}
           <span>{activeTab === 'stream' && !overlayOpen ? 'Sites & Controls' : 'Quick Panel'}</span>
         </button>
       </div>

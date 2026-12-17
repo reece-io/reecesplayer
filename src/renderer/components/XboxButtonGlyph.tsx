@@ -1,4 +1,13 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
+import { ActiveInputDevice } from '@shared/types';
+
+const InputDeviceContext = createContext<ActiveInputDevice>('gamepad');
+
+export const InputDeviceProvider = InputDeviceContext.Provider;
+
+export function useActiveInputDevice(): ActiveInputDevice {
+  return useContext(InputDeviceContext);
+}
 
 export type XboxGlyphType =
   | 'A'
@@ -22,6 +31,8 @@ interface XboxButtonGlyphProps {
   button: XboxGlyphType;
   size?: XboxGlyphSize;
   className?: string;
+  device?: ActiveInputDevice;
+  forceGamepad?: boolean;
 }
 
 const ROUND_SIZE_PX: Record<XboxGlyphSize, number> = {
@@ -42,17 +53,141 @@ const DROP_SHADOW_STYLE: React.CSSProperties = {
   filter: 'drop-shadow(0 2px 5px rgba(0, 0, 0, 0.72))',
 };
 
+const KEYCAP_TEXT_SIZE: Record<XboxGlyphSize, string> = {
+  xs: 'text-[10px] px-1.5 h-[18px]',
+  sm: 'text-[11px] px-2 h-[22px]',
+  md: 'text-xs px-2.5 h-[26px]',
+  lg: 'text-sm px-3 h-[30px]',
+};
+
+const KEYBOARD_LABELS: Record<XboxGlyphType, string> = {
+  A: 'Enter',
+  B: 'Esc',
+  X: 'Space',
+  Y: '/',
+  LB: '[',
+  RB: ']',
+  LT: 'Shift',
+  RT: 'Enter',
+  MENU: 'Menu',
+  VIEW: 'F11',
+  GUIDE: 'Home',
+  L3: 'L3',
+  R3: 'R3',
+  DPAD: '↑↓←→',
+};
+
+function renderMouseIcon(button: XboxGlyphType, px: number, className: string): React.ReactNode | null {
+  if (button === 'A' || button === 'X' || button === 'R3') {
+    const highlightLeft = button === 'A';
+    const highlightRight = button === 'X';
+    const highlightWheel = button === 'R3';
+    return (
+      <svg
+        width={px}
+        height={px}
+        viewBox="0 0 28 28"
+        fill="none"
+        aria-hidden="true"
+        style={DROP_SHADOW_STYLE}
+        className={`inline-block shrink-0 ${className}`}
+      >
+        <rect
+          x="6.5"
+          y="3"
+          width="15"
+          height="22"
+          rx="7.5"
+          fill="rgba(10, 14, 22, 0.72)"
+          stroke="#F8FAFC"
+          strokeWidth="1.9"
+        />
+        {highlightLeft && (
+          <path
+            d="M7.5 10.5 C7.5 6.8 10.2 4 13.5 4 L13.5 12 L7.5 12 Z"
+            fill="#FFFFFF"
+            fillOpacity="0.9"
+          />
+        )}
+        {highlightRight && (
+          <path
+            d="M20.5 10.5 C20.5 6.8 17.8 4 14.5 4 L14.5 12 L20.5 12 Z"
+            fill="#FFFFFF"
+            fillOpacity="0.9"
+          />
+        )}
+        <line x1="7" y1="12.2" x2="21" y2="12.2" stroke="#F8FAFC" strokeWidth="1.4" opacity="0.7" />
+        <line x1="14" y1="3.5" x2="14" y2="12.2" stroke="#F8FAFC" strokeWidth="1.4" opacity="0.7" />
+        <rect
+          x="12.7"
+          y="6.2"
+          width="2.6"
+          height="4.4"
+          rx="1.3"
+          fill={highlightWheel ? '#FFFFFF' : 'rgba(248, 250, 252, 0.55)'}
+        />
+      </svg>
+    );
+  }
+  return null;
+}
+
+const MOUSE_TEXT_LABELS: Partial<Record<XboxGlyphType, string>> = {
+  B: 'Esc',
+  Y: 'Search',
+  LB: '‹',
+  RB: '›',
+  LT: 'Shift',
+  RT: 'Click',
+  MENU: 'Menu',
+  VIEW: 'F11',
+  GUIDE: 'Home',
+  DPAD: 'Scroll',
+};
+
 /**
- * Authentic modern monochrome Xbox console button glyphs.
- * Strictly pure luminous white (#F8FAFC / #FFFFFF) with sculpted dark-translucent depth — no colored face buttons.
+ * Authentic modern monochrome Xbox console button glyphs that dynamically adapt
+ * to Keyboard keycaps or Mouse pointer glyphs when those input devices are active.
+ * Strictly pure luminous white (#F8FAFC / #FFFFFF) with sculpted dark-translucent depth.
  */
 export const XboxButtonGlyph: React.FC<XboxButtonGlyphProps> = ({
   button,
   size = 'sm',
   className = '',
+  device,
+  forceGamepad = false,
 }) => {
+  const ctxDevice = useActiveInputDevice();
+  const activeDevice: ActiveInputDevice = forceGamepad ? 'gamepad' : device ?? ctxDevice;
   const px = ROUND_SIZE_PX[size];
   const bumper = BUMPER_DIMS[size];
+
+  if (activeDevice === 'mouse') {
+    const mouseSvg = renderMouseIcon(button, px, className);
+    if (mouseSvg) return mouseSvg;
+    const label = MOUSE_TEXT_LABELS[button] ?? KEYBOARD_LABELS[button];
+    return (
+      <span
+        aria-hidden="true"
+        style={DROP_SHADOW_STYLE}
+        className={`inline-flex items-center justify-center rounded-md border-[1.5px] border-[#F8FAFC]/85 bg-[#0a0e16]/80 font-mono font-extrabold text-[#FFFFFF] leading-none tracking-tight select-none shrink-0 ${KEYCAP_TEXT_SIZE[size]} ${className}`}
+      >
+        {label}
+      </span>
+    );
+  }
+
+  if (activeDevice === 'keyboard') {
+    return (
+      <span
+        aria-hidden="true"
+        style={DROP_SHADOW_STYLE}
+        className={`inline-flex items-center justify-center rounded-md border-[1.5px] border-[#F8FAFC]/85 bg-[#0a0e16]/80 font-mono font-extrabold text-[#FFFFFF] leading-none tracking-tight select-none shrink-0 ${KEYCAP_TEXT_SIZE[size]} ${className}`}
+      >
+        {KEYBOARD_LABELS[button]}
+      </span>
+    );
+  }
 
   // Face buttons: A, B, X, Y (monochrome sculpted white ring + inner dark depth + crisp geometric glyph)
   if (button === 'A' || button === 'B' || button === 'X' || button === 'Y') {
@@ -356,6 +491,8 @@ interface XboxGlyphComboProps {
   size?: XboxGlyphSize;
   separator?: '+' | '/';
   className?: string;
+  device?: ActiveInputDevice;
+  forceGamepad?: boolean;
 }
 
 export const XboxGlyphCombo: React.FC<XboxGlyphComboProps> = ({
@@ -363,17 +500,35 @@ export const XboxGlyphCombo: React.FC<XboxGlyphComboProps> = ({
   size = 'sm',
   separator = '+',
   className = '',
+  device,
+  forceGamepad = false,
 }) => {
+  const ctxDevice = useActiveInputDevice();
+  const activeDevice: ActiveInputDevice = forceGamepad ? 'gamepad' : device ?? ctxDevice;
+
+  const resolvedButtons =
+    activeDevice !== 'gamepad' &&
+    buttons.length === 2 &&
+    ((buttons[0] === 'MENU' && buttons[1] === 'B') ||
+      (buttons[0] === 'B' && buttons[1] === 'MENU'))
+      ? (['B'] as XboxGlyphType[])
+      : buttons;
+
   return (
     <span className={`inline-flex items-center gap-1 shrink-0 ${className}`}>
-      {buttons.map((btn, idx) => (
+      {resolvedButtons.map((btn, idx) => (
         <React.Fragment key={`${btn}-${idx}`}>
           {idx > 0 && (
             <span className="text-[11px] font-bold text-slate-300/90 leading-none px-0.5">
               {separator}
             </span>
           )}
-          <XboxButtonGlyph button={btn} size={size} />
+          <XboxButtonGlyph
+            button={btn}
+            size={size}
+            device={activeDevice}
+            forceGamepad={forceGamepad}
+          />
         </React.Fragment>
       ))}
     </span>
