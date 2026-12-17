@@ -3,6 +3,7 @@ import {
   AnimationIntensity,
   BackgroundPreset,
   HardwareTierId,
+  MinimalUiTheme,
   NavTab,
   SolarSystemId,
 } from '@shared/types';
@@ -20,6 +21,8 @@ interface DynamicBackgroundProps {
   glow: number;
   animationIntensity: AnimationIntensity;
   classicUiMode: boolean;
+  minimalUiMode?: boolean;
+  minimalUiTheme?: MinimalUiTheme;
   hardwareTier: HardwareTierId;
   activeTab: NavTab;
   ambientColor?: string | null;
@@ -297,6 +300,8 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
   glow,
   animationIntensity,
   classicUiMode,
+  minimalUiMode = false,
+  minimalUiTheme = 'dark',
   hardwareTier,
   activeTab,
   ambientColor,
@@ -339,6 +344,19 @@ const DynamicBackgroundInner: React.FC<DynamicBackgroundProps> = ({
       vid.pause();
     }
   }, [shouldPlayVideo, customWallpaperPath]);
+
+  if (minimalUiMode && !classicUiMode) {
+    const isLight = minimalUiTheme === 'light';
+    return (
+      <div
+        data-bg-paused="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        style={{
+          backgroundColor: isLight ? '#f3f5f8' : '#0d0f14',
+        }}
+      />
+    );
+  }
 
   if (classicUiMode) {
     return (

@@ -846,6 +846,7 @@ class UiAudioEngine {
   private customCurrentGain = 0;
   private customLoadedTrackId: string | null = null;
   private musicLibrary: MusicLibrarySettings = { ...DEFAULT_MUSIC_LIBRARY_SETTINGS };
+  private lastConfiguredMusicSignature: string | null = null;
   private activeBuiltInTrackId: BuiltInMusicTrackId = DEFAULT_MUSIC_LIBRARY_SETTINGS.builtInTrack;
   private customTrackListeners = new Set<(trackId: string | null) => void>();
   private builtInTrackListeners = new Set<(trackId: BuiltInMusicTrackId) => void>();
@@ -1214,6 +1215,10 @@ class UiAudioEngine {
     musicLibrary?: MusicLibrarySettings;
   }): void {
     const prevLib = this.musicLibrary;
+    const prevClassic = this.classicUiMode;
+    const prevAmbient = this.ambientEnabled;
+    const prevVolume = this.volume;
+
     this.classicUiMode = Boolean(opts.classicUiMode);
     this.uiSoundsEnabled = this.classicUiMode ? false : Boolean(opts.uiSoundsEnabled);
     this.ambientEnabled = this.classicUiMode ? false : Boolean(opts.ambientAudioEnabled);
@@ -1225,26 +1230,46 @@ class UiAudioEngine {
       this.musicFadeDurationSec = Math.max(1.0, Math.min(6.0, opts.musicFadeDurationSec));
     }
 
+    let incomingMusicChanged = false;
     if (opts.musicLibrary) {
-      this.musicLibrary = {
-        ...DEFAULT_MUSIC_LIBRARY_SETTINGS,
-        ...opts.musicLibrary,
-        tracks: Array.isArray(opts.musicLibrary.tracks) ? opts.musicLibrary.tracks : [],
-      };
+      const incomingTracks = Array.isArray(opts.musicLibrary.tracks) ? opts.musicLibrary.tracks : [];
+      const incomingSignature = [
+        opts.musicLibrary.sourceMode,
+        opts.musicLibrary.builtInTrack,
+        opts.musicLibrary.activeCustomTrackId ?? '',
+        opts.musicLibrary.loop ? '1' : '0',
+        opts.musicLibrary.shuffle ? '1' : '0',
+        opts.musicLibrary.cycleMenuMusic ? '1' : '0',
+        incomingTracks.map((t) => `${t.id}:${t.filePath}`).join('|'),
+      ].join('::');
+
+      if (incomingSignature !== this.lastConfiguredMusicSignature) {
+        this.lastConfiguredMusicSignature = incomingSignature;
+        incomingMusicChanged = true;
+        this.musicLibrary = {
+          ...DEFAULT_MUSIC_LIBRARY_SETTINGS,
+          ...opts.musicLibrary,
+          tracks: incomingTracks,
+        };
+      }
     }
 
-    if (this.masterGain && this.ctx) {
+    const volumeChanged = Math.abs(prevVolume - this.volume) > 0.0005;
+    if (volumeChanged && this.masterGain && this.ctx) {
       const targetVol = this.volume <= 0.001 ? 0.0001 : this.volume;
       this.masterGain.gain.setTargetAtTime(targetVol, this.ctx.currentTime, 0.035);
     }
 
     const trackChanged =
-      prevLib.sourceMode !== this.musicLibrary.sourceMode ||
-      prevLib.builtInTrack !== this.musicLibrary.builtInTrack ||
-      prevLib.activeCustomTrackId !== this.musicLibrary.activeCustomTrackId;
-    const cycleChanged = prevLib.cycleMenuMusic !== this.musicLibrary.cycleMenuMusic;
+      incomingMusicChanged &&
+      (prevLib.sourceMode !== this.musicLibrary.sourceMode ||
+        prevLib.builtInTrack !== this.musicLibrary.builtInTrack ||
+        prevLib.activeCustomTrackId !== this.musicLibrary.activeCustomTrackId);
+    const cycleChanged = incomingMusicChanged && prevLib.cycleMenuMusic !== this.musicLibrary.cycleMenuMusic;
+    const ambientStateChanged =
+      prevClassic !== this.classicUiMode || prevAmbient !== this.ambientEnabled;
 
-    if (prevLib.builtInTrack !== this.musicLibrary.builtInTrack) {
+    if (incomingMusicChanged && prevLib.builtInTrack !== this.musicLibrary.builtInTrack) {
       this.notifyBuiltInTrackChange(this.musicLibrary.builtInTrack);
     }
 
@@ -1256,9 +1281,13 @@ class UiAudioEngine {
       }
     }
 
-    this.syncMusicPlayback();
+    if (ambientStateChanged || trackChanged || (incomingMusicChanged && this.ambientEnabled)) {
+      this.syncMusicPlayback();
+    } else if (volumeChanged && this.musicLibrary.sourceMode === 'custom-library') {
+      this.syncCustomAudioGain();
+    }
 
-    if (cycleChanged || trackChanged || !this.ambientEnabled) {
+    if (cycleChanged || trackChanged || ambientStateChanged) {
       if (this.ambientEnabled && !this.classicUiMode && this.musicLibrary.cycleMenuMusic) {
         this.scheduleMusicCycle();
       } else {
@@ -1401,6 +1430,8 @@ class UiAudioEngine {
    * Music smoothly fades to 0% whenever any playback reason is active, and fades back in once all clear.
    */
   setDuckReason(reason: string, active: boolean): void {
+    const alreadyActive = this.duckReasons.has(reason);
+    if (active === alreadyActive) return;
     if (active) {
       this.duckReasons.add(reason);
     } else {
@@ -1516,7 +1547,12 @@ class UiAudioEngine {
       ? this.SANCTUARY_TARGET_GAIN
       : this.SONG_TARGET_GAIN;
     if (this.isDucked()) {
-      this.musicBusGain.gain.setTargetAtTime(0.0001, now, this.DUCK_OUT_TIME_CONSTANT);
+      const mediaPlaying = this.duckReasons.has('media') || this.duckReasons.has('media-web');
+      this.musicBusGain.gain.setTargetAtTime(
+        0.0001,
+        now,
+        mediaPlaying ? 0.08 : this.DUCK_OUT_TIME_CONSTANT
+      );
     } else {
       this.musicBusGain.gain.setTargetAtTime(activeTarget, now, this.getFadeInTimeConstant());
     }
@@ -1590,16 +1626,24 @@ class UiAudioEngine {
       if (Math.abs(diff) < 0.004) {
         this.customCurrentGain = target;
         this.customAudioEl.volume = target;
-        if (target === 0 && (!this.ambientEnabled || this.musicLibrary.sourceMode !== 'custom-library')) {
+        if (
+          target === 0 &&
+          (!this.ambientEnabled ||
+            this.isDucked() ||
+            this.musicLibrary.sourceMode !== 'custom-library')
+        ) {
           this.customAudioEl.pause();
         }
         this.customFadeRaf = null;
         return;
       }
-      // Configurable smooth fade-in vs warm crossfade out (~0.45s duck out)
+      // Configurable smooth fade-in vs crisp fade-out when movies or games start
+      const mediaPlaying = this.duckReasons.has('media') || this.duckReasons.has('media-web');
       const rate =
         diff > 0
           ? 4.6 / Math.max(1.0, this.musicFadeDurationSec)
+          : mediaPlaying
+          ? 12.5
           : this.isDucked()
           ? 6.2
           : 3.4 / Math.max(1.0, this.musicFadeDurationSec);

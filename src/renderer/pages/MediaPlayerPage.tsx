@@ -325,11 +325,11 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
   }, [isFullscreen, registerBackHandler, viewMode]);
 
   useEffect(() => {
-    onPlayingStateChange(isPlaying || launchedExternally);
+    onPlayingStateChange(Boolean(activeMedia) && (isPlaying || launchedExternally));
     return () => {
       onPlayingStateChange(false);
     };
-  }, [isPlaying, launchedExternally, onPlayingStateChange]);
+  }, [activeMedia, isPlaying, launchedExternally, onPlayingStateChange]);
 
   const loadVideoSource = useCallback(
     async (item: MediaFile, audioStreamIdx: number, startAtSec: number, probed: MediaProbeInfo) => {
@@ -352,10 +352,14 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
           audioStreamIdx,
           startAtSec
         );
+        uiAudio.setDuckReason('media', true);
+        onPlayingStateChange(true);
         video.src = streamUrl;
         applyPlayerSettingsToVideo(video);
         video.play().catch(() => undefined);
       } else {
+        uiAudio.setDuckReason('media', true);
+        onPlayingStateChange(true);
         const srcUrl = item.filePath.startsWith('http')
           ? item.filePath
           : `local-media://file?path=${encodeURIComponent(item.filePath)}`;
@@ -370,7 +374,7 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
         applyPlayerSettingsToVideo(video);
       }
     },
-    [applyPlayerSettingsToVideo]
+    [applyPlayerSettingsToVideo, onPlayingStateChange]
   );
 
   // Reset per-media state when switching to a different media item
@@ -397,6 +401,8 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
     }
 
     (async () => {
+      uiAudio.setDuckReason('media', true);
+      onPlayingStateChange(true);
       const info = await window.electronAPI.mediaEngine.probe(activeMedia.filePath);
       if (cancelled) return;
       setProbe(info);
@@ -751,10 +757,21 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                   data-nav-item
                   onClick={() => {
                     uiAudio.playConfirm();
-                    void window.electronAPI.mediaEngine.launchMpvExternal(
-                      activeMedia.filePath,
-                      effectiveTime
-                    );
+                    uiAudio.setDuckReason('media', true);
+                    void window.electronAPI.mediaEngine
+                      .launchMpvExternal(activeMedia.filePath, effectiveTime)
+                      .then((res) => {
+                        if (res.success) {
+                          const v = videoRef.current;
+                          if (v) v.pause();
+                          setIsPlaying(false);
+                          setLaunchedExternally(true);
+                          onPlayingStateChange(true);
+                          onShowToast?.('info', res.message);
+                        } else {
+                          onShowToast?.('error', res.message);
+                        }
+                      });
                   }}
                   className="console-btn glass-pill px-5 py-2.5 rounded-2xl text-sm lg:text-base font-bold text-slate-100 flex items-center gap-2 hover:border-white/25"
                 >
@@ -1086,8 +1103,15 @@ export const MediaPlayerPage: React.FC<MediaPlayerPageProps> = ({
                   }}
                   onPlay={() => {
                     applyPlayerSettingsToVideo(videoRef.current);
+                    uiAudio.setDuckReason('media', true);
+                    onPlayingStateChange(true);
                     setIsPlaying(true);
                     showHudTemporarily();
+                  }}
+                  onPlaying={() => {
+                    uiAudio.setDuckReason('media', true);
+                    onPlayingStateChange(true);
+                    setIsPlaying(true);
                   }}
                   onPause={() => {
                     setIsPlaying(false);

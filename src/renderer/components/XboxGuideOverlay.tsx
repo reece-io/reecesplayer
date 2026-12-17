@@ -979,6 +979,47 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                         <ChevronRight className="h-4 w-4 text-slate-400" />
                       </button>
 
+                      <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                        {(
+                          [
+                            { id: 'off', label: 'Rich UI' },
+                            { id: 'dark', label: 'Minimal Dark' },
+                            { id: 'light', label: 'Minimal Light' },
+                          ] as const
+                        ).map((opt) => {
+                          const isSelected =
+                            opt.id === 'off'
+                              ? !settings.minimalUiMode
+                              : Boolean(settings.minimalUiMode) &&
+                                !settings.classicUiMode &&
+                                (settings.minimalUiTheme || 'dark') === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              data-nav-item
+                              onClick={() => {
+                                uiAudio.playConfirm();
+                                if (opt.id === 'off') {
+                                  void onUpdateSettings({ minimalUiMode: false });
+                                } else {
+                                  void onUpdateSettings({
+                                    minimalUiMode: true,
+                                    classicUiMode: false,
+                                    minimalUiTheme: opt.id,
+                                  });
+                                }
+                              }}
+                              className={`xb1-guide-row px-2 py-2 text-center text-[11px] font-bold ${
+                                isSelected ? 'border-white/50 text-white' : 'text-slate-300'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
                       <button
                         type="button"
                         data-nav-item
@@ -1519,6 +1560,55 @@ export const XboxGuideOverlay: React.FC<XboxGuideOverlayProps> = ({
                           </div>
                         </div>
                       </button>
+                    </div>
+
+                    {/* Minimal UI Mode Quick Switcher (Rich / Minimal Dark / Minimal Light) */}
+                    <div className="rounded-2xl bg-[#07090e]/60 border border-white/[0.1] p-2.5 flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] font-mono uppercase tracking-[0.12em] text-slate-400 px-1">
+                        Minimal UI
+                      </span>
+                      <div className="grid grid-cols-3 gap-1.5 flex-1 min-w-[200px]">
+                        {(
+                          [
+                            { id: 'off', label: 'Off' },
+                            { id: 'dark', label: 'Dark' },
+                            { id: 'light', label: 'Light' },
+                          ] as const
+                        ).map((opt) => {
+                          const isSelected =
+                            opt.id === 'off'
+                              ? !settings.minimalUiMode
+                              : Boolean(settings.minimalUiMode) &&
+                                !settings.classicUiMode &&
+                                (settings.minimalUiTheme || 'dark') === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              data-nav-item
+                              onClick={() => {
+                                uiAudio.playConfirm();
+                                if (opt.id === 'off') {
+                                  void onUpdateSettings({ minimalUiMode: false });
+                                } else {
+                                  void onUpdateSettings({
+                                    minimalUiMode: true,
+                                    classicUiMode: false,
+                                    minimalUiTheme: opt.id,
+                                  });
+                                }
+                              }}
+                              className={`console-btn px-2.5 py-1.5 rounded-xl text-xs font-extrabold border ${
+                                isSelected
+                                  ? 'bg-[#F8FAFC] border-white text-slate-950'
+                                  : 'bg-[#07090e]/70 border-white/12 text-slate-300 hover:border-white/30'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     {/* Quick App Switcher (5 Apps) */}

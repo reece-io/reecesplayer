@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
   CheckCircle2,
-  MousePointerClick,
   X,
 } from 'lucide-react';
 import {
@@ -46,8 +45,6 @@ import { ProfileSelectScreen } from './components/ProfileSelectScreen';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import {
   InputDeviceProvider,
-  XboxButtonGlyph,
-  XboxGlyphCombo,
 } from './components/XboxButtonGlyph';
 import { DynamicBackground } from './components/DynamicBackground';
 import { OnScreenKeyboard, OskShortcutAction } from './components/OnScreenKeyboard';
@@ -556,7 +553,11 @@ export default function App() {
     uiAudio.setDuckReason('splash', bootStage === 'splash');
   }, [bootStage]);
 
-  // Keep UI Audio & Multi-Instrument Music Engine synced with settings
+  // Keep UI Audio & Multi-Instrument Music Engine synced strictly with primitive audio dependencies
+  // so changing unrelated UI, cursor, or display settings never interrupts or restarts playback.
+  const musicTracksSig = settings.musicLibrary.tracks
+    .map((t) => `${t.id}:${t.filePath}`)
+    .join('|');
   useEffect(() => {
     uiAudio.configure({
       uiSoundsEnabled: settings.uiSoundsEnabled,
@@ -564,15 +565,32 @@ export default function App() {
       audioVolume: settings.audioVolume,
       musicFadeDurationSec: settings.musicFadeDurationSec,
       classicUiMode: settings.classicUiMode,
-      musicLibrary: settings.musicLibrary,
+      musicLibrary: {
+        folderPath: settings.musicLibrary.folderPath,
+        sourceMode: settings.musicLibrary.sourceMode,
+        builtInTrack: settings.musicLibrary.builtInTrack,
+        activeCustomTrackId: settings.musicLibrary.activeCustomTrackId,
+        loop: settings.musicLibrary.loop,
+        shuffle: settings.musicLibrary.shuffle,
+        cycleMenuMusic: settings.musicLibrary.cycleMenuMusic,
+        tracks: settings.musicLibrary.tracks,
+      },
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     settings.uiSoundsEnabled,
     settings.ambientAudioEnabled,
     settings.audioVolume,
     settings.musicFadeDurationSec,
     settings.classicUiMode,
-    settings.musicLibrary,
+    settings.musicLibrary.folderPath,
+    settings.musicLibrary.sourceMode,
+    settings.musicLibrary.builtInTrack,
+    settings.musicLibrary.activeCustomTrackId,
+    settings.musicLibrary.loop,
+    settings.musicLibrary.shuffle,
+    settings.musicLibrary.cycleMenuMusic,
+    musicTracksSig,
   ]);
 
   // Static hardware telemetry at root — live 2s CPU/RAM ticks are isolated inside leaf overlays/Settings for 60 FPS!
@@ -954,6 +972,15 @@ export default function App() {
     autoOpenOskOnInput: oskSettings.enabled && oskSettings.autoOpenOnControllerInput,
     onOpenInputKeyboard: oskSettings.enabled ? openOskForDomInput : undefined,
     onWebviewCursorClick: handleWebviewCursorClick,
+    onVirtualCursorKeyboard: () => {
+      if (!oskSettings.enabled) return false;
+      const wv = activeWebviewGetterRef.current?.();
+      if (wv && activeTab === 'media') {
+        void openOskForWebview(wv, 'Web Media Input');
+        return true;
+      }
+      return false;
+    },
     onOskShortcut: (action) => oskShortcutHandlerRef.current?.(action) ?? false,
     gamePassthrough: activeTab === 'games' && browserGameActive,
     strictGameIsolation: strictFullscreenGame,
@@ -1090,6 +1117,7 @@ export default function App() {
   );
 
   const handleOpenMedia = (item: MediaFile) => {
+    uiAudio.setDuckReason('media', true);
     setMediaFullscreen(false);
     setActiveMedia(item);
     navigateToTab('media');
@@ -1310,6 +1338,14 @@ export default function App() {
     document.documentElement.setAttribute('data-window-mode', windowMode);
   }, [windowMode]);
 
+  const minimalUiMode = !settings.classicUiMode && Boolean(settings.minimalUiMode);
+  const minimalUiTheme = settings.minimalUiTheme === 'light' ? 'light' : 'dark';
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-minimal-ui', minimalUiMode ? 'true' : 'false');
+    document.documentElement.setAttribute('data-minimal-theme', minimalUiTheme);
+  }, [minimalUiMode, minimalUiTheme]);
+
   const missingEmulatorsCount = emulators.filter((e) => !e.installed).length;
   const reduceMotion =
     settings.classicUiMode ||
@@ -1397,6 +1433,8 @@ export default function App() {
       data-instant-motion={instantMotion ? 'true' : 'false'}
       data-classic-ui={settings.classicUiMode ? 'true' : 'false'}
       data-xbox-one-ui={xboxOneUiMode ? 'true' : 'false'}
+      data-minimal-ui={minimalUiMode ? 'true' : 'false'}
+      data-minimal-theme={minimalUiTheme}
       className={`h-screen w-screen flex flex-col overflow-hidden text-[#F1F5F9] console-canvas relative ${
         cursorAutoHidden ? 'cursor-none' : ''
       }`}
@@ -1411,6 +1449,8 @@ export default function App() {
         glow={settings.backgroundGlow}
         animationIntensity={settings.animationIntensity}
         classicUiMode={settings.classicUiMode}
+        minimalUiMode={minimalUiMode}
+        minimalUiTheme={minimalUiTheme}
         hardwareTier={effectiveHardwareTier}
         activeTab={activeTab}
         ambientColor={ambientColor}
@@ -1882,30 +1922,6 @@ export default function App() {
         onToggleVirtualCursor={handleManualToggleVirtualCursor}
       />
 
-      {/* Active Virtual Cursor HUD Pill */}
-      {virtualCursorVisuallyActive && !oskState.open && (
-        <div className="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-[60] glass-pill rounded-full px-4 py-2 flex items-center gap-3 border border-white/25 text-xs lg:text-sm font-semibold text-[#F8FAFC] shadow-2xl">
-          <MousePointerClick className="h-4 w-4 text-slate-200" />
-          <span>Virtual Cursor Active</span>
-          <span className="inline-flex items-center gap-2 text-slate-300 text-xs">
-            <span className="inline-flex items-center gap-1">
-              <XboxButtonGlyph button="A" size="xs" />
-              <span>Click / Drag</span>
-            </span>
-            <span className="opacity-40">·</span>
-            <span className="inline-flex items-center gap-1">
-              <XboxButtonGlyph button="X" size="xs" />
-              <span>Right-Click</span>
-            </span>
-            <span className="opacity-40">·</span>
-            <span className="inline-flex items-center gap-1">
-              <XboxGlyphCombo buttons={['L3', 'R3']} size="xs" />
-              <span>Exit</span>
-            </span>
-          </span>
-        </div>
-      )}
-
       {/* Global Toast (clamped safely inside viewport on 1080p, 4K, scaled & windowed layouts) */}
       <div
         className={`fixed inset-x-4 sm:inset-x-6 lg:inset-x-10 ${
@@ -1983,6 +1999,9 @@ export default function App() {
         initialPos={gamepad.cursorPosRef.current}
         subscribeCursorMove={gamepad.subscribeCursorMove}
         cursorSettings={settings.virtualCursor}
+        speedMode={gamepad.virtualCursorSpeed}
+        showGuide={!oskState.open && settings.virtualCursor.showShortcutGuide !== false}
+        classicUiMode={settings.classicUiMode}
         reduceMotion={reduceMotion}
       />
 

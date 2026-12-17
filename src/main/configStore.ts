@@ -30,6 +30,7 @@ import {
 } from '../shared/types';
 import {
   createBaseAppSettings,
+  DEFAULT_APPEARANCE_SETTINGS,
   DEFAULT_HARDWARE_PROFILE,
   DEFAULT_HARDWARE_TIER,
   HARDWARE_PROFILES,
@@ -327,6 +328,10 @@ export class ConfigStore {
             savedCursor?.style && validStyles.includes(savedCursor.style)
               ? savedCursor.style
               : defaultSettings.virtualCursor.style,
+          showShortcutGuide:
+            savedCursor?.showShortcutGuide !== undefined
+              ? Boolean(savedCursor.showShortcutGuide)
+              : defaultSettings.virtualCursor.showShortcutGuide,
         };
 
         const validMaterials: SurfaceMaterial[] = [
@@ -375,6 +380,13 @@ export class ConfigStore {
         const resolvedXboxOne = resolvedClassic
           ? false
           : Boolean(parsed.settings?.xboxOneUiMode);
+        const resolvedMinimalUi = resolvedClassic
+          ? false
+          : parsed.settings?.minimalUiMode !== undefined
+          ? Boolean(parsed.settings.minimalUiMode)
+          : DEFAULT_APPEARANCE_SETTINGS.minimalUiMode;
+        const resolvedMinimalTheme =
+          parsed.settings?.minimalUiTheme === 'light' ? 'light' : 'dark';
 
         const validDensities: TileDensity[] = ['cozy', 'balanced', 'spacious'];
         const savedDensity = parsed.settings?.tileDensity as TileDensity | undefined;
@@ -451,6 +463,8 @@ export class ConfigStore {
             ...(parsed.settings ?? {}),
             classicUiMode: resolvedClassic,
             xboxOneUiMode: resolvedXboxOne,
+            minimalUiMode: resolvedMinimalUi,
+            minimalUiTheme: resolvedMinimalTheme,
             focusGlowStrength: resolvedGlowStrength,
             tileCorners: resolvedTileCorners,
             cornerRadius: resolvedCornerRadius,
@@ -603,6 +617,12 @@ export class ConfigStore {
       syncedPatch.classicUiMode = false;
     } else if (partial.classicUiMode === true && partial.xboxOneUiMode === undefined) {
       syncedPatch.xboxOneUiMode = false;
+      if (partial.minimalUiMode === undefined) {
+        syncedPatch.minimalUiMode = false;
+      }
+    }
+    if (partial.minimalUiMode === true && partial.classicUiMode === undefined) {
+      syncedPatch.classicUiMode = false;
     }
     // Keep focusGlow preset and fine-grained focusGlowStrength slider synchronized
     if (partial.focusGlowStrength !== undefined && partial.focusGlow === undefined) {

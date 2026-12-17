@@ -328,7 +328,10 @@ export interface VirtualCursorSettings {
   size: VirtualCursorSize;
   glow: VirtualCursorGlow;
   style: VirtualCursorStyle;
+  showShortcutGuide?: boolean;
 }
+
+export type MinimalUiTheme = 'dark' | 'light';
 
 export interface MediaWebSiteSettings {
   enabled: boolean;
@@ -428,6 +431,8 @@ export interface AppSettings {
   showSplashScreen: boolean;
   classicUiMode: boolean;
   xboxOneUiMode: boolean;
+  minimalUiMode: boolean;
+  minimalUiTheme: MinimalUiTheme;
   controllerMapping: ControllerMapping;
   virtualCursor: VirtualCursorSettings;
   onScreenKeyboard: OnScreenKeyboardSettings;

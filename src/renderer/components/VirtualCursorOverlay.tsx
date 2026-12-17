@@ -1,18 +1,30 @@
 import React, { useEffect, useRef } from 'react';
+import { MousePointerClick } from 'lucide-react';
 import {
   VirtualCursorGlow,
   VirtualCursorSettings,
   VirtualCursorSize,
   VirtualCursorStyle,
 } from '@shared/types';
+import type { VirtualCursorSpeedMode } from '../hooks/useGamepadNavigation';
+import { XboxButtonGlyph, XboxGlyphCombo } from './XboxButtonGlyph';
 
 interface VirtualCursorOverlayProps {
   visible: boolean;
   initialPos?: { x: number; y: number };
   subscribeCursorMove: (listener: (x: number, y: number, pressed?: boolean) => void) => () => void;
   cursorSettings: VirtualCursorSettings;
+  speedMode?: VirtualCursorSpeedMode;
+  showGuide?: boolean;
+  classicUiMode?: boolean;
   reduceMotion?: boolean;
 }
+
+const SPEED_BADGE: Record<VirtualCursorSpeedMode, { label: string; toneClass: string }> = {
+  precision: { label: 'Fine 0.45x', toneClass: 'border-sky-300/45 bg-sky-400/15 text-sky-100' },
+  normal: { label: 'Normal 1.0x', toneClass: 'border-white/25 bg-white/10 text-slate-100' },
+  rapid: { label: 'Rapid 1.6x', toneClass: 'border-amber-300/45 bg-amber-400/15 text-amber-100' },
+};
 
 const SIZE_PX: Record<VirtualCursorSize, number> = {
   small: 24,
@@ -148,7 +160,16 @@ function renderCursorGlyph(
 }
 
 export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = React.memo(
-  ({ visible, initialPos, subscribeCursorMove, cursorSettings, reduceMotion = false }) => {
+  ({
+    visible,
+    initialPos,
+    subscribeCursorMove,
+    cursorSettings,
+    speedMode = 'normal',
+    showGuide = true,
+    classicUiMode = false,
+    reduceMotion = false,
+  }) => {
     const cursorElRef = useRef<HTMLDivElement | null>(null);
     const bubbleRefs = useRef<Array<HTMLSpanElement | null>>([null, null, null]);
     const bubbleIdxRef = useRef(0);
@@ -223,9 +244,61 @@ export const VirtualCursorOverlay: React.FC<VirtualCursorOverlayProps> = React.m
     if (!visible) return null;
 
     const bubblePx = Math.max(18, Math.round(sizePx * 0.84));
+    const speedMeta = SPEED_BADGE[speedMode] ?? SPEED_BADGE.normal;
+    const renderGuideStrip =
+      !classicUiMode && showGuide && cursorSettings.showShortcutGuide !== false;
 
     return (
       <>
+        {renderGuideStrip && (
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none fixed top-[4.65rem] left-1/2 -translate-x-1/2 z-[60] max-w-[min(94vw,66rem)] ${
+              reduceMotion ? '' : 'transition-opacity duration-200'
+            }`}
+          >
+            <div className="console-vc-guide glass-pill rounded-2xl px-4 py-2 border border-white/25 shadow-2xl flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-xs font-semibold text-[#F8FAFC]">
+              <span className="inline-flex items-center gap-1.5 font-extrabold tracking-tight">
+                <MousePointerClick className="h-3.5 w-3.5 text-slate-200 shrink-0" />
+                <span>Virtual Cursor</span>
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full border text-[10px] font-mono uppercase tracking-wider ${speedMeta.toneClass}`}
+              >
+                {speedMeta.label}
+              </span>
+              <span className="opacity-30 hidden sm:inline">|</span>
+              <span className="inline-flex items-center gap-1 text-slate-200">
+                <XboxButtonGlyph button="L3" size="xs" />
+                <span>Move</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-slate-200">
+                <XboxButtonGlyph button="R3" size="xs" />
+                <span>Scroll</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-slate-200">
+                <XboxButtonGlyph button="A" size="xs" />
+                <span>Click / Hold</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-slate-200">
+                <XboxButtonGlyph button="X" size="xs" />
+                <span>Right-Click</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-slate-200">
+                <XboxGlyphCombo buttons={['LB', 'RB']} size="xs" />
+                <span>Speed</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-slate-200">
+                <XboxButtonGlyph button="Y" size="xs" />
+                <span>Keyboard / Helper</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-slate-200">
+                <XboxGlyphCombo buttons={['L3', 'R3']} size="xs" />
+                <span>Exit</span>
+              </span>
+            </div>
+          </div>
+        )}
         {!reduceMotion && (
           <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[9998] overflow-hidden">
             {[0, 1, 2].map((idx) => (

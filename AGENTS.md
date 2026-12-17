@@ -220,6 +220,10 @@ Follow the principles in `.agents/skills/` (`UI-UX Pro Max`, `Animate by Emile K
    - Check `git status` so no build artifacts (`dist/`, `dist-electron/`, `release/`) or stray temp files are left staged/unintended.
    - When packaging installers, run `npm.cmd run package:drive` (or `package:drive:full`) so `scripts/package-drive.ps1` purges older `*Setup*.exe` / `.blockmap` files cleanly.
 
+### Git Commit Messages
+
+**STRICT RULE FOR EVERY GIT COMMIT:** Always write a clear, descriptive conventional commit title (for example, `fix(ui): remove extra settings banner, stop music on movie play, and add minimal light/dark mode`) paired with a concise multi-line body summarizing what changed and why. Never commit with vague one-word titles like `update`, `fix`, or `changes`.
+
 ## Coding rules
 
 - TypeScript strict mode is on. `noUnusedLocals` and `noUnusedParameters` are on. Remove unused imports.

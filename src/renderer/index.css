@@ -1906,3 +1906,216 @@ input[type='checkbox'][data-nav-item]:checked {
     0 20px 44px -12px rgba(0, 0, 0, 0.88),
     inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
+
+/* =========================================================================
+   SIMPLE MINIMAL UI MODE — DARK (#0d0f14 / #161a22) & LIGHT (#f3f5f8 / #ffffff)
+   Strips heavy blur, decorative reflections, glowing halos, and visual clutter
+   ========================================================================= */
+[data-minimal-ui='true'] {
+  --glass-blur: 0px;
+  --glass-pill-blur: 0px;
+  --reflection-top-alpha: 0;
+  --reflection-diag-alpha: 0;
+  --reflection-diag-tail: 0;
+  --console-focus-blur: 0px;
+  --console-focus-spread: 2px;
+  --console-focus-glow-spread: 0px;
+  --console-bevel-inset: none;
+  --console-tile-extra-glow: none;
+  --console-panel-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+  --console-tile-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+[data-minimal-ui='true'] .glass-panel,
+[data-minimal-ui='true'] .glass-pill,
+[data-minimal-ui='true'] .console-sticky-bar,
+[data-minimal-ui='true'] .console-toast-card,
+[data-minimal-ui='true'] header,
+[data-minimal-ui='true'] footer {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-minimal-ui='true'] .glass-panel::before,
+[data-minimal-ui='true'] .glass-pill::before,
+[data-minimal-ui='true'] .console-tile::after {
+  opacity: 0 !important;
+  background: none !important;
+}
+
+[data-minimal-ui='true'] svg.lucide {
+  filter: none !important;
+}
+
+/* --- Minimal Dark Theme --- */
+[data-minimal-ui='true'][data-minimal-theme='dark'] {
+  --console-bg: #0d0f14;
+  --console-surface: #161a22;
+  --console-surface-strong: #1c212c;
+  --console-text-primary: #f4f6fa;
+  --console-text-secondary: #9aa6bc;
+  --console-border: rgba(255, 255, 255, 0.11);
+  --console-focus-ring: #f4f6fa;
+  --console-focus-halo: rgba(244, 246, 250, 0.18);
+  --console-focus-glow: rgba(244, 246, 250, 0.18);
+  color-scheme: dark;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='dark'].console-canvas,
+[data-minimal-ui='true'][data-minimal-theme='dark'] .console-canvas {
+  background-color: #0d0f14 !important;
+  color: #f4f6fa !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='dark'] .glass-panel:not(.console-tile),
+[data-minimal-ui='true'][data-minimal-theme='dark'] [data-nav-overlay='true'] .glass-panel {
+  background: #161a22 !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35) !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='dark'] .glass-pill,
+[data-minimal-ui='true'][data-minimal-theme='dark'] .console-sticky-bar,
+[data-minimal-ui='true'][data-minimal-theme='dark'] .console-toast-card {
+  background: #1b202b !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35) !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='dark'] header,
+[data-minimal-ui='true'][data-minimal-theme='dark'] footer {
+  background: #11151d !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* --- Minimal Light Theme --- */
+[data-minimal-ui='true'][data-minimal-theme='light'] {
+  --console-bg: #f3f5f8;
+  --console-surface: #ffffff;
+  --console-surface-strong: #f8fafc;
+  --console-text-primary: #111622;
+  --console-text-secondary: #475569;
+  --console-border: rgba(15, 23, 42, 0.13);
+  --console-focus-ring: #0f172a;
+  --console-focus-halo: rgba(15, 23, 42, 0.22);
+  --console-focus-glow: rgba(15, 23, 42, 0.16);
+  --console-panel-shadow: 0 2px 12px rgba(15, 23, 42, 0.08);
+  --console-tile-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  color-scheme: light;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'].console-canvas,
+[data-minimal-ui='true'][data-minimal-theme='light'] .console-canvas {
+  background-color: #f3f5f8 !important;
+  color: #111622 !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'] .glass-panel:not(.console-tile),
+[data-minimal-ui='true'][data-minimal-theme='light'] [data-nav-overlay='true'] .glass-panel {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.07) !important;
+  color: #111622 !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'] .glass-pill,
+[data-minimal-ui='true'][data-minimal-theme='light'] .console-sticky-bar,
+[data-minimal-ui='true'][data-minimal-theme='light'] .console-toast-card {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08) !important;
+  color: #111622 !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'] header,
+[data-minimal-ui='true'][data-minimal-theme='light'] footer {
+  background: #ffffff !important;
+  border-color: rgba(15, 23, 42, 0.12) !important;
+  color: #111622 !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'] .settings-icon-badge {
+  background: #e2e8f0 !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #0f172a !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'] .text-\[\#F8FAFC\],
+[data-minimal-ui='true'][data-minimal-theme='light'] .text-\[\#F4F7FB\],
+[data-minimal-ui='true'][data-minimal-theme='light'] .text-\[\#F1F5F9\],
+[data-minimal-ui='true'][data-minimal-theme='light'] .text-white,
+[data-minimal-ui='true'][data-minimal-theme='light'] .text-slate-100,
+[data-minimal-ui='true'][data-minimal-theme='light'] .text-slate-200 {
+  color: #111622 !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'] .text-slate-300,
+[data-minimal-ui='true'][data-minimal-theme='light'] .text-slate-400 {
+  color: #475569 !important;
+}
+
+/* Preserve white text on explicitly dark tiles, game cards, media players, and active dark buttons */
+[data-minimal-ui='true'][data-minimal-theme='light'] .console-tile .text-\[\#F8FAFC\],
+[data-minimal-ui='true'][data-minimal-theme='light'] .console-tile .text-white,
+[data-minimal-ui='true'][data-minimal-theme='light'] .console-tile .text-slate-100,
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-\[\#07090e\] .text-\[\#F8FAFC\],
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-black .text-white,
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-slate-950 .text-white,
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-slate-900 .text-white {
+  color: #f8fafc !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-\[\#F8FAFC\],
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-\[\#F4F7FB\] {
+  background-color: #0f172a !important;
+  border-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-\[\#F8FAFC\] *,
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-\[\#F4F7FB\] * {
+  color: #f8fafc !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-\[\#07090e\]\/50,
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-\[\#07090e\]\/55,
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-\[\#07090e\]\/60,
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-\[\#07090e\]\/65,
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-\[\#07090e\]\/70,
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-white\/\[0\.04\],
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-white\/\[0\.06\],
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-white\/\[0\.14\],
+[data-minimal-ui='true'][data-minimal-theme='light'] .bg-white\/\[0\.15\] {
+  background-color: #f1f5f9 !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #111622 !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'] .console-slider {
+  background: linear-gradient(
+    to right,
+    var(--accent-primary) 0%,
+    var(--accent-secondary) var(--slider-pct, 50%),
+    rgba(15, 23, 42, 0.16) var(--slider-pct, 50%),
+    rgba(15, 23, 42, 0.16) 100%
+  );
+  border-color: rgba(15, 23, 42, 0.18);
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'] .xb1-guide-row {
+  background: #f8fafc !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #111622 !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'] .console-vc-guide .text-sky-100 {
+  background-color: #e0f2fe !important;
+  border-color: #7dd3fc !important;
+  color: #0369a1 !important;
+}
+
+[data-minimal-ui='true'][data-minimal-theme='light'] .console-vc-guide .text-amber-100 {
+  background-color: #fef3c7 !important;
+  border-color: #fcd34d !important;
+  color: #b45309 !important;
+}

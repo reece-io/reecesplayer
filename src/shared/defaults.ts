@@ -116,6 +116,7 @@ export const DEFAULT_VIRTUAL_CURSOR_SETTINGS: VirtualCursorSettings = {
   size: 'large',
   glow: 'balanced',
   style: 'console-ring',
+  showShortcutGuide: true,
 };
 
 export const DEFAULT_ON_SCREEN_KEYBOARD_SETTINGS: OnScreenKeyboardSettings = {
@@ -184,6 +185,8 @@ export const DEFAULT_APPEARANCE_SETTINGS: Pick<
   | 'backgroundBlur'
   | 'backgroundGlow'
   | 'animationIntensity'
+  | 'minimalUiMode'
+  | 'minimalUiTheme'
 > = {
   themeAccent: 'console-ice',
   focusGlow: 'balanced',
@@ -213,6 +216,8 @@ export const DEFAULT_APPEARANCE_SETTINGS: Pick<
   backgroundBlur: HARDWARE_PROFILES[DEFAULT_HARDWARE_TIER].recommendedBlur,
   backgroundGlow: 65,
   animationIntensity: HARDWARE_PROFILES[DEFAULT_HARDWARE_TIER].recommendedAnimationIntensity,
+  minimalUiMode: false,
+  minimalUiTheme: 'dark',
 };
 
 export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSettings {
@@ -278,6 +283,14 @@ export function createBaseAppSettings(overrides?: Partial<AppSettings>): AppSett
     classicUiMode: overrides?.classicUiMode ?? false,
     xboxOneUiMode:
       overrides?.classicUiMode === true ? false : overrides?.xboxOneUiMode ?? false,
+    minimalUiMode:
+      overrides?.classicUiMode === true
+        ? false
+        : overrides?.minimalUiMode ?? DEFAULT_APPEARANCE_SETTINGS.minimalUiMode,
+    minimalUiTheme:
+      overrides?.minimalUiTheme === 'light'
+        ? 'light'
+        : DEFAULT_APPEARANCE_SETTINGS.minimalUiTheme,
     controllerMapping: {
       ...DEFAULT_CONTROLLER_MAPPING,
       ...(overrides?.controllerMapping ?? {}),

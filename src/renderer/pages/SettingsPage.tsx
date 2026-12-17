@@ -33,6 +33,7 @@ import {
   Minimize2,
   Minus,
   Monitor,
+  Moon,
   MousePointerClick,
   Music,
   Palette,
@@ -82,6 +83,7 @@ import {
   GlassReflectionStyle,
   HardwareProfileId,
   HardwareTierId,
+  MinimalUiTheme,
   MusicLibrarySettings,
   NavTab,
   OnScreenKeyboardLayout,
@@ -140,6 +142,7 @@ export type SettingsSectionId =
   | 'system';
 
 export type SettingsTargetId =
+  | 'minimal-ui'
   | 'ui-profiles'
   | 'accent-theme'
   | 'xbox-one-ui'
@@ -1394,47 +1397,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
       {/* Right Dedicated Sub-Page Pane — Every Heading Isolated in Its Own Glass Panel */}
       <div ref={contentPaneRef} data-nav-sequential="true" className="flex-1 min-w-0">
-        {!embeddedSection && (
-          <div className="console-sticky-bar rounded-2xl px-4 py-2.5 mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="h-2 w-2 rounded-full bg-white/80 shrink-0" />
-              <span className="text-xs lg:text-sm font-extrabold uppercase tracking-[0.12em] text-[#F8FAFC] truncate">
-                {categories.find((c) => c.id === activeSection)?.label ?? 'Settings'}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                data-nav-item
-                onClick={() => {
-                  uiAudio.playNavHorizontal();
-                  const catBtn = categoryListRef.current?.querySelector<HTMLElement>(
-                    `[data-settings-cat="${activeSection}"]`
-                  );
-                  catBtn?.focus({ preventScroll: false });
-                  catBtn?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
-                }}
-                className="console-btn glass-pill px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-100 hover:border-white/30 flex items-center gap-1.5 min-h-[38px]"
-              >
-                <span>Categories</span>
-              </button>
-              <button
-                type="button"
-                data-nav-item
-                onClick={() => {
-                  uiAudio.playNavVertical();
-                  contentPaneRef.current?.scrollIntoView({
-                    block: 'start',
-                    behavior: reduceMotion ? 'auto' : 'smooth',
-                  });
-                }}
-                className="console-btn glass-pill px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-200 hover:border-white/30 flex items-center gap-1.5 min-h-[38px]"
-              >
-                <span>Top</span>
-              </button>
-            </div>
-          </div>
-        )}
         <AnimatePresence mode="wait">
           <motion.div
             key={activeSection}
@@ -1541,7 +1503,122 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                 </SectionPanel>
 
-                {/* 2. One-Click UI Profiles */}
+                {/* 2. Simple Minimal UI Mode (Light & Dark) */}
+                <SectionPanel
+                  settingId="minimal-ui"
+                  title="Simple Minimal UI Mode"
+                  subtitle="Strip decorative glass blur, glow shadows, and animated backgrounds for a calm, high-clarity Light or Dark layout."
+                  icon={
+                    settings.minimalUiTheme === 'light' ? (
+                      <Sun className="h-5 w-5" />
+                    ) : (
+                      <Moon className="h-5 w-5" />
+                    )
+                  }
+                  highlightedId={highlightedSettingId}
+                  action={
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playConfirm();
+                        const nextEnabled = !settings.minimalUiMode;
+                        void onUpdateSettings({
+                          minimalUiMode: nextEnabled,
+                          classicUiMode: nextEnabled ? false : settings.classicUiMode,
+                        });
+                      }}
+                      className={`console-btn console-toggle-squash px-5 py-2 rounded-2xl text-sm font-extrabold border ${
+                        settings.minimalUiMode && !settings.classicUiMode
+                          ? 'bg-[#F8FAFC] border-white text-slate-950'
+                          : 'glass-pill border-white/15 text-slate-200 hover:border-white/30'
+                      }`}
+                    >
+                      {settings.minimalUiMode && !settings.classicUiMode ? 'ON' : 'OFF'}
+                    </button>
+                  }
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {(
+                      [
+                        {
+                          id: 'dark',
+                          label: 'Minimal Dark',
+                          badge: '#0D0F14',
+                          hint: 'Crisp matte charcoal panels, subtle borders, soft contrast, zero heavy blur.',
+                          swatchBg: 'bg-[#0d0f14] border-white/25 text-[#f4f6fa]',
+                        },
+                        {
+                          id: 'light',
+                          label: 'Minimal Light',
+                          badge: '#F3F5F8',
+                          hint: 'Clean daylight alabaster surfaces, sharp dark ink typography, ideal for bright rooms.',
+                          swatchBg: 'bg-[#f3f5f8] border-slate-300 text-[#111622]',
+                        },
+                      ] as Array<{
+                        id: MinimalUiTheme;
+                        label: string;
+                        badge: string;
+                        hint: string;
+                        swatchBg: string;
+                      }>
+                    ).map((opt) => {
+                      const active =
+                        Boolean(settings.minimalUiMode) &&
+                        !settings.classicUiMode &&
+                        (settings.minimalUiTheme || 'dark') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-nav-item
+                          onClick={() => {
+                            uiAudio.playConfirm();
+                            void onUpdateSettings({
+                              minimalUiMode: true,
+                              classicUiMode: false,
+                              minimalUiTheme: opt.id,
+                            });
+                          }}
+                          className={`console-btn text-left px-4 py-3.5 rounded-2xl border flex items-center gap-3.5 ${
+                            active
+                              ? 'bg-[#F8FAFC] border-white text-slate-950'
+                              : 'bg-[#07090e]/55 border-white/12 text-[#F8FAFC] hover:border-white/30'
+                          }`}
+                        >
+                          <div
+                            className={`h-11 w-11 rounded-xl border flex items-center justify-center shrink-0 ${opt.swatchBg}`}
+                          >
+                            {opt.id === 'light' ? (
+                              <Sun className="h-5 w-5" />
+                            ) : (
+                              <Moon className="h-5 w-5" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm lg:text-base font-extrabold">
+                                {opt.label}
+                              </span>
+                              <span
+                                className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded-md ${
+                                  active
+                                    ? 'bg-slate-900/15 text-slate-950 font-bold'
+                                    : 'bg-white/10 text-slate-300'
+                                }`}
+                              >
+                                {opt.badge}
+                              </span>
+                            </div>
+                            <div className="text-xs opacity-80 mt-1 leading-relaxed">{opt.hint}</div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </SectionPanel>
+
+                {/* 3. One-Click UI Profiles */}
                 <SectionPanel
                   settingId="ui-profiles"
                   title="One-Click UI Profiles"
@@ -1693,6 +1770,38 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         );
                       })}
                     </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-[#F8FAFC]">
+                        On-Screen Shortcut Guide Strip
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        Shows LS Move · RS Scroll · A Click · X Right-Click · LB/RB Precision Speed · Y Keyboard · L3+R3 Exit while active.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playConfirm();
+                        void onUpdateSettings({
+                          virtualCursor: {
+                            ...settings.virtualCursor,
+                            showShortcutGuide:
+                              settings.virtualCursor.showShortcutGuide === false ? true : false,
+                          },
+                        });
+                      }}
+                      className={`console-btn console-toggle-squash px-5 py-2 rounded-2xl text-sm font-extrabold border shrink-0 ${
+                        settings.virtualCursor.showShortcutGuide !== false
+                          ? 'bg-[#F8FAFC] border-white text-slate-950'
+                          : 'glass-pill border-white/15 text-slate-300 hover:border-white/30'
+                      }`}
+                    >
+                      {settings.virtualCursor.showShortcutGuide !== false ? 'Guide ON' : 'Guide OFF'}
+                    </button>
                   </div>
                 </SectionPanel>
 
@@ -4259,6 +4368,38 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         );
                       })}
                     </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-[#F8FAFC]">
+                        On-Screen Shortcut Guide Strip
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        Shows LS Move · RS Scroll · A Click · X Right-Click · LB/RB Precision Speed · Y Keyboard · L3+R3 Exit while active.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      data-nav-item
+                      onClick={() => {
+                        uiAudio.playConfirm();
+                        void onUpdateSettings({
+                          virtualCursor: {
+                            ...settings.virtualCursor,
+                            showShortcutGuide:
+                              settings.virtualCursor.showShortcutGuide === false ? true : false,
+                          },
+                        });
+                      }}
+                      className={`console-btn console-toggle-squash px-5 py-2 rounded-2xl text-sm font-extrabold border shrink-0 ${
+                        settings.virtualCursor.showShortcutGuide !== false
+                          ? 'bg-[#F8FAFC] border-white text-slate-950'
+                          : 'glass-pill border-white/15 text-slate-300 hover:border-white/30'
+                      }`}
+                    >
+                      {settings.virtualCursor.showShortcutGuide !== false ? 'Guide ON' : 'Guide OFF'}
+                    </button>
                   </div>
                 </SectionPanel>
 

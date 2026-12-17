@@ -599,6 +599,7 @@ function buildMainWindow(mode: WindowMode, existingWindow?: BrowserWindow | null
     minHeight: 700,
     icon: windowIcon,
     frame: useNativeFrame,
+    fullscreen: mode === 'fullscreen',
     resizable: true,
     show: false,
     backgroundColor: useNativeFrame ? '#07090e' : '#00000000',
@@ -676,8 +677,13 @@ function buildMainWindow(mode: WindowMode, existingWindow?: BrowserWindow | null
     currentWindowHasFrame = useNativeFrame;
     currentWindowMode = mode;
     if (mode === 'fullscreen') {
+      if (!win.isFullScreen()) {
+        win.setFullScreen(true);
+      }
       win.show();
-      win.setFullScreen(true);
+      if (!win.isFullScreen()) {
+        win.setFullScreen(true);
+      }
     } else {
       applyNonExclusiveWindowGeometry(win, mode);
       win.show();
@@ -690,7 +696,7 @@ function buildMainWindow(mode: WindowMode, existingWindow?: BrowserWindow | null
       existingWindow.destroy();
     }
     win.webContents.send('window:modeChanged', mode);
-    win.webContents.send('window:fullscreen', win.isFullScreen());
+    win.webContents.send('window:fullscreen', mode === 'fullscreen' || win.isFullScreen());
   });
 
   // Strictly lock main window top-level navigation and deny all popups from the app shell

@@ -3,6 +3,15 @@ import { ActiveInputDevice } from '@shared/types';
 import type { OskShortcutAction } from '../components/OnScreenKeyboard';
 import { uiAudio } from '../utils/uiAudio';
 
+export type VirtualCursorSpeedMode = 'precision' | 'normal' | 'rapid';
+
+const CURSOR_SPEED_ORDER: VirtualCursorSpeedMode[] = ['precision', 'normal', 'rapid'];
+const CURSOR_SPEED_MULT: Record<VirtualCursorSpeedMode, number> = {
+  precision: 0.45,
+  normal: 1.0,
+  rapid: 1.6,
+};
+
 export interface GamepadLiveState {
   connected: boolean;
   name: string | null;
@@ -49,6 +58,8 @@ interface UseGamepadOptions {
   onOpenInputKeyboard?: (el: HTMLInputElement | HTMLTextAreaElement) => void;
   /** Triggered right after a Virtual Cursor click inside a <webview> so embedded textboxes can open OSK */
   onWebviewCursorClick?: (x: number, y: number) => void;
+  /** Optional quick helper triggered by Y when Virtual Cursor is over a webview or text target */
+  onVirtualCursorKeyboard?: () => boolean;
   /** Fast-typing controller shortcuts while On-Screen Keyboard is open */
   onOskShortcut?: (action: OskShortcutAction) => boolean;
   /** Invoked when Xbox Guide (16) is pressed while Reece's Player is unfocused/minimized during gameplay */
@@ -639,6 +650,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
 
   const [connectedName, setConnectedName] = useState<string | null>(null);
   const [virtualCursorEnabled, setVirtualCursorEnabledState] = useState(false);
+  const [virtualCursorSpeed, setVirtualCursorSpeedState] = useState<VirtualCursorSpeedMode>('normal');
   const [activeInputDevice, setActiveInputDevice] = useState<ActiveInputDevice>(() =>
     getConnectedControllerIds().length > 0 ? 'gamepad' : 'mouse'
   );
@@ -676,6 +688,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     }) => void
   >(() => undefined);
   const virtualCursorRef = useRef(virtualCursorEnabled);
+  const virtualCursorSpeedRef = useRef<VirtualCursorSpeedMode>(virtualCursorSpeed);
   const activeInputDeviceRef = useRef<ActiveInputDevice>(activeInputDevice);
   const cursorPosRef = useRef(initialCursorPos);
   const lastPointerPosRef = useRef(initialCursorPos);
@@ -710,6 +723,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     autoOpenOskOnInput,
     onOpenInputKeyboard,
     onWebviewCursorClick,
+    onVirtualCursorKeyboard: options.onVirtualCursorKeyboard,
     onOskShortcut,
     onBackgroundGuideTrigger,
     enableDiagnostics,
@@ -741,6 +755,7 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     autoOpenOskOnInput,
     onOpenInputKeyboard,
     onWebviewCursorClick,
+    onVirtualCursorKeyboard: options.onVirtualCursorKeyboard,
     onOskShortcut,
     onBackgroundGuideTrigger,
     enableDiagnostics,
@@ -1492,9 +1507,24 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
 
           // View / Back (button 8) MUST NEVER exit fullscreen (fullscreen exit is locked to Xbox Guide Menu only)
 
-          // Y (button 3) Quick Action / Search / Browser Games Menu (or open OSK on focused text field)
+          // Y (button 3) Quick Action / Search / Browser Games Menu (or open OSK on focused text field / Virtual Cursor target)
           if (!overlayIsOpen && justPressed(3)) {
-            if (focusedElRef.current && isTextFieldElement(focusedElRef.current) && optionsRef.current.onOpenInputKeyboard) {
+            if (virtualCursorRef.current) {
+              const under = document.elementFromPoint(
+                Math.round(cursorPosRef.current.x),
+                Math.round(cursorPosRef.current.y)
+              ) as HTMLElement | null;
+              const field = under?.closest('input, textarea') as HTMLElement | null;
+              if (field && isTextFieldElement(field) && optionsRef.current.onOpenInputKeyboard) {
+                uiAudio.playMenuOpen();
+                optionsRef.current.onOpenInputKeyboard(field);
+              } else if (optionsRef.current.onVirtualCursorKeyboard?.()) {
+                uiAudio.playMenuOpen();
+              } else {
+                uiAudio.playConfirm();
+                optionsRef.current.onQuickAction?.();
+              }
+            } else if (focusedElRef.current && isTextFieldElement(focusedElRef.current) && optionsRef.current.onOpenInputKeyboard) {
               exitTextEditing(true);
               uiAudio.playMenuOpen();
               optionsRef.current.onOpenInputKeyboard(focusedElRef.current);
@@ -1512,15 +1542,29 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
             return;
           }
 
-          // LB / RB tab cycling is disabled while an overlay, text-editing, or fullscreen app locks tabs
-          const lockTabs = Boolean(optionsRef.current.lockTabsInFullscreen) && !overlayIsOpen;
-          if (!overlayIsOpen && !editingFieldRef.current && !lockTabs && justPressed(4)) {
-            uiAudio.playTabSwitch();
-            optionsRef.current.onPrevTab?.();
-          }
-          if (!overlayIsOpen && !editingFieldRef.current && !lockTabs && justPressed(5)) {
-            uiAudio.playTabSwitch();
-            optionsRef.current.onNextTab?.();
+          // When Virtual Cursor is ON (and not in an overlay), LB/RB adjust cursor precision speed cleanly
+          if (!overlayIsOpen && !editingFieldRef.current && virtualCursorRef.current) {
+            if (justPressed(4) || justPressed(5)) {
+              const delta = justPressed(4) ? -1 : 1;
+              const curIdx = CURSOR_SPEED_ORDER.indexOf(virtualCursorSpeedRef.current);
+              const nextIdx =
+                (curIdx + delta + CURSOR_SPEED_ORDER.length) % CURSOR_SPEED_ORDER.length;
+              const nextSpeed = CURSOR_SPEED_ORDER[nextIdx];
+              virtualCursorSpeedRef.current = nextSpeed;
+              setVirtualCursorSpeedState(nextSpeed);
+              uiAudio.playNavHorizontal();
+            }
+          } else {
+            // LB / RB tab cycling is disabled while an overlay, text-editing, or fullscreen app locks tabs
+            const lockTabs = Boolean(optionsRef.current.lockTabsInFullscreen) && !overlayIsOpen;
+            if (!overlayIsOpen && !editingFieldRef.current && !lockTabs && justPressed(4)) {
+              uiAudio.playTabSwitch();
+              optionsRef.current.onPrevTab?.();
+            }
+            if (!overlayIsOpen && !editingFieldRef.current && !lockTabs && justPressed(5)) {
+              uiAudio.playTabSwitch();
+              optionsRef.current.onNextTab?.();
+            }
           }
         }
 
@@ -1621,13 +1665,34 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
           const sy = norm.ly;
           const mag = Math.hypot(sx, sy);
 
+          const speedMult = CURSOR_SPEED_MULT[virtualCursorSpeedRef.current] ?? 1.0;
           let targetVx = 0;
           let targetVy = 0;
           if (mag > dz) {
             const normMag = Math.min(1, (mag - dz) / Math.max(0.05, 1 - dz));
-            const curvedSpeed = 110 + Math.pow(normMag, 1.85) * 510;
+            const curvedSpeed = (110 + Math.pow(normMag, 1.85) * 510) * speedMult;
             targetVx = (sx / mag) * curvedSpeed;
             targetVy = (sy / mag) * curvedSpeed;
+          }
+
+          // D-Pad pinpoint micro-nudge while Virtual Cursor is active
+          const dpadStep = Math.round(18 * speedMult);
+          if (
+            (pressedNow[12] || pressedNow[13] || pressedNow[14] || pressedNow[15]) &&
+            now - lastMoveAt > 95
+          ) {
+            lastMoveAt = now;
+            const nx = pressedNow[14] ? -dpadStep : pressedNow[15] ? dpadStep : 0;
+            const ny = pressedNow[12] ? -dpadStep : pressedNow[13] ? dpadStep : 0;
+            if (nx !== 0 || ny !== 0) {
+              virtualCursorMovedByStickRef.current = true;
+              cursorPosRef.current = {
+                x: Math.max(6, Math.min(window.innerWidth - 6, cursorPosRef.current.x + nx)),
+                y: Math.max(6, Math.min(window.innerHeight - 6, cursorPosRef.current.y + ny)),
+              };
+              lastPointerPosRef.current = { ...cursorPosRef.current };
+              pushCursorOverlay();
+            }
           }
 
           const smoothAlpha = 1 - Math.exp(-16 * dt);
@@ -1714,16 +1779,31 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
             }
           }
 
-          // X (button 2): true right mouseDown / mouseUp over <webview>
-          if (justPressed(2) && isOverWebview) {
-            rightMouseHeld = true;
-            pushCursorOverlay();
-            optionsRef.current.onVirtualMouseButton?.(curX, curY, 'right', true);
+          // X (button 2): true right mouseDown / mouseUp over <webview>, or DOM contextmenu
+          if (justPressed(2)) {
+            if (isOverWebview) {
+              rightMouseHeld = true;
+              pushCursorOverlay();
+              optionsRef.current.onVirtualMouseButton?.(curX, curY, 'right', true);
+            } else if (underCursor) {
+              rightMouseHeld = true;
+              pushCursorOverlay();
+              underCursor.dispatchEvent(
+                new MouseEvent('contextmenu', {
+                  bubbles: true,
+                  cancelable: true,
+                  clientX: curX,
+                  clientY: curY,
+                })
+              );
+            }
           }
           if (justReleased(2) && rightMouseHeld) {
             rightMouseHeld = false;
             pushCursorOverlay();
-            optionsRef.current.onVirtualMouseButton?.(curX, curY, 'right', false);
+            if (isOverWebview) {
+              optionsRef.current.onVirtualMouseButton?.(curX, curY, 'right', false);
+            }
           }
 
           // LT / RT quick wheel nudge over <webview>
@@ -2080,7 +2160,12 @@ export function useGamepadNavigation(options: UseGamepadOptions) {
     connectedName,
     activeInputDevice,
     virtualCursorEnabled,
+    virtualCursorSpeed,
     setVirtualCursorEnabled,
+    setVirtualCursorSpeed: (mode: VirtualCursorSpeedMode) => {
+      virtualCursorSpeedRef.current = mode;
+      setVirtualCursorSpeedState(mode);
+    },
     cursorPosRef,
     subscribeCursorMove,
     lastOriginAnchorRef,
